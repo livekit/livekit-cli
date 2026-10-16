@@ -73,7 +73,7 @@ var simulateCommand = &cli.Command{
 	},
 	Commands: []*cli.Command{
 		simulateTextCommand, simulateAudioCommand, simulateListCommand, simulateViewCommand, simulateExportCommand,
-		simulateGetCommand, simulateCancelCommand,
+		simulateGetCommand, simulateCancelCommand, simulateScenarioCommand,
 	},
 	Flags: []cli.Flag{
 		&cli.IntFlag{
@@ -375,6 +375,80 @@ func writeGeneratedScenariosTemp(run *livekit.SimulationRun) (string, error) {
 		return "", werr
 	}
 	return f.Name(), nil
+}
+
+var simulateScenarioCommand = &cli.Command{
+	Name:            "scenario",
+	Usage:           "Work with simulation scenarios",
+	HideHelpCommand: true,
+	Action: func(ctx context.Context, cmd *cli.Command) error {
+		return cli.ShowSubcommandHelp(cmd)
+	},
+	Commands: []*cli.Command{
+		{
+			Name:      "generate",
+			Usage:     "Generate a scenario from a recorded session and print it as a scenarios file",
+			UsageText: "lk agent simulate scenario generate --from-session SESSION_ID > scenarios.yaml",
+			Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+				if userAuthEnabled(cmd) {
+					return nil, nil
+				}
+				return loadSimulateProject(ctx, cmd)
+			},
+			Action: generateScenarioCommand,
+			Flags: []cli.Flag{
+				&cli.StringFlag{
+					Name:     "from-session",
+					Usage:    "Session `ID` (RM_...) to derive the scenario from",
+					Required: true,
+				},
+				jsonFlag,
+			},
+		},
+	},
+}
+
+func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
+	sessionID := cmd.String("from-session")
+	var scenario *livekit.Scenario
+	if userAuthEnabled(cmd) {
+		client, projectID, err := simulationProjectID(ctx, cmd)
+		if err != nil {
+			return err
+		}
+		s, err := client.GenerateScenarioFromSession(ctx, projectID, sessionID)
+		if err != nil {
+			return cloudAPIError(err)
+		}
+		scenario = &livekit.Scenario{
+			Id:                util.Deref(s.Id),
+			Label:             util.Deref(s.Label),
+			Instructions:      util.Deref(s.Instructions),
+			AgentExpectations: util.Deref(s.AgentExpectations),
+			Tags:              util.Deref(s.Tags),
+			Userdata:          util.Deref(s.Userdata),
+		}
+	} else {
+		pc := simulateProjectConfig
+		resp, err := newSimulationClient(pc).CreateScenarioFromSession(ctx, &livekit.Scenario_CreateFromSession_Request{
+			ProjectId: pc.ProjectId,
+			RoomId:    sessionID,
+		})
+		if err != nil {
+			return fmt.Errorf("unable to generate scenario: %w", err)
+		}
+		scenario = resp.GetScenario()
+	}
+	if cmd.Bool("json") {
+		util.PrintJSON(scenario)
+		return nil
+	}
+	doc, err := scenarioGroupToYAML(&livekit.ScenarioGroup{Scenarios: []*livekit.Scenario{scenario}})
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(doc)
+	return err
 }
 
 // scenarioGroupToYAML renders a ScenarioGroup as a scenarios.yaml document, the
