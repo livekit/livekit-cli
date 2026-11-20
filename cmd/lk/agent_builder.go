@@ -206,7 +206,14 @@ func readBuilderConfig(cmd *cli.Command) (json.RawMessage, error) {
 		return nil, err
 	}
 	var object map[string]json.RawMessage
-	if err := json.Unmarshal(data, &object); err != nil || object == nil {
+	err = json.Unmarshal(data, &object)
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		line, col := lineAndColumn(data, syntaxErr.Offset)
+		return nil, fmt.Errorf("--config-file %s: line %d, column %d: %w", path, line, col, err)
+	}
+	// Any other error is valid JSON that isn't an object; so is null.
+	if err != nil || object == nil {
 		return nil, fmt.Errorf("--config-file %s: the configuration must be a JSON object", path)
 	}
 	// The API ignores properties it doesn't know, so a whole builder agent
