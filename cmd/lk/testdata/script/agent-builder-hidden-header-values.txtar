@@ -1,4 +1,4 @@
-# A member who can read a builder agent but not change it reads ******** in
+# A member who can read an Agent Builder agent but not change it reads ******** in
 # place of each header value. lk says that a write of that configuration is
 # refused, and the API's refusal lists each field it names.
 respond GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 200 '{"agent":{"id":"ab_1","name":"greeter","config":{"httpTools":[{"name":"lookup","description":"Looks up an order.","url":"https://example.com/orders","headers":[{"name":"Authorization","value":"********"}]}]}}}'

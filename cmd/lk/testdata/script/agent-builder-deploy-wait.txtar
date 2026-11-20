@@ -26,9 +26,9 @@ users:
         url: ws://one.test
 -- want-stderr --
 Using user [dev@example.com] on [http://publicapi.test]
-Deploying version abv_2 of builder agent ab_1
+Deploying version abv_2 of Agent Builder agent ab_1
 Status: RUNNING
-Builder agent ab_1 runs version abv_2
+Agent Builder agent ab_1 runs version abv_2
 -- want-requests --
 POST http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1:deploy bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 bearer=st_1 project=p_1

@@ -23,12 +23,12 @@ import (
 )
 
 var (
-	builderAgentHeaders        = []string{"ID", "Name", "Agent ID", "Status", "Version", "Updated"}
-	builderAgentDetailHeaders  = []string{"ID", "Name", "Agent ID", "Status", "Version", "Deployed Version", "Updated"}
-	builderAgentVersionHeaders = []string{"Version ID", "Created", "Owner", "Deployed"}
+	agentBuilderAgentHeaders        = []string{"ID", "Name", "Cloud Agent ID", "Status", "Version", "Updated"}
+	agentBuilderAgentDetailHeaders  = []string{"ID", "Name", "Cloud Agent ID", "Status", "Version", "Deployed Version", "Updated"}
+	agentBuilderAgentVersionHeaders = []string{"Version ID", "Created", "Owner", "Deployed"}
 )
 
-// DeploymentStatus is a builder agent's deployment status without the enum's
+// DeploymentStatus is an Agent Builder agent's deployment status without the enum's
 // DEPLOYMENT_STATUS_ prefix, such as RUNNING, or a dash when it is unknown.
 func DeploymentStatus(d *oapi.LivekitPublicapiAgentbuilderV1Deployment) string {
 	if d == nil || d.Status == nil || *d.Status == "" {
@@ -37,18 +37,18 @@ func DeploymentStatus(d *oapi.LivekitPublicapiAgentbuilderV1Deployment) string {
 	return strings.TrimPrefix(string(*d.Status), "DEPLOYMENT_STATUS_")
 }
 
-// builderAgentRow is a builder agent's list row. Version is the version that
+// agentBuilderAgentRow is an Agent Builder agent's list row. Version is the version that
 // holds the current configuration.
-func builderAgentRow(a oapi.LivekitPublicapiAgentbuilderV1Agent) []string {
+func agentBuilderAgentRow(a oapi.LivekitPublicapiAgentbuilderV1Agent) []string {
 	return []string{
 		util.DashString(a.Id), dashText(a.Name), util.DashString(a.CloudAgentId), DeploymentStatus(a.Deployment),
 		util.DashString(a.VersionId), util.FormatTime(a.UpdatedAt),
 	}
 }
 
-// builderAgentDetailRow is builderAgentRow with the version that runs, which
+// agentBuilderAgentDetailRow is agentBuilderAgentRow with the version that runs, which
 // the API sets on a get but not on a list.
-func builderAgentDetailRow(a oapi.LivekitPublicapiAgentbuilderV1Agent) []string {
+func agentBuilderAgentDetailRow(a oapi.LivekitPublicapiAgentbuilderV1Agent) []string {
 	deployed := "-"
 	if a.Deployment != nil {
 		deployed = util.DashString(a.Deployment.VersionId)
@@ -59,26 +59,26 @@ func builderAgentDetailRow(a oapi.LivekitPublicapiAgentbuilderV1Agent) []string 
 	}
 }
 
-func builderAgentVersionRow(v public.BuilderAgentVersion) []string {
+func agentBuilderAgentVersionRow(v public.AgentBuilderAgentVersion) []string {
 	return []string{util.DashString(v.Id), util.FormatTime(v.CreatedAt), util.DashString(v.OwnerId), util.FormatTime(v.DeployedAt)}
 }
 
-// BuilderAgentsPage prints one page of builder agents.
-func BuilderAgentsPage(p *util.Printer, asJSON bool, agents []oapi.LivekitPublicapiAgentbuilderV1Agent, nextCursor string) error {
-	return util.RenderPage(p, asJSON, agents, nextCursor, "No builder agents found.", builderAgentHeaders, builderAgentRow)
+// AgentBuilderAgentsPage prints one page of Agent Builder agents.
+func AgentBuilderAgentsPage(p *util.Printer, asJSON bool, agents []oapi.LivekitPublicapiAgentbuilderV1Agent, nextCursor string) error {
+	return util.RenderPage(p, asJSON, agents, nextCursor, "No Agent Builder agents found.", agentBuilderAgentHeaders, agentBuilderAgentRow)
 }
 
-// BuilderAgent prints a builder agent: as JSON with its configuration, or as
+// AgentBuilderAgent prints an Agent Builder agent: as JSON with its configuration, or as
 // a one-row table.
-func BuilderAgent(p *util.Printer, asJSON bool, a public.BuilderAgent) error {
+func AgentBuilderAgent(p *util.Printer, asJSON bool, a public.AgentBuilderAgent) error {
 	if asJSON {
 		return util.PrintJSONTo(p.ResultWriter(), a)
 	}
-	return util.RenderOne(p, false, a.LivekitPublicapiAgentbuilderV1Agent, builderAgentDetailHeaders, builderAgentDetailRow)
+	return util.RenderOne(p, false, a.LivekitPublicapiAgentbuilderV1Agent, agentBuilderAgentDetailHeaders, agentBuilderAgentDetailRow)
 }
 
-// BuilderAgentVersionsPage prints one page of a builder agent's versions. As
+// AgentBuilderAgentVersionsPage prints one page of an Agent Builder agent's versions. As
 // JSON each version has its configuration.
-func BuilderAgentVersionsPage(p *util.Printer, asJSON bool, versions []public.BuilderAgentVersion, nextCursor string) error {
-	return util.RenderPage(p, asJSON, versions, nextCursor, "No versions found.", builderAgentVersionHeaders, builderAgentVersionRow)
+func AgentBuilderAgentVersionsPage(p *util.Printer, asJSON bool, versions []public.AgentBuilderAgentVersion, nextCursor string) error {
+	return util.RenderPage(p, asJSON, versions, nextCursor, "No versions found.", agentBuilderAgentVersionHeaders, agentBuilderAgentVersionRow)
 }
