@@ -1,7 +1,8 @@
 # An agent command given another agent's directory acts on that agent's
 # project and agent, not on those of the livekit.toml in the current
-# directory, in either auth mode. (The fake can't answer cloud-agents, which
-# lk reaches over https, so each run fails after choosing.)
+# directory, in either auth mode. (The fake answers neither the Public API's
+# secrets update nor cloud-agents, which lk reaches over https, so each run
+# fails after choosing.)
 mint st_1
 
 ! exec lk --user-auth agent update-secrets agent-b --secrets FEATURE=on
@@ -58,6 +59,5 @@ users:
         subdomain: two
         url: ws://two.test
 -- want-requests --
-POST http://publicapi.test/v0/projects/p_2/tokens bearer=st_1 project=p_2
-CONNECT agents.test:443 refused: not a fake host
+PATCH http://publicapi.test/v0/projects/p_2/agents/CA_B/secrets bearer=st_1 project=p_2
 CONNECT agents.test:443 refused: not a fake host
