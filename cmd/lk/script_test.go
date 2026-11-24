@@ -527,6 +527,8 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/code-url$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsGetCodeURLResponse) }},
 	// The signed URL of an Agent Builder agent's code answers a zip, not JSON.
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/versions/[^/]+/code$`), nil},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/users/me$`), func() any { return new(oapi.LivekitPublicapiUsersV1GetCurrentUserResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/users/me/session-token$`), func() any { return new(oapi.LivekitPublicapiUsersV1SessionTokenRevokeResponse) }},
 }
