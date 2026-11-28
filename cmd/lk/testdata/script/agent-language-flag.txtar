@@ -1,0 +1,131 @@
+# --language / --lang overrides automatic agent project detection across
+# agent subcommands, rejects unsupported values at parse time, and fails fast
+# on mismatched project directories without making network requests.
+
+# Invalid language values fail at parse time before Before/Action run.
+! exec lk agent deploy --language rust
+stderr 'unsupported language "rust" \(expected one of: python, node\)'
+
+! exec lk agent deploy --language ''
+stderr 'unsupported language "" \(expected one of: python, node\)'
+
+! exec lk agent start --lang rust
+stderr 'unsupported language "rust" \(expected one of: python, node\)'
+
+! exec lk agent simulate text --language rust
+stderr 'unsupported language "rust" \(expected one of: python, node\)'
+
+! exec lk agent create --image example.com/agent:latest --language rust
+stderr 'unsupported language "rust" \(expected one of: python, node\)'
+
+# init retains its own --lang flag and does not register --language.
+! exec lk agent init --language python
+stderr 'flag provided but not defined: -language'
+
+# Mismatched --language python in a package.json-only directory fails fast
+# without making any network requests.
+cd node-only
+
+! exec lk agent deploy --url http://one.test --api-key APIone --api-secret secretone --id CA_1 --language python
+stderr 'no Python project detected'
+
+! exec lk agent dockerfile --url http://one.test --api-key APIone --api-secret secretone --language python
+stderr 'no Python project detected'
+
+! exec lk agent console --text --language python
+stderr 'could not detect Python project in'
+
+! exec lk agent debugger start --language python
+stderr 'could not detect Python project in'
+
+! exec lk agent dbg start --language python
+stderr 'could not detect Python project in'
+
+! exec lk agent daemon start --language python
+stderr 'could not detect Python project in'
+
+! exec lk agent simulate text --url http://one.test --api-key APIone --api-secret secretone --language python
+stderr 'could not detect Python project in'
+
+# Mismatched --language node in a pyproject.toml-only directory fails fast too.
+cd ../py-only
+
+! exec lk agent deploy --url http://one.test --api-key APIone --api-secret secretone --id CA_1 --language node
+stderr 'no Node\.js project detected'
+
+! exec lk agent dockerfile --url http://one.test --api-key APIone --api-secret secretone --language node
+stderr 'no Node\.js project detected'
+
+! exec lk agent start --language node
+stderr 'could not detect Node\.js project in'
+
+# In a polyglot directory (package.json with build script + pyproject.toml
+# + uv.lock + agent.py), --language python selects the Python agent rather than
+# failing on Node.js entrypoint / build-script checks.
+cd ../polyglot
+env LIVEKIT_URL=ws://env.test
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+
+! exec lk agent start --language python --dev
+stderr 'Using Python agent \(agent\.py in '
+stderr '--dev can''t be combined with API key credentials; unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET or drop --dev'
+
+! exec lk agent start --lang ' PYTHON ' --dev -- --env-file=.env
+stderr 'Using Python agent \(agent\.py in '
+stderr '--dev can''t be combined with API key credentials; unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET or drop --dev'
+
+! exec lk agent dev --language python --dev
+stderr '--dev can''t be combined with API key credentials; unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET or drop --dev'
+
+! exec lk agent console --text --language python --dev
+stderr 'Using Python agent \(agent\.py in '
+stderr '--dev can''t be combined with API key credentials; unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET or drop --dev'
+
+! exec lk agent debugger start --language python --audio --dev
+stderr '--dev can''t be combined with API key credentials; unset LIVEKIT_API_KEY and LIVEKIT_API_SECRET or drop --dev'
+
+# Simulate: auto-detect hits package.json's build script; --language python skips
+# Node and reaches Python source-upload confirmation (both flag positions and both modes).
+! exec lk agent simulate text --url http://one.test --api-key APIone --api-secret secretone
+stderr 'you currently have a build task in your package\.json'
+
+! exec lk agent simulate text --url http://one.test --api-key APIone --api-secret secretone --language python
+stderr 'generating scenarios from source uploads your agent''s code'
+
+! exec lk agent simulate --lang python text --url http://one.test --api-key APIone --api-secret secretone
+stderr 'generating scenarios from source uploads your agent''s code'
+
+! exec lk agent simulate audio --url http://one.test --api-key APIone --api-secret secretone --language python
+stderr 'generating scenarios from source uploads your agent''s code'
+
+! exec lk agent simulate --language python audio --url http://one.test --api-key APIone --api-secret secretone
+stderr 'generating scenarios from source uploads your agent''s code'
+
+requests
+! stdout .
+
+-- node-only/package.json --
+{"name":"node-only","private":true}
+-- py-only/pyproject.toml --
+[project]
+name = "py-only"
+version = "0.1.0"
+-- py-only/agent.py --
+print("hello py-only")
+-- polyglot/package.json --
+{"name":"workspace-orchestrator","private":true,"scripts":{"dev":"pnpm -r dev","build":"pnpm -r build"}}
+-- polyglot/pyproject.toml --
+[project]
+name = "voice-agent"
+version = "0.1.0"
+dependencies = ["livekit-agents>=1.0"]
+-- polyglot/uv.lock --
+version = 1
+
+[[package]]
+name = "livekit-agents"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple" }
+-- polyglot/agent.py --
+print("hello agent")

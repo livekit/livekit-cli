@@ -104,6 +104,7 @@ conversation one command at a time, use "lk agent debugger" instead.
 			Name:  "record",
 			Usage: "Record audio and a session report to console-recordings/.",
 		},
+		agentLanguageFlag(),
 	},
 	Action: runConsole,
 }
@@ -162,7 +163,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
+	out.Statusf("%s %s agent (%s in %s)", agentLanguageVerb(cmd), projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 
 	// Resolve credentials before the TUI takes the terminal. Console runs the
 	// agent here, so an agent with its own providers needs no LiveKit key:

@@ -180,7 +180,7 @@ help). Without a key, a text session warns and starts anyway; --audio needs one.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
+			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, agentLanguageFlag(), jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
 		{
@@ -338,7 +338,7 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
+	out.Statusf("%s %s agent (%s in %s)", agentLanguageVerb(cmd), projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 	return startSessionDaemon(port, projectDir, projectType, entrypoint, cmd.Duration("idle-timeout"), sessEnv, cmd.Bool("json"))
 }
 

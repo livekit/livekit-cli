@@ -18,13 +18,20 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
+	"google.golang.org/protobuf/proto"
 
+	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 	lkproto "github.com/livekit/protocol/livekit"
 )
@@ -647,4 +654,655 @@ func TestAgentDeployRegistersIDFlag(t *testing.T) {
 		names = append(names, f.Names()...)
 	}
 	require.Contains(t, names, "id", "'agent deploy' must register the --id flag")
+}
+
+func findStringFlag(flags []cli.Flag, name string) *cli.StringFlag {
+	for _, f := range flags {
+		if sf, ok := f.(*cli.StringFlag); ok && sf.Name == name {
+			return sf
+		}
+	}
+	return nil
+}
+
+func TestAgentLanguageFlagRegistration(t *testing.T) {
+	agentCmd := findCommandByName(AgentCommands, "agent")
+	require.NotNil(t, agentCmd, "top-level 'agent' command must exist")
+
+	debuggerCmd := findCommandByName(agentCmd.Commands, "debugger")
+	require.NotNil(t, debuggerCmd, "'agent debugger' command must exist")
+	debuggerStartCmd := findCommandByName(debuggerCmd.Commands, "start")
+	require.NotNil(t, debuggerStartCmd, "'agent debugger start' command must exist")
+
+	daemonCmd := findCommandByName(agentCmd.Commands, "daemon")
+	require.NotNil(t, daemonCmd, "hidden 'agent daemon' command must exist")
+	daemonStartCmd := findCommandByName(daemonCmd.Commands, "start")
+	require.NotNil(t, daemonStartCmd, "'agent daemon start' command must exist")
+
+	subcommands := []struct {
+		name string
+		cmd  *cli.Command
+	}{
+		{"create", findCommandByName(agentCmd.Commands, "create")},
+		{"deploy", findCommandByName(agentCmd.Commands, "deploy")},
+		{"dockerfile", findCommandByName(agentCmd.Commands, "dockerfile")},
+		{"start", findCommandByName(agentCmd.Commands, "start")},
+		{"dev", findCommandByName(agentCmd.Commands, "dev")},
+		{"console", findCommandByName(agentCmd.Commands, "console")},
+		{"debugger start", debuggerStartCmd},
+		{"daemon start", daemonStartCmd},
+		{"simulate", findCommandByName(agentCmd.Commands, "simulate")},
+	}
+
+	for _, sc := range subcommands {
+		t.Run(sc.name, func(t *testing.T) {
+			require.NotNil(t, sc.cmd, "%q command must exist", sc.name)
+			fl := findStringFlag(sc.cmd.Flags, "language")
+			require.NotNil(t, fl, "%q must register --language StringFlag", sc.name)
+			assert.Contains(t, fl.Aliases, "lang", "%q --language flag must have --lang alias", sc.name)
+		})
+	}
+
+	// Verify start and dev do not share mutable flag instances.
+	startCmd := findCommandByName(agentCmd.Commands, "start")
+	devCmd := findCommandByName(agentCmd.Commands, "dev")
+	assert.NotSame(t, findStringFlag(startCmd.Flags, "language"), findStringFlag(devCmd.Flags, "language"))
+	assert.NotSame(t, findStringFlag(startCmd.Flags, "log-level"), findStringFlag(devCmd.Flags, "log-level"))
+
+	// Verify init's --lang flag was left untouched and does not register --language.
+	initCmd := findCommandByName(agentCmd.Commands, "init")
+	require.NotNil(t, initCmd)
+	assert.Nil(t, findStringFlag(initCmd.Flags, "language"))
+	assert.NotNil(t, findStringFlag(initCmd.Flags, "lang"))
+}
+
+func TestAgentLanguageFlagParsingAndValidation(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		wantLang  agentfs.Language
+		wantVerb  string
+		wantErr   string
+		wantHooks bool
+	}{
+		{
+			name:      "unset defaults to auto",
+			args:      nil,
+			wantLang:  agentfs.LanguageAuto,
+			wantVerb:  "Detected",
+			wantHooks: true,
+		},
+		{
+			name:      "--language python",
+			args:      []string{"--language", "python"},
+			wantLang:  agentfs.LanguagePython,
+			wantVerb:  "Using",
+			wantHooks: true,
+		},
+		{
+			name:      "--lang NODE normalizes case",
+			args:      []string{"--lang", "NODE"},
+			wantLang:  agentfs.LanguageNode,
+			wantVerb:  "Using",
+			wantHooks: true,
+		},
+		{
+			name:      "--language trims whitespace",
+			args:      []string{"--language", "  Python  "},
+			wantLang:  agentfs.LanguagePython,
+			wantVerb:  "Using",
+			wantHooks: true,
+		},
+		{
+			name:      "--language rust rejected before Before/Action",
+			args:      []string{"--language", "rust"},
+			wantErr:   `unsupported language "rust" (expected one of: python, node)`,
+			wantHooks: false,
+		},
+		{
+			name:      "--language empty string rejected before Before/Action",
+			args:      []string{"--language", ""},
+			wantErr:   `unsupported language "" (expected one of: python, node)`,
+			wantHooks: false,
+		},
+		{
+			name:      "--lang whitespace rejected before Before/Action",
+			args:      []string{"--lang", "   "},
+			wantErr:   `unsupported language "   " (expected one of: python, node)`,
+			wantHooks: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var beforeCalled, actionCalled bool
+			var gotLang agentfs.Language
+			var gotVerb string
+
+			app := &cli.Command{
+				Name:      "test",
+				Writer:    io.Discard,
+				ErrWriter: io.Discard,
+				Flags:     []cli.Flag{agentLanguageFlag()},
+				Before: func(ctx context.Context, _ *cli.Command) (context.Context, error) {
+					beforeCalled = true
+					return ctx, nil
+				},
+				Action: func(_ context.Context, cmd *cli.Command) error {
+					actionCalled = true
+					var err error
+					gotLang, err = parseLanguageFlag(cmd)
+					gotVerb = agentLanguageVerb(cmd)
+					return err
+				},
+			}
+
+			err := app.Run(context.Background(), append([]string{"test"}, tc.args...))
+			assert.Equal(t, tc.wantHooks, beforeCalled, "Before called mismatch")
+			assert.Equal(t, tc.wantHooks, actionCalled, "Action called mismatch")
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantLang, gotLang)
+			assert.Equal(t, tc.wantVerb, gotVerb)
+		})
+	}
+
+	t.Run("persistent language flag inherited by simulate subcommands", func(t *testing.T) {
+		for _, argv := range [][]string{
+			{"simulate", "--language", "python", "text"},
+			{"simulate", "text", "--lang", "python"},
+		} {
+			var gotLang agentfs.Language
+			sim := &cli.Command{
+				Name:  "simulate",
+				Flags: []cli.Flag{agentLanguageFlag()},
+				Commands: []*cli.Command{
+					{
+						Name: "text",
+						Action: func(_ context.Context, cmd *cli.Command) error {
+							var err error
+							gotLang, err = parseLanguageFlag(cmd)
+							return err
+						},
+					},
+				},
+			}
+			require.NoError(t, sim.Run(context.Background(), argv))
+			assert.Equal(t, agentfs.LanguagePython, gotLang, "argv=%v", argv)
+		}
+	})
+}
+
+func TestDetectProject_LanguageOverride(t *testing.T) {
+	runDetect := func(t *testing.T, dir string, args ...string) (string, agentfs.ProjectType, string, string, error) {
+		t.Helper()
+		oldWd, err := os.Getwd()
+		require.NoError(t, err)
+		require.NoError(t, os.Chdir(dir))
+		t.Cleanup(func() { _ = os.Chdir(oldWd) })
+
+		oldArgs := os.Args
+		argv := append([]string{"lk"}, args...)
+		os.Args = argv
+		t.Cleanup(func() { os.Args = oldArgs })
+
+		var (
+			projectDir  string
+			projectType agentfs.ProjectType
+			entrypoint  string
+			verb        string
+			detectErr   error
+		)
+		app := &cli.Command{
+			Name:  "lk",
+			Flags: []cli.Flag{agentLanguageFlag()},
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				verb = agentLanguageVerb(cmd)
+				projectDir, projectType, entrypoint, detectErr = detectProject(cmd)
+				return nil
+			},
+		}
+		require.NoError(t, app.Run(context.Background(), argv))
+		return projectDir, projectType, entrypoint, verb, detectErr
+	}
+
+	t.Run("polyglot dir selects node by default and python with --language python", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "src"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"workspace"}`), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "src", "main.js"), []byte("console.log('hi')\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"agent\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "uv.lock"), []byte("version = 1\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.py"), []byte("print('hi')\n"), 0o644))
+
+		wantDir, err := filepath.EvalSymlinks(dir)
+		require.NoError(t, err)
+
+		// Auto-detect picks Node.
+		gotDir, gotType, gotEntry, gotVerb, err := runDetect(t, dir)
+		require.NoError(t, err)
+		gotDirEval, err := filepath.EvalSymlinks(gotDir)
+		require.NoError(t, err)
+		assert.Equal(t, wantDir, gotDirEval)
+		assert.Equal(t, agentfs.ProjectTypeNode, gotType)
+		assert.Equal(t, filepath.Join("src", "main.js"), gotEntry)
+		assert.Equal(t, "Detected", gotVerb)
+
+		// Explicit --language python picks python.uv + agent.py.
+		gotDir, gotType, gotEntry, gotVerb, err = runDetect(t, dir, "--language", "python")
+		require.NoError(t, err)
+		gotDirEval, err = filepath.EvalSymlinks(gotDir)
+		require.NoError(t, err)
+		assert.Equal(t, wantDir, gotDirEval)
+		assert.Equal(t, agentfs.ProjectTypePythonUV, gotType)
+		assert.Equal(t, "agent.py", gotEntry)
+		assert.Equal(t, "Using", gotVerb)
+	})
+
+	t.Run("polyglot dir without JS entrypoint succeeds with --language python", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"workspace"}`), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"agent\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "uv.lock"), []byte("version = 1\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.py"), []byte("print('hi')\n"), 0o644))
+
+		// Auto detects Node and fails finding a Node entrypoint.
+		_, _, _, _, err := runDetect(t, dir)
+		require.Error(t, err)
+
+		// Explicit --lang python succeeds with python.uv + agent.py.
+		_, gotType, gotEntry, gotVerb, err := runDetect(t, dir, "--lang", "python")
+		require.NoError(t, err)
+		assert.Equal(t, agentfs.ProjectTypePythonUV, gotType)
+		assert.Equal(t, "agent.py", gotEntry)
+		assert.Equal(t, "Using", gotVerb)
+	})
+
+	t.Run("mismatched dir returns language-specific error", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"node-only"}`), 0o644))
+
+		_, _, _, _, err := runDetect(t, dir, "--language", "python")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "could not detect Python project in")
+		assert.NotContains(t, err.Error(), "no agent project detected in the current directory")
+	})
+
+	t.Run("empty dir with auto returns noAgentError", func(t *testing.T) {
+		dir := t.TempDir()
+
+		_, _, _, _, err := runDetect(t, dir)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no agent project detected in the current directory")
+	})
+
+	t.Run("monorepo root with explicit positional python entrypoint and forwarded args", func(t *testing.T) {
+		root := t.TempDir()
+		child := filepath.Join(root, "apps", "voice-agent")
+		require.NoError(t, os.MkdirAll(child, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"name":"monorepo","private":true}`), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(child, "pyproject.toml"), []byte("[project]\nname = \"voice-agent\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(child, "uv.lock"), []byte("version = 1\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(child, "agent.py"), []byte("print('hi')\n"), 0o644))
+
+		wantChild, err := filepath.EvalSymlinks(child)
+		require.NoError(t, err)
+
+		gotDir, gotType, gotEntry, gotVerb, err := runDetect(t, root, "--language", "python", filepath.Join("apps", "voice-agent", "agent.py"), "--", "--env-file=.env")
+		require.NoError(t, err)
+		gotDirEval, err := filepath.EvalSymlinks(gotDir)
+		require.NoError(t, err)
+		assert.Equal(t, wantChild, gotDirEval)
+		assert.Equal(t, agentfs.ProjectTypePythonUV, gotType)
+		assert.Equal(t, "agent.py", gotEntry)
+		assert.Equal(t, "Using", gotVerb)
+	})
+}
+
+func TestInitLangFlagDoesNotLeakToCreateAgent(t *testing.T) {
+	// Guard against drift: init defines --lang, not --language.
+	agentCmd := findCommandByName(AgentCommands, "agent")
+	require.NotNil(t, agentCmd)
+	initCmd := findCommandByName(agentCmd.Commands, "init")
+	require.NotNil(t, initCmd)
+	require.NotNil(t, findStringFlag(initCmd.Flags, "lang"))
+	require.Nil(t, findStringFlag(initCmd.Flags, "language"))
+
+	nodeDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(nodeDir, "package.json"), []byte(`{"name":"starter-node"}`), 0o644))
+
+	var statusBuf bytes.Buffer
+	prevOut := out
+	out = util.NewPrinter(io.Discard, &statusBuf, false)
+	t.Cleanup(func() { out = prevOut })
+
+	var (
+		gotLang      agentfs.Language
+		gotLangErr   error
+		gotProjType  agentfs.ProjectType
+		gotDetectErr error
+		initLangSet  bool
+		languageSet  bool
+	)
+	app := &cli.Command{
+		Name: "init",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "lang"},
+			&cli.StringFlag{Name: "template"},
+			&cli.BoolFlag{Name: "deploy"},
+		},
+		Action: func(_ context.Context, cmd *cli.Command) error {
+			initLangSet = cmd.IsSet("lang")
+			languageSet = cmd.IsSet("language")
+			gotLang, gotLangErr = parseLanguageFlag(cmd)
+			gotProjType, gotDetectErr = detectAgentProjectType(cmd, nodeDir)
+			return nil
+		},
+	}
+
+	require.NoError(t, app.Run(context.Background(), []string{"init", "--template", "agent-starter-node", "--lang", "python", "--deploy"}))
+	assert.True(t, initLangSet, "init --lang should be set")
+	assert.False(t, languageSet, "create's --language must not be reported as set on init")
+	require.NoError(t, gotLangErr)
+	assert.Equal(t, agentfs.LanguageAuto, gotLang)
+	require.NoError(t, gotDetectErr)
+	assert.Equal(t, agentfs.ProjectTypeNode, gotProjType)
+	assert.Contains(t, statusBuf.String(), "Detected agent language [node]")
+	assert.NotContains(t, statusBuf.String(), "Using agent language")
+}
+
+func TestDeployAgentAndDockerfile_LanguageOverride(t *testing.T) {
+	var settingsCalls atomic.Int32
+	var deployCalls atomic.Int32
+	var createCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/twirp/livekit.CloudAgent/GetClientSettings":
+			settingsCalls.Add(1)
+			body, err := proto.Marshal(&lkproto.ClientSettingsResponse{
+				Params: []*lkproto.SettingsParam{
+					{Name: "python-min-sdk-version", Value: "1.0.0"},
+					{Name: "node-min-sdk-version", Value: "1.0.0"},
+					{Name: "available_regions", Value: "us-east"},
+				},
+			})
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/protobuf")
+			_, _ = w.Write(body)
+		case "/twirp/livekit.CloudAgent/DeployAgentV2":
+			deployCalls.Add(1)
+			body, err := proto.Marshal(&lkproto.DeployAgentV2Response{
+				Success: false,
+				Message: "stop-after-sdk-check",
+			})
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/protobuf")
+			_, _ = w.Write(body)
+		case "/twirp/livekit.CloudAgent/CreateAgent":
+			createCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":"internal","msg":"stop-after-sdk-check"}`))
+		default:
+			http.Error(w, "unexpected path: "+r.URL.Path, http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("LK_AGENTS_URL", srv.URL)
+
+	// Save and restore package globals touched by deployAgent / generateAgentDockerfile.
+	prevWorkingDir := workingDir
+	prevAgentsClient := agentsClient
+	prevProject := project
+	prevLKConfig := lkConfig
+	prevOut := out
+	t.Cleanup(func() {
+		workingDir = prevWorkingDir
+		agentsClient = prevAgentsClient
+		project = prevProject
+		lkConfig = prevLKConfig
+		out = prevOut
+	})
+
+	pc := &config.ProjectConfig{
+		Name:      "test",
+		URL:       "http://agent.test",
+		APIKey:    "APIkey",
+		APISecret: "secret",
+	}
+	client, err := newAgentsClient(pc)
+	require.NoError(t, err)
+
+	writePolyglotDir := func(t *testing.T) string {
+		t.Helper()
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"),
+			[]byte(`{"name":"workspace","private":true,"scripts":{"dev":"pnpm -r dev"}}`), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pyproject.toml"),
+			[]byte("[project]\nname = \"voice-agent\"\ndependencies = [\"livekit-agents>=1.0\"]\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "uv.lock"),
+			[]byte("version = 1\n\n[[package]]\nname = \"livekit-agents\"\nversion = \"1.6.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.py"),
+			[]byte("print('hello agent')\n"), 0o644))
+		return dir
+	}
+
+	runDeploy := func(t *testing.T, dir string, extraArgs ...string) (string, error) {
+		t.Helper()
+		var statusBuf bytes.Buffer
+		workingDir = dir
+		project = pc
+		agentsClient = client
+		lkConfig = nil
+		out = util.NewPrinter(io.Discard, &statusBuf, false)
+
+		var actionErr error
+		app := &cli.Command{
+			Name: "deploy",
+			Flags: []cli.Flag{
+				idFlag(false),
+				&cli.StringFlag{Name: attributesFlag.Name},
+				&cli.StringSliceFlag{Name: attributeFlag.Name},
+				&cli.BoolFlag{Name: "no-default-attributes"},
+				&cli.StringSliceFlag{Name: "secrets"},
+				&cli.StringFlag{Name: "secrets-file"},
+				&cli.StringSliceFlag{Name: "secret-mount"},
+				&cli.StringFlag{Name: "deployment"},
+				&cli.BoolFlag{Name: "ignore-empty-secrets"},
+				&cli.BoolFlag{Name: "skip-sdk-check"},
+				&cli.StringFlag{Name: "image"},
+				&cli.StringFlag{Name: "image-tar"},
+				agentLanguageFlag(),
+			},
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				actionErr = deployAgent(ctx, cmd)
+				return nil
+			},
+		}
+		argv := append([]string{"deploy", "--id", "CA_1", "--no-default-attributes"}, extraArgs...)
+		require.NoError(t, app.Run(context.Background(), argv))
+		return statusBuf.String(), actionErr
+	}
+
+	t.Run("deployAgent fails without --language on polyglot dir", func(t *testing.T) {
+		settingsCalls.Store(0)
+		deployCalls.Store(0)
+		dir := writePolyglotDir(t)
+
+		status, err := runDeploy(t, dir)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "package @livekit/agents not found")
+		assert.Contains(t, status, "Detected agent language [node]")
+		assert.Equal(t, int32(1), settingsCalls.Load())
+		assert.Equal(t, int32(0), deployCalls.Load())
+	})
+
+	t.Run("deployAgent succeeds through detection and SDK check with --language python", func(t *testing.T) {
+		settingsCalls.Store(0)
+		deployCalls.Store(0)
+		dir := writePolyglotDir(t)
+
+		status, err := runDeploy(t, dir, "--language", "python")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "stop-after-sdk-check")
+		assert.Contains(t, status, "Using agent language [python.uv]")
+		assert.Equal(t, int32(1), settingsCalls.Load())
+		assert.Equal(t, int32(1), deployCalls.Load())
+	})
+
+	t.Run("deployAgent with mismatched --language fails before GetClientSettings", func(t *testing.T) {
+		settingsCalls.Store(0)
+		deployCalls.Store(0)
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"node-only"}`), 0o644))
+
+		_, err := runDeploy(t, dir, "--language", "python")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no Python project detected")
+		assert.Equal(t, int32(0), settingsCalls.Load())
+		assert.Equal(t, int32(0), deployCalls.Load())
+	})
+
+	runDockerfile := func(t *testing.T, dir string, extraArgs ...string) (string, error) {
+		t.Helper()
+		oldWd, err := os.Getwd()
+		require.NoError(t, err)
+		require.NoError(t, os.Chdir(dir))
+		t.Cleanup(func() { _ = os.Chdir(oldWd) })
+
+		var statusBuf bytes.Buffer
+		workingDir = "."
+		project = pc
+		agentsClient = client
+		lkConfig = nil
+		out = util.NewPrinter(io.Discard, &statusBuf, false)
+
+		var actionErr error
+		app := &cli.Command{
+			Name: "dockerfile",
+			Flags: []cli.Flag{
+				&cli.BoolFlag{Name: "overwrite"},
+				&cli.BoolFlag{Name: "yes"},
+				agentLanguageFlag(),
+			},
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				actionErr = generateAgentDockerfile(ctx, cmd)
+				return nil
+			},
+		}
+		argv := append([]string{"dockerfile", "--yes"}, extraArgs...)
+		require.NoError(t, app.Run(context.Background(), argv))
+		return statusBuf.String(), actionErr
+	}
+
+	t.Run("generateAgentDockerfile fails fast without network call on mismatched --language", func(t *testing.T) {
+		settingsCalls.Store(0)
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"node-only"}`), 0o644))
+
+		_, err := runDockerfile(t, dir, "--language", "python")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no Python project detected")
+		assert.Equal(t, int32(0), settingsCalls.Load(), "must fail before calling GetClientSettings")
+	})
+
+	t.Run("generateAgentDockerfile generates python.uv Dockerfile on polyglot dir with --language python", func(t *testing.T) {
+		settingsCalls.Store(0)
+		dir := writePolyglotDir(t)
+
+		status, err := runDockerfile(t, dir, "--language", "python")
+		require.NoError(t, err)
+		assert.Contains(t, status, "Using agent language [python.uv]")
+		assert.Equal(t, int32(1), settingsCalls.Load())
+
+		dockerfileBytes, err := os.ReadFile(filepath.Join(dir, "Dockerfile"))
+		require.NoError(t, err)
+		assert.Contains(t, string(dockerfileBytes), "uv sync --locked")
+		assert.Contains(t, string(dockerfileBytes), `CMD ["uv", "run", "agent.py", "start"]`)
+
+		_, err = os.Stat(filepath.Join(dir, ".dockerignore"))
+		require.NoError(t, err)
+	})
+
+	runCreate := func(t *testing.T, dir string, extraArgs ...string) (string, error) {
+		t.Helper()
+		oldWd, err := os.Getwd()
+		require.NoError(t, err)
+		require.NoError(t, os.Chdir(dir))
+		t.Cleanup(func() { _ = os.Chdir(oldWd) })
+
+		var statusBuf bytes.Buffer
+		workingDir = "."
+		project = pc
+		agentsClient = client
+		lkConfig = nil
+		out = util.NewPrinter(io.Discard, &statusBuf, false)
+
+		var actionErr error
+		app := &cli.Command{
+			Name: "create",
+			Flags: []cli.Flag{
+				&cli.StringFlag{Name: "project"},
+				&cli.BoolFlag{Name: "yes"},
+				&cli.StringFlag{Name: "region"},
+				&cli.StringFlag{Name: attributesFlag.Name},
+				&cli.StringSliceFlag{Name: attributeFlag.Name},
+				&cli.BoolFlag{Name: "no-default-attributes"},
+				&cli.StringSliceFlag{Name: "secrets"},
+				&cli.StringFlag{Name: "secrets-file"},
+				&cli.StringSliceFlag{Name: "secret-mount"},
+				&cli.BoolFlag{Name: "ignore-empty-secrets"},
+				&cli.BoolFlag{Name: "skip-sdk-check"},
+				&cli.StringFlag{Name: "image"},
+				&cli.StringFlag{Name: "image-tar"},
+				agentLanguageFlag(),
+			},
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				actionErr = createAgent(ctx, cmd)
+				return nil
+			},
+		}
+		argv := append([]string{"create", "--project", "test", "--yes", "--region", "us-east", "--no-default-attributes"}, extraArgs...)
+		require.NoError(t, app.Run(context.Background(), argv))
+		return statusBuf.String(), actionErr
+	}
+
+	t.Run("createAgent fails SDK check without --language and succeeds with --language python on polyglot dir", func(t *testing.T) {
+		settingsCalls.Store(0)
+		createCalls.Store(0)
+		dirAuto := writePolyglotDir(t)
+
+		status, err := runCreate(t, dirAuto)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "package @livekit/agents not found")
+		assert.Contains(t, status, "Detected agent language [node]")
+		assert.Equal(t, int32(0), createCalls.Load())
+
+		settingsCalls.Store(0)
+		createCalls.Store(0)
+		dirPy := writePolyglotDir(t)
+
+		status, err = runCreate(t, dirPy, "--language", "python")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "stop-after-sdk-check")
+		assert.Contains(t, status, "Using agent language [python.uv]")
+		assert.Equal(t, int32(1), createCalls.Load())
+
+		dockerfileBytes, err := os.ReadFile(filepath.Join(dirPy, "Dockerfile"))
+		require.NoError(t, err)
+		assert.Contains(t, string(dockerfileBytes), "uv sync --locked")
+		assert.Contains(t, string(dockerfileBytes), `CMD ["uv", "run", "agent.py", "start"]`)
+	})
 }

@@ -116,6 +116,7 @@ var simulateCommand = &cli.Command{
 			Name:  "persona-model",
 			Usage: "`NAME` of the model that plays the simulated caller. Defaults to general. See https://docs.livekit.io/testing/simulations/#persona-model.",
 		},
+		agentLanguageFlag(),
 	},
 }
 
@@ -622,7 +623,11 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		agentName = liveAgentName
 	} else {
 		agentName = generateAgentName()
-		projectDir, projectType, err = agentfs.DetectProjectRoot(".")
+		lang, err := parseLanguageFlag(cmd)
+		if err != nil {
+			return err
+		}
+		projectDir, projectType, err = agentfs.DetectProjectRootForLanguage(".", lang)
 		if err != nil {
 			return err
 		}

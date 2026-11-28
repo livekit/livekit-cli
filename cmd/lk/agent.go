@@ -322,6 +322,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						attributeFlag,
 						attributesFlag,
 						noDefaultAttributesFlag,
+						agentLanguageFlag(),
 					},
 					// NOTE: since secrets may contain commas, or indeed any special character we might want to treat as a flag separator,
 					// we disable it entirely here and require multiple --secrets flags to be used.
@@ -340,6 +341,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 							Required: false,
 							Value:    false,
 						},
+						agentLanguageFlag(),
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -372,6 +374,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						skipSDKCheckFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
+						agentLanguageFlag(),
 					},
 					// NOTE: since secrets may contain commas, or indeed any special character we might want to treat as a flag separator,
 					// we disable it entirely here and require multiple --secrets flags to be used.
@@ -541,6 +544,45 @@ func noAgentError() error {
 		"Make sure you are running this command from an agent project directory\n" +
 		"containing one of: pyproject.toml, requirements.txt, uv.lock, package.json, or lock files.\n\n" +
 		"To get started, see: https://docs.livekit.io/agents/quickstart")
+}
+
+func agentLanguageFlag() *cli.StringFlag {
+	return &cli.StringFlag{
+		Name:    "language",
+		Aliases: []string{"lang"},
+		Usage:   "Agent `LANGUAGE` (one of python, node). Overrides automatic project detection.",
+		Validator: func(v string) error {
+			_, err := agentfs.ParseLanguage(v)
+			return err
+		},
+	}
+}
+
+func parseLanguageFlag(cmd *cli.Command) (agentfs.Language, error) {
+	if !cmd.IsSet("language") {
+		return agentfs.LanguageAuto, nil
+	}
+	return agentfs.ParseLanguage(cmd.String("language"))
+}
+
+func detectAgentProjectType(cmd *cli.Command, dir string) (agentfs.ProjectType, error) {
+	lang, err := parseLanguageFlag(cmd)
+	if err != nil {
+		return agentfs.ProjectTypeUnknown, err
+	}
+	projectType, err := agentfs.DetectProjectTypeForLanguage(os.DirFS(dir), lang)
+	if err != nil {
+		if lang == agentfs.LanguageAuto {
+			return agentfs.ProjectTypeUnknown, noAgentError()
+		}
+		return agentfs.ProjectTypeUnknown, err
+	}
+	if lang != agentfs.LanguageAuto {
+		out.Statusf("Using agent language [%s]", util.Accented(string(projectType)))
+	} else {
+		out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
+	}
+	return projectType, nil
 }
 
 func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
@@ -755,11 +797,10 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		return deployPrebuiltImage(buildContext, agentID, imageRef, imageTar, attrs)
 	}
 
-	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
+	projectType, err := detectAgentProjectType(cmd, workingDir)
 	if err != nil {
-		return noAgentError()
+		return err
 	}
-	out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
 
 	if err := requireDockerfile(ctx, cmd, workingDir, projectType, settingsMap); err != nil {
 		return err
@@ -950,11 +991,10 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
+	projectType, err := detectAgentProjectType(cmd, workingDir)
 	if err != nil {
-		return noAgentError()
+		return err
 	}
-	out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
 
 	settingsMap, err := getClientSettings(ctx)
 	if err != nil {
@@ -2199,15 +2239,15 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("invalid working directory: %s", workingDir)
 	}
 
+	projectType, err := detectAgentProjectType(cmd, workingDir)
+	if err != nil {
+		return err
+	}
+
 	settingsMap, err := getClientSettings(ctx)
 	if err != nil {
 		return err
 	}
-	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
-	if err != nil {
-		return noAgentError()
-	}
-	out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
 
 	dockerfilePath := filepath.Join(workingDir, "Dockerfile")
 	dockerignorePath := filepath.Join(workingDir, ".dockerignore")
