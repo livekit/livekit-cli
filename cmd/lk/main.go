@@ -432,8 +432,7 @@ func rootHelpSections(root *cli.Command) []helpSection {
 }
 
 // exitTempFail is sysexits' EX_TEMPFAIL: the command may succeed if run again
-// later, such as a recording its agent is still uploading, or a request the
-// Public API rate-limited.
+// later, such as a recording its agent is still uploading.
 const exitTempFail = 75
 
 // exitError is an error that ends lk with code instead of 1. It has no
