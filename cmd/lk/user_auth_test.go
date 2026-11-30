@@ -282,6 +282,9 @@ func TestCloudAPIError(t *testing.T) {
 		{"permission denied says why and what to do instead",
 			&public.APIError{Status: http.StatusForbidden, Message: "permission denied: this needs ADMIN on the project"},
 			"permission denied: this needs ADMIN on the project — your account doesn't have access to this project or action. To act with API-key credentials instead, re-run without `--user-auth`"},
+		{"rate limited says to wait and run it again",
+			&public.APIError{Status: http.StatusTooManyRequests, Message: "too many requests"},
+			"too many requests (rate limited: wait a few seconds and run it again)"},
 		{"not found passes through",
 			&public.APIError{Status: http.StatusNotFound, Message: "project not found"},
 			"project not found"},
@@ -293,6 +296,14 @@ func TestCloudAPIError(t *testing.T) {
 			assert.ErrorIs(t, err, tc.err)
 		})
 	}
+}
+
+// TestCloudAPIErrorRateLimitedExitCode checks that a rate-limited command exits
+// with exitTempFail, so a script can retry it and stop on a real failure.
+func TestCloudAPIErrorRateLimitedExitCode(t *testing.T) {
+	err := cloudAPIError(&public.APIError{Status: http.StatusTooManyRequests, Message: "too many requests"})
+	assert.Equal(t, exitTempFail, exitCode(err))
+	assert.Equal(t, 1, exitCode(cloudAPIError(&public.APIError{Status: http.StatusForbidden, Message: "no"})))
 }
 
 // TestAnnounceUserNamesIgnoredEnvCredentials checks the note announceUser adds

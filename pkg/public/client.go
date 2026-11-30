@@ -175,6 +175,14 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
 }
 
+// IsRateLimited reports whether err is an APIError signalling that the
+// project is over a request rate or quota (HTTP 429). The API answers 429 only
+// for a limit that the same request can pass later.
+func IsRateLimited(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusTooManyRequests
+}
+
 // responseError builds an APIError from a non-2xx response, preferring the
 // API's error envelope ({"code","message","details"}, or the
 // {"error":{"code","message"}} its auth and panic-recovery middleware answer

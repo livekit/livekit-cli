@@ -223,12 +223,15 @@ func signInCommand() string {
 // or missing session suggests re-auth; a permission denial explains that the
 // signed-in account/session lacks access and points at the API-key escape hatch
 // (rather than silently falling back to API-key "admin" access): re-running
-// without --user-auth. Other errors
-// pass through unchanged.
+// without --user-auth. A rate limit says to wait and run it again, and exits
+// with exitTempFail so that a script can retry it. Other errors pass through
+// unchanged.
 func cloudAPIError(err error) error {
 	switch {
 	case public.IsUnauthenticated(err):
 		return fmt.Errorf("%w (run %s to sign in again)", err, signInCommand())
+	case public.IsRateLimited(err):
+		return exitError{fmt.Errorf("%w (rate limited: wait a few seconds and run it again)", err), exitTempFail}
 	case public.IsPermissionDenied(err):
 		return fmt.Errorf("%w — your account doesn't have access to this project or action. "+
 			"To act with API-key credentials instead, re-run without `--user-auth`", err)

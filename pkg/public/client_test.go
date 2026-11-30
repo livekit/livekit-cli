@@ -395,3 +395,11 @@ func TestDeleteProject(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, IsPermissionDenied(err))
 }
+
+func TestIsRateLimited(t *testing.T) {
+	assert.True(t, IsRateLimited(&APIError{Status: http.StatusTooManyRequests}))
+	assert.True(t, IsRateLimited(fmt.Errorf("context: %w", &APIError{Status: http.StatusTooManyRequests})))
+	assert.False(t, IsRateLimited(&APIError{Status: http.StatusForbidden}))
+	assert.False(t, IsRateLimited(errors.New("plain")))
+	assert.False(t, IsRateLimited(nil))
+}
