@@ -399,6 +399,16 @@ func TestSessionListOptions(t *testing.T) {
 			args:    []string{"--limit", "0"},
 			wantErr: "limit must be greater than 0",
 		},
+		{
+			name:    "limit that wraps to 50 as an int32",
+			args:    []string{"--limit", "4294967346"},
+			wantErr: "limit must be at most 2147483647",
+		},
+		{
+			name:    "limit that wraps negative as an int32",
+			args:    []string{"--limit", "2147483648"},
+			wantErr: "limit must be at most 2147483647",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

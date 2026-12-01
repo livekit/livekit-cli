@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"strings"
 
@@ -583,4 +584,18 @@ func (s *templateStringValue) String() string {
 		return *s.destination
 	}
 	return ""
+}
+
+// int32Flag reads the int flag name for a value that a request holds as an
+// int32, refusing one that doesn't fit, as pageOptions does for --limit,
+// rather than letting it wrap to another value.
+func int32Flag(cmd *cli.Command, name string) (int32, error) {
+	v := cmd.Int(name)
+	switch {
+	case v > math.MaxInt32:
+		return 0, fmt.Errorf("%s must be at most %d", name, math.MaxInt32)
+	case v < math.MinInt32:
+		return 0, fmt.Errorf("%s must be at least %d", name, math.MinInt32)
+	}
+	return int32(v), nil
 }

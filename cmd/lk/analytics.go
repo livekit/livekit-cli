@@ -925,7 +925,10 @@ func printDefaultWindowHint() {
 // long before now, to the second. Unknown status and sort order names fail
 // here, before the project lookup, like the date and limit checks.
 func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
-	limit := cmd.Int("limit")
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return public.SessionListOptions{}, err
+	}
 	if limit <= 0 {
 		return public.SessionListOptions{}, errors.New("limit must be greater than 0")
 	}
@@ -934,7 +937,7 @@ func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
 		return public.SessionListOptions{}, err
 	}
 	opts := public.SessionListOptions{
-		Limit:      int32(limit),
+		Limit:      limit,
 		Cursor:     cmd.String("cursor"),
 		Start:      start,
 		End:        end,

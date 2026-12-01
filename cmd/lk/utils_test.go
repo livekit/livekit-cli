@@ -318,3 +318,34 @@ func TestHiddenFlag(t *testing.T) {
 		t.Error("hidden should return a new flag with Hidden set to true")
 	}
 }
+
+// TestInt32Flag checks a value that doesn't fit an int32 is refused rather
+// than wrapped to another value, such as 4294967346 to 50.
+func TestInt32Flag(t *testing.T) {
+	read := func(arg string) (int32, error) {
+		var v int32
+		var readErr error
+		cmd := &cli.Command{
+			Name:  "read",
+			Flags: []cli.Flag{&cli.IntFlag{Name: "limit"}},
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				v, readErr = int32Flag(cmd, "limit")
+				return nil
+			},
+		}
+		require.NoError(t, cmd.Run(context.Background(), []string{"read", "--limit", arg}))
+		return v, readErr
+	}
+
+	for arg, want := range map[string]int32{"50": 50, "0": 0, "-3": -3, "2147483647": 2147483647, "-2147483648": -2147483648} {
+		v, err := read(arg)
+		require.NoError(t, err, arg)
+		assert.Equal(t, want, v, arg)
+	}
+	for _, arg := range []string{"4294967346", "2147483648"} {
+		_, err := read(arg)
+		assert.EqualError(t, err, "limit must be at most 2147483647", arg)
+	}
+	_, err := read("-2147483649")
+	assert.EqualError(t, err, "limit must be at least -2147483648")
+}
