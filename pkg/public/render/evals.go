@@ -486,6 +486,28 @@ func labelDisplay(id, name string) string {
 	return oneLine(name) + " (" + id + ")"
 }
 
+// EvalSessionNames maps the IDs in an eval sessions table to names, because
+// the eval sessions response carries only the IDs. A nil map leaves the IDs.
+type EvalSessionNames struct {
+	// Labels maps intent and outcome IDs (LBL_...) to their names.
+	Labels map[string]string
+	// Evals maps eval IDs (EVAL_...) to their names.
+	Evals map[string]string
+}
+
+// evalNameWidth caps an eval's name in a table cell, since eval names can be
+// long sentences.
+const evalNameWidth = 30
+
+// evalName renders an eval in a table cell by its name, cut to evalNameWidth.
+// It falls back to the ID when names has no name for it.
+func evalName(id string, names map[string]string) string {
+	if name := oneLine(names[id]); name != "" {
+		return clip(name, evalNameWidth)
+	}
+	return util.Dash(id)
+}
+
 // labelName renders a label in a table cell by its name alone, to keep the
 // table narrow. It falls back to the ID when names has no name for it.
 func labelName(id string, names map[string]string) string {
@@ -590,8 +612,9 @@ func formatScore(s *float64) string {
 // hint when there are more; --json prints the jobs as a page. The Detail
 // column holds the failed criteria, or with a criterion filter the criterion's
 // answer and its judges' answers. empty says why there are none, on stderr in
-// both modes. labelNames maps intent and outcome IDs to their names.
-func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapiObservabilityV1EvalSession, labelNames map[string]string, nextCursor, empty string) error {
+// both modes. names holds the label and eval names the table shows in place
+// of their IDs.
+func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapiObservabilityV1EvalSession, names EvalSessionNames, nextCursor, empty string) error {
 	if asJSON {
 		if err := util.PrintJSONTo(p.ResultWriter(), util.NewPage(sessions, nextCursor)); err != nil {
 			return err
@@ -601,7 +624,7 @@ func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapi
 		for _, s := range sessions {
 			lead := []string{
 				util.FormatTime(s.EndedAt), util.DashString(s.SessionId), dashText(s.AgentName),
-				labelName(util.Deref(s.IntentId), labelNames), labelName(util.Deref(s.OutcomeId), labelNames),
+				labelName(util.Deref(s.IntentId), names.Labels), labelName(util.Deref(s.OutcomeId), names.Labels),
 			}
 			evals := util.Deref(s.Evals)
 			if len(evals) == 0 {
@@ -609,7 +632,7 @@ func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapi
 				continue
 			}
 			for _, e := range evals {
-				t.Row(append(lead, util.DashString(e.EvalId), verdictName(e.Verdict), formatScore(e.Score), evalSessionDetail(e))...)
+				t.Row(append(lead, evalName(util.Deref(e.EvalId), names.Evals), verdictName(e.Verdict), formatScore(e.Score), evalSessionDetail(e))...)
 			}
 		}
 		p.Result(t)
@@ -664,7 +687,11 @@ func SessionEvals(p *util.Printer, asJSON bool, resp oapi.LivekitPublicapiObserv
 	if asJSON {
 		return nil
 	}
-	for _, e := range evals {
+	for i, e := range evals {
+		if i > 0 {
+			// A blank line keeps the previous eval's failures apart from this heading.
+			p.Result("")
+		}
 		p.Result(sessionEvalHeading(e))
 		criteria := util.Deref(e.Criteria)
 		if len(criteria) == 0 {
@@ -688,6 +715,9 @@ func SessionEvals(p *util.Printer, asJSON bool, resp oapi.LivekitPublicapiObserv
 		p.Status("The current eval names couldn't be read; the names are the ones the evals had when LiveKit scored the session")
 	}
 	if len(labels) > 0 {
+		if len(evals) > 0 {
+			p.Result("")
+		}
 		t := util.CreateTable().Headers("Job", "Agent", "Intent", "Outcome")
 		for _, l := range labels {
 			t.Row(util.DashString(l.JobId), dashText(l.AgentName),

@@ -10,6 +10,7 @@ respond GET http://publicapi.test/v0/projects/p_1/session-labels?kind=SESSION_LA
 respond GET http://publicapi.test/v0/projects/p_1/eval-results?evalIds=EVAL_1&outcomeIds= 200 '{"summary":{"sessions":"4","pass":"3","fail":"1","judgedSessions":"4","failedSessions":"1"},"evals":[{"evalId":"EVAL_1","name":"resolved","pass":"3","fail":"1"}]}'
 respond GET http://publicapi.test/v0/projects/p_1/eval-sessions?evalId=EVAL_1&verdict=EVAL_VERDICT_FAIL 200 '{"items":[{"sessionId":"RM_1","jobId":"AJ_1","agentName":"support","outcomeId":"LBL_1","evals":[{"evalId":"EVAL_1","verdict":"EVAL_VERDICT_FAIL","score":0.25,"failedCriterionIds":["resolved"]}]}],"pageInfo":{}}'
 respond GET http://publicapi.test/v0/projects/p_1/session-labels?showDeleted=true 200 '{"items":[{"labelId":"LBL_1","kind":"SESSION_LABEL_KIND_OUTCOME","name":"refund given","active":true}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/evals?showDeleted=true 200 '{"items":[{"evalId":"EVAL_1","name":"resolved","active":true}],"pageInfo":{}}'
 respond GET http://publicapi.test/v0/projects/p_1/sessions/RM_1/evals 200 '{"evals":[{"evalId":"EVAL_1","evalName":"resolved","jobId":"AJ_1","agentName":"support","evalRevision":2,"verdict":"EVAL_VERDICT_FAIL","score":0.25,"criteria":[{"criterionId":"resolved","kind":"yes_no","verdict":"EVAL_VERDICT_FAIL","answer":"no","pointsPossible":1,"pointsEarned":0,"failureReason":"The agent never confirmed the refund."}]}]}'
 
 exec lk --user-auth agent eval list
@@ -29,7 +30,7 @@ exec lk --user-auth analytics evals --eval-id EVAL_1 --outcome-id unlabeled
 stdout 'EVAL_1 +│ resolved +│ 3 +│ 1 .*75.0%'
 
 exec lk --user-auth analytics eval-sessions --eval-id EVAL_1 --verdict fail
-stdout 'RM_1 .*│ refund given +│ EVAL_1 +│ fail +│ 0.25 +│ failed: resolved'
+stdout 'RM_1 .*│ refund given +│ resolved +│ fail +│ 0.25 +│ failed: resolved'
 
 exec lk --user-auth analytics session evals RM_1
 stdout '^resolved \(EVAL_1, revision 2\) on support, job AJ_1: FAIL 0.25$'
@@ -66,4 +67,5 @@ GET http://publicapi.test/v0/projects/p_1/session-labels bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/eval-results bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/eval-sessions bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/session-labels bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/sessions/RM_1/evals bearer=st_1 project=p_1

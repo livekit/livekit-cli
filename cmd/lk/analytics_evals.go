@@ -287,26 +287,34 @@ func fetchEvalSessions(ctx context.Context, client *public.Client, projectID str
 	if err != nil {
 		return projectReadError(err, "eval sessions", projectAdminAccess)
 	}
-	var labelNames map[string]string
+	var names render.EvalSessionNames
 	if !asJSON && len(sessions) > 0 {
-		labelNames = sessionLabelNames(ctx, client, projectID)
+		names = evalSessionNames(ctx, client, projectID)
 	}
-	return render.EvalSessions(out, asJSON, sessions, labelNames, next, emptyEvalSessionsReason(opts))
+	return render.EvalSessions(out, asJSON, sessions, names, next, emptyEvalSessionsReason(opts))
 }
 
-// sessionLabelNames maps each of a project's intent and outcome IDs to its
-// name, deleted labels included, because an old session can carry one. The
-// eval sessions response has only the IDs. A failed read returns nil, and the
-// table then shows the IDs.
-func sessionLabelNames(ctx context.Context, client *public.Client, projectID string) map[string]string {
-	labels, err := client.ListSessionLabels(ctx, projectID, public.SessionLabelListOptions{ShowDeleted: true})
-	if err != nil {
+// evalSessionNames reads the names of a project's labels and evals, deleted
+// ones included because an old session can carry one. The eval sessions
+// response has only the IDs. A failed read leaves its map nil, and the table
+// then shows those IDs.
+func evalSessionNames(ctx context.Context, client *public.Client, projectID string) render.EvalSessionNames {
+	var names render.EvalSessionNames
+	if labels, err := client.ListSessionLabels(ctx, projectID, public.SessionLabelListOptions{ShowDeleted: true}); err != nil {
 		out.Status("The label names couldn't be read; the table shows the label IDs")
-		return nil
+	} else {
+		names.Labels = make(map[string]string, len(labels))
+		for _, l := range labels {
+			names.Labels[util.Deref(l.LabelId)] = util.Deref(l.Name)
+		}
 	}
-	names := make(map[string]string, len(labels))
-	for _, l := range labels {
-		names[util.Deref(l.LabelId)] = util.Deref(l.Name)
+	if evals, err := client.ListEvals(ctx, projectID, public.EvalListOptions{ShowDeleted: true}); err != nil {
+		out.Status("The eval names couldn't be read; the table shows the eval IDs")
+	} else {
+		names.Evals = make(map[string]string, len(evals))
+		for _, e := range evals {
+			names.Evals[util.Deref(e.EvalId)] = util.Deref(e.Name)
+		}
 	}
 	return names
 }
