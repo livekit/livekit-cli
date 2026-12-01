@@ -16,6 +16,7 @@ package public
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -163,7 +164,6 @@ func TestListProjectLogsErrors(t *testing.T) {
 		c, _, _, _ := queryServer(t, http.StatusBadRequest, `{"code":3,"message":"query isn't valid log search syntax"}`)
 		_, err := c.ListProjectLogs(context.Background(), "p1", ProjectLogOptions{Query: "lk.cloud_agent_id:CA_1"})
 		assert.True(t, InvalidLogQuery(err))
-		assert.False(t, InvalidLogQuery(&APIError{Status: http.StatusBadRequest, Message: "range starts in the future"}))
 	})
 	t.Run("recording off", func(t *testing.T) {
 		c, _, _, _ := queryServer(t, http.StatusBadRequest, `{"code":9,"message":"user data recording is off","details":[`+
@@ -173,6 +173,28 @@ func TestListProjectLogsErrors(t *testing.T) {
 		assert.True(t, ok)
 		assert.Equal(t, "https://cloud.example/settings", url)
 	})
+}
+
+// TestInvalidLogQuery checks the refusal of a query the server can't parse is
+// recognized by the part of its message that names the syntax, so a reworded
+// message still is, and that the API's other refusals of these reads aren't.
+func TestInvalidLogQuery(t *testing.T) {
+	for _, msg := range []string{
+		"query isn't valid log search syntax",
+		"query is not valid log search syntax",
+		"Invalid log search syntax: unexpected )",
+	} {
+		assert.True(t, InvalidLogQuery(&APIError{Status: http.StatusBadRequest, Message: msg}), msg)
+	}
+	for _, apiErr := range []*APIError{
+		{Status: http.StatusBadRequest, Message: "query is longer than 4096 bytes"},
+		{Status: http.StatusBadRequest, Message: "range starts in the future"},
+		{Status: http.StatusBadRequest, Message: "sources holds a source that isn't one of the LogSource values"},
+		{Status: http.StatusInternalServerError, Message: "query isn't valid log search syntax"},
+	} {
+		assert.False(t, InvalidLogQuery(apiErr), apiErr.Message)
+	}
+	assert.False(t, InvalidLogQuery(errors.New("query isn't valid log search syntax")), "not an APIError")
 }
 
 const logPatternsPage = `{"items":[{"id":"42","template":"tts failed after <N> retries","level":"LOG_LEVEL_ERROR",` +

@@ -65,16 +65,21 @@ func parseLogSource(s string) (oapi.LivekitPublicapiObservabilityV1LogSource, er
 	}
 }
 
-// invalidLogQueryMessage is the Public API's message for a log search query
-// it can't parse.
-const invalidLogQueryMessage = "query isn't valid log search syntax"
+// invalidLogQueryPhrase is in the Public API's message for a log search query
+// it can't parse, "query isn't valid log search syntax" (projectLogsError in
+// public-api-server's pkg/services/observability). The refusal carries no
+// detail to match instead, and the API's other 400s for these reads name a
+// range, a level, a source, or the query's length.
+const invalidLogQueryPhrase = "log search syntax"
 
 // InvalidLogQuery reports whether err is the Public API's refusal of a log
 // search query it can't parse (HTTP 400), which says nothing about what is
-// wrong with it.
+// wrong with it. It matches the part of the message that names the syntax,
+// so a reworded refusal that still names it is recognized.
 func InvalidLogQuery(err error) bool {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Message == invalidLogQueryMessage
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest &&
+		strings.Contains(strings.ToLower(apiErr.Message), invalidLogQueryPhrase)
 }
 
 // ProjectLogOptions filters, orders and pages ListProjectLogs. Zero values

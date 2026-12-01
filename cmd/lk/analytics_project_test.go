@@ -351,6 +351,12 @@ func TestFetchProjectLogsErrors(t *testing.T) {
 			wantErr: []string{"query isn't valid log search syntax", "@lk.cloud_agent_id:CA_ID"},
 		},
 		{
+			name:    "invalid query, reworded",
+			status:  http.StatusBadRequest,
+			body:    `{"code":3,"message":"query is not valid log search syntax"}`,
+			wantErr: []string{"query is not valid log search syntax", "@lk.cloud_agent_id:CA_ID"},
+		},
+		{
 			name:    "range expired",
 			status:  http.StatusBadRequest,
 			body:    `{"code":3,"message":"range ends before the 14-day log retention period"}`,
