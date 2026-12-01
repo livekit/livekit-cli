@@ -1,0 +1,40 @@
+# The project reads sign in as the user, find the project by its alias and
+# send what their flags ask for. Each fake answer below matches only its exact
+# query, so a flag lk parses or sends wrong gets the fake's 501.
+respond GET 'http://publicapi.test/v0/projects/p_1/logs?range.startTime=2026-11-20T00:00:00Z&range.endTime=2026-11-21T06:30:00Z&logLevels=LOG_LEVEL_ERROR&sources=LOG_SOURCE_AGENT&sources=LOG_SOURCE_CLIENT&sessionId=RM_1&query=%40lk.cloud_agent_id%3ACA_1+%22timed+out%22&sortOrder=SORT_ORDER_ASC' 200 '{"items":[{"id":"log_1","timestamp":"2026-11-20T12:00:00Z","level":"LOG_LEVEL_ERROR","logger":"livekit.agents","message":"tts timed out","sessionId":"RM_1","source":"LOG_SOURCE_AGENT"}],"pageInfo":{"nextCursor":"","hasMore":false}}'
+exec lk --user-auth analytics logs --project one --start 2026-11-20 --end 2026-11-21T06:30:00Z --log-level error --source agent --source client --session-id RM_1 --query '@lk.cloud_agent_id:CA_1 "timed out"' --sort-order asc
+stdout 'ERROR +agent +RM_1 +livekit\.agents +tts timed out$'
+
+respond GET 'http://publicapi.test/v0/projects/p_1/log-patterns?range.startTime=2026-11-20T00:00:00Z&minLevel=LOG_LEVEL_INFO&sources=LOG_SOURCE_AGENT&agentId=CA_1&rankBy=LOG_PATTERN_RANK_LAST_SEEN&page.pageSize=10' 200 '{"items":[{"id":"42","template":"tts failed after <N> retries","level":"LOG_LEVEL_ERROR","source":"LOG_SOURCE_AGENT","events":"12"}],"pageInfo":{},"estimated":false,"sampleShare":1,"totalEvents":"12"}'
+exec lk --user-auth analytics log-patterns --project one --start 2026-11-20 --min-level info --source agent --agent-id CA_1 --rank last-seen --limit 10
+stdout 'tts failed after <N> retries'
+stderr '^1 pattern shown; the range holds 12 records in all patterns$'
+
+respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?agentIds=CA_1&agentIds=CA_2&agentNames=self-hosted' 200 '{"summary":{"sessions":"3","turns":"7"},"agents":[{"agentId":"CA_1","agentName":"support","sessions":"3","turns":"7"}],"models":[]}'
+exec lk --user-auth analytics insights --project one --agent-id CA_1 --agent-id CA_2 --agent-name self-hosted
+stdout 'support +│ CA_1 +│ production'
+
+# --quiet keeps the patterns' count off stderr, like the session reads' notes.
+exec lk --user-auth --quiet analytics log-patterns --project one --start 2026-11-20 --min-level info --source agent --agent-id CA_1 --rank last-seen --limit 10
+stdout 'tts failed after <N> retries'
+! stderr .
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_admin
+users:
+  - id: u_admin
+    email: admin@example.com
+    session_token: st_admin
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/logs bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1
