@@ -32,7 +32,8 @@ stdout 'RM_1 .*│ fail +│ 0.25 +│ failed: resolved'
 
 exec lk --user-auth analytics session evals RM_1
 stdout '^resolved \(EVAL_1, revision 2\) on support, job AJ_1: FAIL 0.25$'
-stdout '^  resolved failed: The agent never confirmed the refund.$'
+stdout '^resolved failed:$'
+stdout '^  The agent never confirmed the refund.$'
 
 # A bad flag fails before any request.
 ! exec lk --user-auth analytics eval-sessions --criterion-id resolved

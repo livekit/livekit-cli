@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/livekit/livekit-cli/v2/pkg/public"
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 	"github.com/livekit/livekit-cli/v2/pkg/util"
@@ -665,16 +667,12 @@ func SessionEvals(p *util.Printer, asJSON bool, resp oapi.LivekitPublicapiObserv
 			id := strings.Repeat("  ", util.Deref(c.Depth)) + util.Dash(oneLine(util.Deref(c.CriterionId)))
 			t.Row(id, util.DashString(c.Kind), criterionVerdict(c), dashText(c.Answer), criterionPoints(c), judgeAnswers(c.Judges))
 			if reason := oneLine(util.Deref(c.FailureReason)); reason != "" {
-				line := fmt.Sprintf("  %s failed: %s", oneLine(util.Deref(c.CriterionId)), reason)
-				if excerpt := oneLine(util.Deref(c.FailureExcerpt)); excerpt != "" {
-					line += fmt.Sprintf(" (%q)", excerpt)
-				}
-				reasons = append(reasons, line)
+				reasons = append(reasons, failureBlock(util.Deref(c.CriterionId), reason, util.Deref(c.FailureExcerpt)))
 			}
 		}
 		p.Result(t)
 		for _, r := range reasons {
-			p.Result(r)
+			p.Result("\n" + r)
 		}
 	}
 	if util.Deref(resp.EvalNamesUnavailable) {
@@ -711,9 +709,33 @@ func sessionEvalHeading(e oapi.LivekitPublicapiObservabilityV1SessionEval) strin
 	if n := util.Deref(e.UndecidedCount); n > 0 {
 		verdict += fmt.Sprintf(", %d undecided", n)
 	}
-	return fmt.Sprintf("%s (%s, revision %d) on %s, job %s: %s",
+	agent := ""
+	if name := oneLine(util.Deref(e.AgentName)); name != "" {
+		agent = " on " + name
+	}
+	return fmt.Sprintf("%s (%s, revision %d)%s, job %s: %s",
 		dashText(e.EvalName), util.Dash(util.Deref(e.EvalId)), util.Deref(e.EvalRevision),
-		dashText(e.AgentName), util.Dash(util.Deref(e.JobId)), verdict)
+		agent, util.Dash(util.Deref(e.JobId)), verdict)
+}
+
+// failureWidth is the column a failure reason wraps at, so a long reason
+// stays readable instead of running to the terminal's edge.
+const failureWidth = 80
+
+// failureBlock renders why a criterion failed: a heading line, the judge's
+// reason indented under it, and the transcript excerpt it cites quoted with
+// "> ". The excerpt keeps the agent's text as written, markup included.
+func failureBlock(criterionID, reason, excerpt string) string {
+	lines := []string{oneLine(criterionID) + " failed:"}
+	for _, l := range strings.Split(ansi.Wrap(reason, failureWidth-2, ""), "\n") {
+		lines = append(lines, "  "+l)
+	}
+	if excerpt = oneLine(excerpt); excerpt != "" {
+		for _, l := range strings.Split(ansi.Wrap(excerpt, failureWidth-4, ""), "\n") {
+			lines = append(lines, "  > "+l)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // criterionVerdict renders a criterion's verdict, with the code that explains
