@@ -161,6 +161,44 @@ func TestValidateAnalyticsDateRange(t *testing.T) {
 	_, _, err = validateAnalyticsDateRange("2026-03-01", "03-09-2026")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid end date")
+
+	// The API-key endpoint reads only dates; a time is for --user-auth.
+	_, _, err = validateAnalyticsDateRange("2026-03-01T08:00:00Z", "")
+	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+	_, _, err = validateAnalyticsDateRange("2026-03-01", "2026-03-09T08:00:00+02:00")
+	require.EqualError(t, err, "a time in --end is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+}
+
+// TestBuildAnalyticsListQueryDates checks the API-key endpoint still gets
+// --start and --end as dates, with no end added, and refuses a time.
+func TestBuildAnalyticsListQueryDates(t *testing.T) {
+	run := func(args ...string) (url.Values, error) {
+		var query url.Values
+		var queryErr error
+		cmd := &cli.Command{
+			Name:  "list",
+			Flags: analyticsSessionListFlags(),
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				query, queryErr = buildAnalyticsListQuery(cmd)
+				return nil
+			},
+		}
+		require.NoError(t, cmd.Run(context.Background(), append([]string{"list"}, args...)))
+		return query, queryErr
+	}
+
+	query, err := run("--start", "2026-10-01", "--end", "2026-10-03")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-01", query.Get("start"))
+	assert.Equal(t, "2026-10-03", query.Get("end"))
+
+	query, err = run("--start", "2026-10-01")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-01", query.Get("start"))
+	assert.False(t, query.Has("end"), "no end: the endpoint lists up to now")
+
+	_, err = run("--start", "2026-10-01T08:00:00Z")
+	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
 }
 
 func TestMapAnalyticsHTTPError(t *testing.T) {
@@ -243,10 +281,11 @@ func TestSessionListOptions(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "defaults to the last 14 days",
+			name: "defaults to the last 14 days, to now",
 			want: public.SessionListOptions{
 				Limit:    defaultAnalyticsLimit,
 				Start:    now.AddDate(0, 0, -14),
+				End:      now,
 				Statuses: []string{},
 				Tags:     []string{},
 			},
@@ -280,11 +319,37 @@ func TestSessionListOptions(t *testing.T) {
 			},
 		},
 		{
-			name: "since counts back from now, to the second",
+			name: "since counts back from now, to the second, and ends now",
 			args: []string{"--since", "14d"},
 			want: public.SessionListOptions{
 				Limit:    defaultAnalyticsLimit,
 				Start:    now.AddDate(0, 0, -14),
+				End:      now,
+				Statuses: []string{},
+				Tags:     []string{},
+			},
+		},
+		{
+			// The API refuses a window longer than 60 days, measured to its
+			// own now when the end is unset: exactly 60 days, with the end
+			// sent, is accepted.
+			name: "since the API's 60-day cap",
+			args: []string{"--since", "60d"},
+			want: public.SessionListOptions{
+				Limit:    defaultAnalyticsLimit,
+				Start:    now.AddDate(0, 0, -60),
+				End:      now,
+				Statuses: []string{},
+				Tags:     []string{},
+			},
+		},
+		{
+			name: "RFC 3339 times",
+			args: []string{"--start", "2026-10-01T15:30:00Z", "--end", "2026-10-01T18:00:00Z"},
+			want: public.SessionListOptions{
+				Limit:    defaultAnalyticsLimit,
+				Start:    time.Date(2026, 10, 1, 15, 30, 0, 0, time.UTC),
+				End:      time.Date(2026, 10, 1, 18, 0, 0, 0, time.UTC),
 				Statuses: []string{},
 				Tags:     []string{},
 			},
@@ -327,7 +392,7 @@ func TestSessionListOptions(t *testing.T) {
 		{
 			name:    "bad date",
 			args:    []string{"--start", "10/01/2026"},
-			wantErr: "invalid start date",
+			wantErr: `invalid --start "10/01/2026"`,
 		},
 		{
 			name:    "non-positive limit",
