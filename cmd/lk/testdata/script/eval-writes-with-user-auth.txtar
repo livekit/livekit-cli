@@ -18,15 +18,20 @@ stderr 'the definition has 1 violation\(s\), so it can''t be published'
 exec lk --user-auth agent eval create --name resolved --file eval.json
 stderr 'Created eval EVAL_1 \(resolved\)\. Its draft scores nothing until you publish it: lk agent eval publish EVAL_1'
 
-exec lk --user-auth agent eval save EVAL_1 --file eval.json
-stderr 'Saved the draft of eval EVAL_1'
+# Save sends the draftEtag it was given and reads nothing first.
+exec lk --user-auth agent eval save EVAL_1 --file eval.json --etag e1
+stderr 'Saved the draft of eval EVAL_1, draftEtag e2'
 
 # The run can't ask, so publish refuses without --yes, after reading the
 # draft to name it, and publishes nothing.
 ! exec lk --user-auth agent eval publish EVAL_1 -m first
 stderr 'publishing EVAL_1 makes LiveKit score live sessions with it; re-run with --yes to go ahead'
 
-exec lk --user-auth --yes agent eval publish EVAL_1 -m first
+# A script that skips the question must name the draft it read.
+! exec lk --user-auth --yes agent eval publish EVAL_1 -m first
+stderr '--yes needs --etag'
+
+exec lk --user-auth --yes agent eval publish EVAL_1 -m first --etag e2
 stderr 'Published eval EVAL_1 as revision 1'
 
 ! exec lk --user-auth agent eval label create --kind intent --name billing --description 'Billing questions'
@@ -62,7 +67,6 @@ users:
 -- want-requests --
 POST http://publicapi.test/v0/projects/p_1/evals:validate bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
-GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
 PUT http://publicapi.test/v0/projects/p_1/evals/EVAL_1/draft bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1

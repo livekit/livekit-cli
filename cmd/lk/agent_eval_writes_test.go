@@ -22,10 +22,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
 )
@@ -125,53 +127,54 @@ func TestValidateEvalValid(t *testing.T) {
 	assert.Empty(t, stderr.String())
 }
 
-// TestSaveEvalDraftUsesTheCurrentEtag checks save, without --etag, replaces
-// the current draft, and with none sends no etag.
-func TestSaveEvalDraftUsesTheCurrentEtag(t *testing.T) {
+// TestSaveEvalDraftSendsTheGivenEtag checks save sends the --etag it was
+// given, reads nothing first, and prints the new draftEtag for the next change.
+func TestSaveEvalDraftSendsTheGivenEtag(t *testing.T) {
 	client, sent := evalAPI(t, map[string]route{
 		"GET /v0/projects/p1/evals/EVAL_1":       {200, `{"eval":{"evalId":"EVAL_1"},"draft":{"draftEtag":"e1","definition":{}}}`},
 		"PUT /v0/projects/p1/evals/EVAL_1/draft": {200, `{"draft":{"draftEtag":"e2"}}`},
 	})
 	_, stderr := captureOut(t)
-	require.NoError(t, saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{"a":1}`)}, false))
+	require.NoError(t, saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{"a":1}`), etag: "e1"}, false))
 	assert.JSONEq(t, `{"definition":{"a":1},"draftEtag":"e1"}`, sent["PUT /v0/projects/p1/evals/EVAL_1/draft"])
-	assert.Contains(t, stderr.String(), "Saved the draft of eval EVAL_1")
-}
-
-// TestSaveEvalDraftEmptyEtag checks an explicit empty --etag is sent as is,
-// without reading the current draft, so the API can refuse to replace a draft
-// made since the caller read the eval.
-func TestSaveEvalDraftEmptyEtag(t *testing.T) {
-	client, sent := evalAPI(t, map[string]route{
-		"GET /v0/projects/p1/evals/EVAL_1":       {200, `{"eval":{"evalId":"EVAL_1"},"draft":{"draftEtag":"e1","definition":{}}}`},
-		"PUT /v0/projects/p1/evals/EVAL_1/draft": {409, `{"code":10,"message":"the draft changed"}`},
-	})
-	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`), etagSet: true}, false)
-	require.ErrorContains(t, err, "someone changed the draft since you read it")
-	assert.JSONEq(t, `{"definition":{}}`, sent["PUT /v0/projects/p1/evals/EVAL_1/draft"])
 	assert.NotContains(t, sent, "GET /v0/projects/p1/evals/EVAL_1")
+	assert.Contains(t, stderr.String(), "Saved the draft of eval EVAL_1, draftEtag e2")
 }
 
-func TestSaveEvalDraftWithoutADraft(t *testing.T) {
+// TestSaveEvalDraftWithoutEtag checks save without --etag sends no etag, so
+// the API refuses to replace a draft that the caller didn't read, and the
+// error says how to get its draftEtag.
+func TestSaveEvalDraftWithoutEtag(t *testing.T) {
 	client, sent := evalAPI(t, map[string]route{
-		"GET /v0/projects/p1/evals/EVAL_1":       {404, `{"code":5,"message":"draft not found"}`},
-		"PUT /v0/projects/p1/evals/EVAL_1/draft": {200, `{"draft":{"draftEtag":"e1"}}`},
-	})
-	captureOut(t)
-	// GetEval for the draft and for the live revision share a path: both 404
-	// here, so the eval itself is unknown.
-	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`)}, false)
-	require.ErrorContains(t, err, "eval EVAL_1 in project p1")
-	assert.NotContains(t, sent, "PUT /v0/projects/p1/evals/EVAL_1/draft")
-}
-
-func TestSaveEvalDraftStaleEtag(t *testing.T) {
-	client, _ := evalAPI(t, map[string]route{
 		"PUT /v0/projects/p1/evals/EVAL_1/draft": {409, `{"code":10,"message":"the draft changed"}`},
 	})
-	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`), etag: "old", etagSet: true}, false)
-	require.ErrorContains(t, err, "someone changed the draft since you read it")
+	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`)}, false)
+	require.ErrorContains(t, err, "without --etag, the eval must have no draft")
 	require.ErrorContains(t, err, "lk agent eval get EVAL_1 --draft --json")
+	assert.JSONEq(t, `{"definition":{}}`, sent["PUT /v0/projects/p1/evals/EVAL_1/draft"])
+}
+
+// TestEtagRequiredWithYes checks publish and discard refuse --yes without
+// --etag, so a script acts only on the draft it read.
+func TestEtagRequiredWithYes(t *testing.T) {
+	flags := func() []cli.Flag { return []cli.Flag{draftEtagFlag(), &cli.BoolFlag{Name: "yes"}} }
+	_, err := cmdOptions(t, flags(), evalDiscardOptions, "--yes")
+	require.ErrorContains(t, err, "--yes needs --etag")
+	_, err = cmdOptions(t, append(flags(), &cli.StringFlag{Name: "message"}, &cli.BoolFlag{Name: "allow-stale-base"}), evalPublishOptions, "--yes")
+	require.ErrorContains(t, err, "--yes needs --etag")
+
+	got, err := cmdOptions(t, flags(), evalDiscardOptions, "--yes", "--etag", "e1")
+	require.NoError(t, err)
+	assert.Equal(t, evalDiscard{etag: "e1", yes: true}, got)
+	_, err = cmdOptions(t, flags(), evalDiscardOptions)
+	require.NoError(t, err)
+}
+
+func TestDraftChange(t *testing.T) {
+	var draft public.EvalDraft
+	require.NoError(t, json.Unmarshal([]byte(`{"updatedAt":"2026-12-01T15:00:00Z","updatedBy":"u_2"}`), &draft))
+	assert.Contains(t, draftChange(&draft), ", by u_2.")
+	assert.True(t, strings.HasPrefix(draftChange(&draft), "The draft last changed 2026-12-01"))
 }
 
 // TestPublishNeedsYes checks publish, which makes LiveKit judge sessions,
@@ -199,6 +202,27 @@ func TestPublishStaleBase(t *testing.T) {
 	err := publishEvalDraft(context.Background(), client, "p1", "EVAL_1", evalPublish{yes: true}, false)
 	require.ErrorContains(t, err, "lk agent eval diff EVAL_1 --from 3 --to draft")
 	require.ErrorContains(t, err, "--allow-stale-base")
+}
+
+// TestPublishOtherPrecondition checks a FailedPrecondition that isn't a stale
+// base, such as a deleted eval, doesn't point at --allow-stale-base.
+func TestPublishOtherPrecondition(t *testing.T) {
+	client, _ := evalAPI(t, map[string]route{
+		"GET /v0/projects/p1/evals/EVAL_1":                {200, `{"eval":{"evalId":"EVAL_1","publishedRevision":2},"draft":{"draftEtag":"e1","baseRevision":2}}`},
+		"POST /v0/projects/p1/evals/EVAL_1/draft:publish": {400, `{"code":9,"message":"the eval is deleted"}`},
+	})
+	err := publishEvalDraft(context.Background(), client, "p1", "EVAL_1", evalPublish{yes: true}, false)
+	require.ErrorContains(t, err, "the eval is deleted")
+	assert.NotContains(t, err.Error(), "--allow-stale-base")
+}
+
+// TestCreateEvalUnknownProject checks a NotFound on create, which can only be
+// about the project, doesn't name an empty eval.
+func TestCreateEvalUnknownProject(t *testing.T) {
+	client, _ := evalAPI(t, map[string]route{"POST /v0/projects/p1/evals": {404, `{"code":5,"message":"project not found"}`}})
+	err := createEval(context.Background(), client, "p1", evalCreate{name: "x", definition: json.RawMessage(`{}`)}, false)
+	require.ErrorContains(t, err, "project not found")
+	assert.NotContains(t, err.Error(), "(eval  in project")
 }
 
 // TestPublishListsViolations checks a refused draft names each field.

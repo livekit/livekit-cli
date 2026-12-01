@@ -24,7 +24,6 @@ import (
 	"os"
 	"strings"
 
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
@@ -57,13 +56,23 @@ func definitionFileFlag(what string) *cli.StringFlag {
 	}
 }
 
-// etagFlag returns a fresh --etag flag for a command that changes an eval's
-// draft.
-func etagFlag() *cli.StringFlag {
+// saveEtagFlag returns a fresh --etag flag for `eval save`. Save sends only
+// what the flag gives, so it never replaces a draft that the caller didn't read.
+func saveEtagFlag() *cli.StringFlag {
 	return &cli.StringFlag{
 		Name: "etag",
-		Usage: "Change the draft only if it is still the one with draftEtag `ETAG`, as `get --draft --json` printed it " +
-			"(default the current draft, whatever it holds)",
+		Usage: "The draftEtag `ETAG` of the draft you read, as `get --draft --json` prints it; " +
+			"leave it out only when the eval has no draft",
+	}
+}
+
+// draftEtagFlag returns a fresh --etag flag for `eval publish` and `eval
+// discard`, which act on the draft that their question shows.
+func draftEtagFlag() *cli.StringFlag {
+	return &cli.StringFlag{
+		Name: "etag",
+		Usage: "Act only if the draft is still the one with draftEtag `ETAG`, as `get --draft --json` or `save` prints it; " +
+			"required with --yes (default the draft the question shows)",
 	}
 }
 
@@ -71,11 +80,13 @@ func etagFlag() *cli.StringFlag {
 // take one.
 const definitionHelp = "A definition is a JSON object, as `lk agent eval get EVAL_ID --json` prints it under " +
 	"draft.definition or revision.definition. To change an eval, save its definition, edit it, check it, then save it as the draft " +
-	"and publish:\n\n" +
-	"  lk agent eval get EVAL_ID --json | jq '.draft.definition // .revision.definition' > eval.json\n" +
+	"and publish. When the eval has a draft, pass the draftEtag you read to save, so that you don't replace someone else's change:\n\n" +
+	"  lk agent eval get EVAL_ID --draft --json > draft.json\n" +
+	"  jq .draft.definition draft.json > eval.json\n" +
 	"  lk agent eval validate --file eval.json\n" +
-	"  lk agent eval save EVAL_ID --file eval.json\n" +
-	"  lk agent eval publish EVAL_ID --message \"what changed\""
+	"  lk agent eval save EVAL_ID --file eval.json --etag \"$(jq -r .draft.draftEtag draft.json)\"\n" +
+	"  lk agent eval publish EVAL_ID --message \"what changed\"\n\n" +
+	"For an eval with no draft, read `lk agent eval get EVAL_ID --json` and its revision.definition, and leave out --etag."
 
 // evalWriteCommands are the `lk agent eval` commands that change an eval.
 var evalWriteCommands = []*cli.Command{
@@ -120,23 +131,25 @@ var evalWriteCommands = []*cli.Command{
 			definitionHelp,
 		ArgsUsage: "EVAL_ID",
 		Action:    evalAction(evalSaveOptions, saveEvalDraft),
-		Flags:     []cli.Flag{jsonFlag, definitionFileFlag("eval definition"), etagFlag()},
+		Flags:     []cli.Flag{jsonFlag, definitionFileFlag("eval definition"), saveEtagFlag()},
 	},
 	{
-		Name:        "discard",
-		Usage:       "Discard an eval's draft",
-		UsageText:   "lk agent eval discard EVAL_ID [--etag ETAG]",
-		Description: "The live revision doesn't change. It asks first, since the draft is gone after; --yes skips the question.",
-		ArgsUsage:   "EVAL_ID",
-		Action:      evalAction(evalDiscardOptions, discardEvalDraft),
-		Flags:       []cli.Flag{jsonFlag, etagFlag()},
+		Name:      "discard",
+		Usage:     "Discard an eval's draft",
+		UsageText: "lk agent eval discard EVAL_ID [--yes --etag ETAG]",
+		Description: "The live revision doesn't change. It asks first, since the draft is gone after; --yes skips the question " +
+			"and needs --etag, so that a script discards only the draft it read.",
+		ArgsUsage: "EVAL_ID",
+		Action:    evalAction(evalDiscardOptions, discardEvalDraft),
+		Flags:     []cli.Flag{jsonFlag, draftEtagFlag()},
 	},
 	{
 		Name:      "publish",
 		Usage:     "Publish an eval's draft as its next revision, and make it live",
-		UsageText: "lk agent eval publish EVAL_ID [--message TEXT] [--etag ETAG] [--allow-stale-base]",
+		UsageText: "lk agent eval publish EVAL_ID [--message TEXT] [--yes --etag ETAG] [--allow-stale-base]",
 		Description: "From then on the eval scores every matching live session of the project, and each criterion " +
-			"that asks an LLM judge runs one, which LiveKit pays for. It asks first; --yes skips the question. " +
+			"that asks an LLM judge runs one, which LiveKit pays for. It asks first; --yes skips the question and needs --etag, " +
+			"so that a script publishes only the draft it read. " +
 			"When the live revision changed after the draft was made, it refuses: compare the two with `lk agent eval diff`, " +
 			"and pass --allow-stale-base to publish anyway. --json prints the eval and the new revision.",
 		ArgsUsage: "EVAL_ID",
@@ -144,7 +157,7 @@ var evalWriteCommands = []*cli.Command{
 		Flags: []cli.Flag{
 			jsonFlag,
 			&cli.StringFlag{Name: "message", Aliases: []string{"m"}, Usage: "`TEXT` for the eval's history, such as what changed"},
-			etagFlag(),
+			draftEtagFlag(),
 			&cli.BoolFlag{Name: "allow-stale-base", Usage: "Publish also when the live revision changed after the draft was made; the draft replaces those changes"},
 		},
 	},
@@ -296,9 +309,9 @@ func labelUpdateFlags() []cli.Flag {
 // flags.
 func labelSettingsFlags() []cli.Flag {
 	return []cli.Flag{
-		&cli.FloatFlag{Name: "confidence-threshold", Usage: "Lowest confidence `N`, above 0 and at most 1, at which the LLM keeps a label (default 0.7)"},
+		&cli.FloatFlag{Name: "confidence-threshold", HideDefault: true, Usage: "Lowest confidence `N`, above 0 and at most 1, at which the LLM keeps a label (default 0.7)"},
 		&cli.StringFlag{Name: "min-duration", Usage: "Label only sessions of at least `DURATION`, a whole number with s, m or h, such as 30s; none removes the limit"},
-		&cli.IntFlag{Name: "min-user-turns", Usage: "Label only sessions with at least `N` user turns (default 1)"},
+		&cli.IntFlag{Name: "min-user-turns", HideDefault: true, Usage: "Label only sessions with at least `N` user turns (default 1)"},
 		&cli.StringSliceFlag{Name: "skip-tag", Usage: "Don't label sessions with the tag `TAG`; repeatable, replaces the tags there"},
 		&cli.BoolFlag{Name: "no-skip-tags", Usage: "Label sessions whatever their tags"},
 	}
@@ -364,35 +377,6 @@ func yesOption(cmd *cli.Command) (bool, error) {
 	return cmd.Bool("yes"), nil
 }
 
-// confirmEvalChange asks the user to confirm a change that starts paid
-// judging or labeling, or loses work: title is the question, and description
-// says what follows. yes (--yes) confirms without asking; a run that can't
-// ask fails with refusal and a hint to pass --yes.
-func confirmEvalChange(ctx context.Context, yes bool, title, description, refusal string) error {
-	if yes {
-		return nil
-	}
-	if !isInteractive() {
-		return errors.New(refusal + "; re-run with --yes to go ahead")
-	}
-	confirmed := false
-	if err := huh.NewForm(huh.NewGroup(util.Confirm().
-		Title(title).
-		Description(description).
-		Value(&confirmed).
-		WithTheme(util.FormTheme()))).
-		RunWithContext(ctx); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return errors.New("aborted")
-		}
-		return err
-	}
-	if !confirmed {
-		return errors.New("aborted")
-	}
-	return nil
-}
-
 // evalWriteError annotates an error from a change to an eval: an unknown
 // eval as evalReadError does, a stale draftEtag with how to recover, and a
 // permission denial with the role it needs. Any other error lists the fields
@@ -402,7 +386,8 @@ func evalWriteError(err error, projectID, evalID string) error {
 	case public.IsNotFound(err):
 		return evalReadError(err, projectID, evalID)
 	case public.IsAborted(err):
-		return fmt.Errorf("%w — someone changed the draft since you read it: read it again with %s, and repeat your change",
+		return fmt.Errorf("%w — the draft isn't the one you read (without --etag, the eval must have no draft): "+
+			"read it with %s, and repeat your change with its draftEtag in --etag",
 			err, util.Accented("lk agent eval get "+evalID+" --draft --json"))
 	case public.IsPermissionDenied(err):
 		return fmt.Errorf("%w — changing a project's evals requires the WRITE role", err)
@@ -461,6 +446,10 @@ func evalCreateOptions(cmd *cli.Command) (evalCreate, error) {
 // createEval creates an eval and says how to publish it.
 func createEval(ctx context.Context, client *public.Client, projectID string, c evalCreate, asJSON bool) error {
 	got, err := client.CreateEval(ctx, projectID, c.name, c.description, c.definition)
+	if public.IsNotFound(err) {
+		// No eval exists yet, so NotFound is about the project.
+		return projectReadError(err, "evals", projectReadAccess)
+	}
 	if err != nil {
 		return evalWriteError(err, projectID, "")
 	}
@@ -511,12 +500,10 @@ func updateEval(ctx context.Context, client *public.Client, projectID, evalID st
 	return nil
 }
 
-// evalSave is what `eval save` sends. etagSet tells an empty --etag, which
-// saves only when the eval has no draft, from a left-out one.
+// evalSave is what `eval save` sends.
 type evalSave struct {
 	definition json.RawMessage
 	etag       string
-	etagSet    bool
 }
 
 // evalSaveOptions reads the definition file and --etag.
@@ -525,7 +512,7 @@ func evalSaveOptions(cmd *cli.Command) (evalSave, error) {
 	if err != nil {
 		return evalSave{}, err
 	}
-	return evalSave{definition: definition, etag: strings.TrimSpace(cmd.String("etag")), etagSet: cmd.IsSet("etag")}, nil
+	return evalSave{definition: definition, etag: strings.TrimSpace(cmd.String("etag"))}, nil
 }
 
 // evalDiscard is what `eval discard` sends, and whether --yes skips the
@@ -537,7 +524,31 @@ type evalDiscard struct {
 
 // evalDiscardOptions reads --etag and --yes.
 func evalDiscardOptions(cmd *cli.Command) (evalDiscard, error) {
-	return evalDiscard{etag: strings.TrimSpace(cmd.String("etag")), yes: cmd.Bool("yes")}, nil
+	d := evalDiscard{etag: strings.TrimSpace(cmd.String("etag")), yes: cmd.Bool("yes")}
+	if err := requireEtagWithYes(d.yes, d.etag); err != nil {
+		return evalDiscard{}, err
+	}
+	return d, nil
+}
+
+// requireEtagWithYes refuses --yes without --etag on publish and discard. The
+// question names the draft a person acts on; a script that skips it must name
+// the draft it read, or it can act on a draft someone saved since.
+func requireEtagWithYes(yes bool, etag string) error {
+	if yes && etag == "" {
+		return errors.New("--yes needs --etag, the draftEtag of the draft you read, as `get --draft --json` prints it")
+	}
+	return nil
+}
+
+// draftChange says when an eval's draft last changed and who changed it, for
+// the question that publish or discard asks.
+func draftChange(draft *public.EvalDraft) string {
+	change := "The draft last changed " + util.FormatTime(draft.UpdatedAt)
+	if by := util.Deref(draft.UpdatedBy); by != "" {
+		change += ", by " + by
+	}
+	return change + "."
 }
 
 // currentDraft reads an eval and its draft: nil when the eval has none.
@@ -558,29 +569,19 @@ func currentDraft(ctx context.Context, client *public.Client, projectID, evalID 
 	return live.Eval, nil, nil
 }
 
-// saveEvalDraft saves a definition as an eval's draft. Without --etag it
-// replaces the current draft, whatever it holds. An empty --etag is sent as
-// is, so the API refuses the save when a draft exists.
+// saveEvalDraft saves a definition as an eval's draft. It sends the etag
+// that --etag gave, empty without it, so the API refuses to replace a draft
+// that the caller didn't read.
 func saveEvalDraft(ctx context.Context, client *public.Client, projectID, evalID string, s evalSave, asJSON bool) error {
-	etag := s.etag
-	if !s.etagSet {
-		_, draft, err := currentDraft(ctx, client, projectID, evalID)
-		if err != nil {
-			return evalWriteError(err, projectID, evalID)
-		}
-		if draft != nil {
-			etag = util.Deref(draft.DraftEtag)
-		}
-	}
-	draft, err := client.SaveEvalDraft(ctx, projectID, evalID, s.definition, etag)
+	draft, err := client.SaveEvalDraft(ctx, projectID, evalID, s.definition, s.etag)
 	if err != nil {
 		return evalWriteError(err, projectID, evalID)
 	}
 	if asJSON {
 		return util.PrintJSONTo(out.ResultWriter(), draft)
 	}
-	out.Statusf("Saved the draft of eval %s. It scores nothing until you publish it: %s",
-		util.Accented(evalID), util.Accented("lk agent eval publish "+evalID))
+	out.Statusf("Saved the draft of eval %s, draftEtag %s. It scores nothing until you publish it: %s",
+		util.Accented(evalID), util.Deref(draft.DraftEtag), util.Accented("lk agent eval publish "+evalID))
 	return nil
 }
 
@@ -597,8 +598,8 @@ func discardEvalDraft(ctx context.Context, client *public.Client, projectID, eva
 	if etag == "" {
 		etag = util.Deref(draft.DraftEtag)
 	}
-	if err := confirmEvalChange(ctx, d.yes, fmt.Sprintf("Discard the draft of %s (%s)?", util.Deref(e.Name), evalID),
-		"The live revision doesn't change. The draft can't be brought back.",
+	if err := confirmAction(ctx, d.yes, fmt.Sprintf("Discard the draft of %s (%s)?", util.Deref(e.Name), evalID),
+		draftChange(draft)+" The live revision doesn't change. The draft can't be brought back.",
 		fmt.Sprintf("discarding the draft of %s loses it", evalID)); err != nil {
 		return err
 	}
@@ -617,19 +618,23 @@ type evalPublish struct {
 
 // evalPublishOptions reads the publish flags.
 func evalPublishOptions(cmd *cli.Command) (evalPublish, error) {
-	return evalPublish{
+	p := evalPublish{
 		EvalPublishOptions: public.EvalPublishOptions{
 			Etag:           strings.TrimSpace(cmd.String("etag")),
 			Message:        cmd.String("message"),
 			AllowStaleBase: cmd.Bool("allow-stale-base"),
 		},
 		yes: cmd.Bool("yes"),
-	}, nil
+	}
+	if err := requireEtagWithYes(p.yes, p.Etag); err != nil {
+		return evalPublish{}, err
+	}
+	return p, nil
 }
 
 // publishEvalDraft publishes an eval's draft, once confirmed. It reads the
 // draft first, to name what it publishes and, without --etag, to publish the
-// current draft.
+// draft that the question showed.
 func publishEvalDraft(ctx context.Context, client *public.Client, projectID, evalID string, p evalPublish, asJSON bool) error {
 	e, draft, err := currentDraft(ctx, client, projectID, evalID)
 	if err != nil {
@@ -643,15 +648,18 @@ func publishEvalDraft(ctx context.Context, client *public.Client, projectID, eva
 		p.Etag = util.Deref(draft.DraftEtag)
 	}
 	next := util.Deref(e.PublishedRevision) + 1
-	if err := confirmEvalChange(ctx, p.yes,
+	if err := confirmAction(ctx, p.yes,
 		fmt.Sprintf("Publish the draft of %s (%s) as revision %d?", util.Deref(e.Name), evalID, next),
-		"From now on it scores every matching live session of the project, and runs an LLM judge for each judged criterion.",
+		draftChange(draft)+" From now on it scores every matching live session of the project, and runs an LLM judge for each judged criterion.",
 		fmt.Sprintf("publishing %s makes LiveKit score live sessions with it", evalID)); err != nil {
 		return err
 	}
 	got, err := client.PublishEvalDraft(ctx, projectID, evalID, p.EvalPublishOptions)
 	if err != nil {
-		if public.IsFailedPrecondition(err) && len(public.FieldViolations(err)) == 0 {
+		// A stale base is one FailedPrecondition among others, such as a deleted
+		// eval, so the hint shows only when the draft's base is not live.
+		staleBase := util.Deref(draft.BaseRevision) != util.Deref(e.PublishedRevision)
+		if staleBase && public.IsFailedPrecondition(err) && len(public.FieldViolations(err)) == 0 {
 			return fmt.Errorf("%w — compare them with %s, then re-run with --allow-stale-base to publish anyway",
 				err, util.Accented(fmt.Sprintf("lk agent eval diff %s --from %d --to draft", evalID, util.Deref(e.PublishedRevision))))
 		}
@@ -693,7 +701,7 @@ func evalRollbackOptions(cmd *cli.Command) (evalRollback, error) {
 // rollbackEval makes a copy of an older revision the live one, once
 // confirmed.
 func rollbackEval(ctx context.Context, client *public.Client, projectID, evalID string, r evalRollback, asJSON bool) error {
-	if err := confirmEvalChange(ctx, r.yes,
+	if err := confirmAction(ctx, r.yes,
 		fmt.Sprintf("Roll eval %s back to revision %d?", evalID, r.revision),
 		"A copy of that revision becomes the next, live revision, and scores every matching live session from now on.",
 		fmt.Sprintf("rolling %s back changes how LiveKit scores live sessions", evalID)); err != nil {
@@ -727,7 +735,7 @@ func deleteEval(ctx context.Context, client *public.Client, projectID, evalID st
 
 // undeleteEval brings a deleted eval back, once confirmed.
 func undeleteEval(ctx context.Context, client *public.Client, projectID, evalID string, yes bool, asJSON bool) error {
-	if err := confirmEvalChange(ctx, yes, fmt.Sprintf("Undelete eval %s?", evalID),
+	if err := confirmAction(ctx, yes, fmt.Sprintf("Undelete eval %s?", evalID),
 		"If it has a live revision, it scores every matching live session again from now on.",
 		fmt.Sprintf("undeleting %s makes LiveKit score live sessions with it again", evalID)); err != nil {
 		return err
@@ -785,12 +793,16 @@ func labelCreateOptions(cmd *cli.Command) (labelCreate, error) {
 // createSessionLabel creates a session label, once confirmed.
 func createSessionLabel(ctx context.Context, client *public.Client, projectID string, l labelCreate, asJSON bool) error {
 	kind := strings.ToLower(strings.TrimSpace(l.Kind))
-	if err := confirmEvalChange(ctx, l.yes, fmt.Sprintf("Create the %s label %q?", kind, l.Name),
+	if err := confirmAction(ctx, l.yes, fmt.Sprintf("Create the %s label %q?", kind, l.Name),
 		"From now on an LLM labels each session that ends, using the label's description.",
 		fmt.Sprintf("creating the %s label %q makes LiveKit label sessions with an LLM", kind, l.Name)); err != nil {
 		return err
 	}
 	label, err := client.CreateSessionLabel(ctx, projectID, l.SessionLabelCreate)
+	if public.IsNotFound(err) {
+		// No label exists yet, so NotFound is about the project.
+		return projectReadError(err, "session labels", projectReadAccess)
+	}
 	if err != nil {
 		return labelWriteError(err, projectID, "")
 	}
@@ -871,7 +883,7 @@ func deleteSessionLabel(ctx context.Context, client *public.Client, projectID, l
 
 // undeleteSessionLabel brings a deleted session label back, once confirmed.
 func undeleteSessionLabel(ctx context.Context, client *public.Client, projectID, labelID string, yes bool, asJSON bool) error {
-	if err := confirmEvalChange(ctx, yes, fmt.Sprintf("Undelete label %s?", labelID),
+	if err := confirmAction(ctx, yes, fmt.Sprintf("Undelete label %s?", labelID),
 		"If it is the only label of its kind, an LLM labels each session that ends from now on again.",
 		fmt.Sprintf("undeleting %s can turn LLM labeling back on", labelID)); err != nil {
 		return err

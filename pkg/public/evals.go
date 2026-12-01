@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -135,12 +134,9 @@ func (c *Client) GetEval(ctx context.Context, projectID, evalID string, version 
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != http.StatusOK {
-		return nil, responseError(resp.StatusCode(), resp.Body)
-	}
 	var got EvalWithVersion
-	if err := json.Unmarshal(resp.Body, &got); err != nil {
-		return nil, fmt.Errorf("unexpected response from server: %w", err)
+	if err := decodeOK(resp.StatusCode(), resp.Body, &got); err != nil {
+		return nil, err
 	}
 	if got.Draft == nil && got.Revision == nil {
 		return nil, errors.New("unexpected response from server: missing draft and revision")
@@ -277,12 +273,9 @@ func (c *Client) GetEvalDefaults(ctx context.Context, projectID string) (*EvalDe
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != http.StatusOK {
-		return nil, responseError(resp.StatusCode(), resp.Body)
-	}
 	var got EvalDefaults
-	if err := json.Unmarshal(resp.Body, &got); err != nil {
-		return nil, fmt.Errorf("unexpected response from server: %w", err)
+	if err := decodeOK(resp.StatusCode(), resp.Body, &got); err != nil {
+		return nil, err
 	}
 	return &got, nil
 }

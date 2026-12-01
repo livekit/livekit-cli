@@ -15,6 +15,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -22,6 +23,7 @@ import (
 	"os"
 	"strings"
 
+	"charm.land/huh/v2"
 	"github.com/joho/godotenv"
 	"github.com/mattn/go-isatty"
 	"github.com/twitchtv/twirp"
@@ -598,4 +600,33 @@ func int32Flag(cmd *cli.Command, name string) (int32, error) {
 		return 0, fmt.Errorf("%s must be at least %d", name, math.MinInt32)
 	}
 	return int32(v), nil
+}
+
+// confirmAction asks the user to agree to a change that is hard to undo,
+// with title as the question and description under it. yes (--yes) agrees
+// without asking. A run that can't ask fails with refusal, which says what
+// the change does, and tells the user to pass --yes.
+func confirmAction(ctx context.Context, yes bool, title, description, refusal string) error {
+	if yes {
+		return nil
+	}
+	if !isInteractive() {
+		return errors.New(refusal + "; re-run with --yes to go ahead")
+	}
+	confirmed := false
+	if err := huh.NewForm(huh.NewGroup(util.Confirm().
+		Title(title).
+		Description(description).
+		Value(&confirmed).
+		WithTheme(util.FormTheme()))).
+		RunWithContext(ctx); err != nil {
+		if errors.Is(err, huh.ErrUserAborted) {
+			return errors.New("aborted")
+		}
+		return err
+	}
+	if !confirmed {
+		return errors.New("aborted")
+	}
+	return nil
 }
