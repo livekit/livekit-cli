@@ -345,12 +345,12 @@ func TestSecretsError(t *testing.T) {
 	require.ErrorIs(t, err, refusal)
 }
 
-// A rollback, promote or delete of an Agent Builder agent points at Agent
-// Builder. Other errors read as agentServiceError words them.
+// A write to an Agent Builder agent points at Agent Builder. Other errors
+// read as agentServiceError words them.
 func TestAgentWriteError(t *testing.T) {
 	builder := &public.APIError{Status: http.StatusBadRequest, Message: "agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent"}
 	err := agentWriteError(builder, "CA_1", projectAdmin)
-	require.EqualError(t, err, "agent CA_1 is an Agent Builder agent: roll it back, promote it or delete it in Agent Builder, "+
+	require.EqualError(t, err, "agent CA_1 is an Agent Builder agent: manage it in Agent Builder, "+
 		"in the LiveKit Cloud dashboard (agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent)")
 	require.ErrorIs(t, err, builder)
 

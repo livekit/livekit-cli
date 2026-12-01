@@ -299,8 +299,7 @@ func (c *Client) UpdateAgentSecrets(ctx context.Context, projectID, agentID stri
 const agentBuilderAgent = "agent is an Agent Builder agent"
 
 // IsAgentBuilderAgent reports whether err is AgentService's refusal of a
-// rollback, promote or delete of an Agent Builder agent, which Agent Builder
-// deploys and deletes itself.
+// write to an Agent Builder agent, which Agent Builder manages itself.
 func IsAgentBuilderAgent(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && strings.HasPrefix(apiErr.Message, agentBuilderAgent)

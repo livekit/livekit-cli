@@ -415,7 +415,7 @@ func TestUpdateAgentSecretsFieldViolations(t *testing.T) {
 	assert.Nil(t, FieldViolations(errors.New("plain")))
 }
 
-// Rollback, promote and delete refuse an Agent Builder agent with
+// AgentService refuses a write to an Agent Builder agent with
 // FailedPrecondition, which REST sends as 400.
 func TestIsAgentBuilderAgent(t *testing.T) {
 	c, _ := telephonyServer(t, http.StatusBadRequest,
