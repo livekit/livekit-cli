@@ -287,7 +287,28 @@ func fetchEvalSessions(ctx context.Context, client *public.Client, projectID str
 	if err != nil {
 		return projectReadError(err, "eval sessions", projectAdminAccess)
 	}
-	return render.EvalSessions(out, asJSON, sessions, next, emptyEvalSessionsReason(opts))
+	var labelNames map[string]string
+	if !asJSON && len(sessions) > 0 {
+		labelNames = sessionLabelNames(ctx, client, projectID)
+	}
+	return render.EvalSessions(out, asJSON, sessions, labelNames, next, emptyEvalSessionsReason(opts))
+}
+
+// sessionLabelNames maps each of a project's intent and outcome IDs to its
+// name, deleted labels included, because an old session can carry one. The
+// eval sessions response has only the IDs. A failed read returns nil, and the
+// table then shows the IDs.
+func sessionLabelNames(ctx context.Context, client *public.Client, projectID string) map[string]string {
+	labels, err := client.ListSessionLabels(ctx, projectID, public.SessionLabelListOptions{ShowDeleted: true})
+	if err != nil {
+		out.Status("The label names couldn't be read; the table shows the label IDs")
+		return nil
+	}
+	names := make(map[string]string, len(labels))
+	for _, l := range labels {
+		names[util.Deref(l.LabelId)] = util.Deref(l.Name)
+	}
+	return names
 }
 
 // emptyEvalSessionsReason explains a read with no sessions.
