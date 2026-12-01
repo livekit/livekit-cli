@@ -139,6 +139,8 @@ func TestFetchEvalSessions(t *testing.T) {
 		assert.Contains(t, stdout.String(), want)
 	}
 	assert.Contains(t, stderr.String(), "More sessions available")
+	// The test server answers only eval-sessions, so the label names fall back to the IDs.
+	assert.Contains(t, stderr.String(), "The label names couldn't be read")
 }
 
 // TestFetchEvalSessionsNeedsAdmin checks a 403 says the read needs a project

@@ -486,6 +486,15 @@ func labelDisplay(id, name string) string {
 	return oneLine(name) + " (" + id + ")"
 }
 
+// labelName renders a label in a table cell by its name alone, to keep the
+// table narrow. It falls back to the ID when names has no name for it.
+func labelName(id string, names map[string]string) string {
+	if name := oneLine(names[id]); name != "" {
+		return name
+	}
+	return labelDisplay(id, "")
+}
+
 // SessionLabelResults prints a project's session label results: a table of
 // the intents, one of the outcomes, one of the intent and outcome pairs, and
 // one of the share of each label's sessions in which an eval failed. --json
@@ -581,8 +590,8 @@ func formatScore(s *float64) string {
 // hint when there are more; --json prints the jobs as a page. The Detail
 // column holds the failed criteria, or with a criterion filter the criterion's
 // answer and its judges' answers. empty says why there are none, on stderr in
-// both modes.
-func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapiObservabilityV1EvalSession, nextCursor, empty string) error {
+// both modes. labelNames maps intent and outcome IDs to their names.
+func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapiObservabilityV1EvalSession, labelNames map[string]string, nextCursor, empty string) error {
 	if asJSON {
 		if err := util.PrintJSONTo(p.ResultWriter(), util.NewPage(sessions, nextCursor)); err != nil {
 			return err
@@ -592,7 +601,7 @@ func EvalSessions(p *util.Printer, asJSON bool, sessions []oapi.LivekitPublicapi
 		for _, s := range sessions {
 			lead := []string{
 				util.FormatTime(s.EndedAt), util.DashString(s.SessionId), dashText(s.AgentName),
-				labelDisplay(util.Deref(s.IntentId), ""), labelDisplay(util.Deref(s.OutcomeId), ""),
+				labelName(util.Deref(s.IntentId), labelNames), labelName(util.Deref(s.OutcomeId), labelNames),
 			}
 			evals := util.Deref(s.Evals)
 			if len(evals) == 0 {
