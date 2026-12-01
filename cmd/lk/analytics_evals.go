@@ -259,6 +259,13 @@ func evalSessionOptions(cmd *cli.Command) (evalSessionRead, error) {
 	if err != nil {
 		return evalSessionRead{}, err
 	}
+	// A flag given with a blank ID is a filter the caller meant to set, so it
+	// fails instead of reading every session.
+	for _, name := range []string{"eval-id", "criterion-id"} {
+		if cmd.IsSet(name) && strings.TrimSpace(cmd.String(name)) == "" {
+			return evalSessionRead{}, fmt.Errorf("--%s must not be empty", name)
+		}
+	}
 	opts := public.EvalSessionOptions{
 		PageOptions: page,
 		Range:       timeRange,
