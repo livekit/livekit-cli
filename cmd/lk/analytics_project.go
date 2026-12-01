@@ -468,6 +468,9 @@ var analyticsInsightsCommand = &cli.Command{
 		"together; a self-hosted agent has no ID, so select it by name.",
 	Action: projectRead(agentInsightsOptions, fetchAgentInsights),
 	Flags:  append([]cli.Flag{jsonFlag}, analyticsInsightsFlags()...),
+	// An agent name can hold a comma, so --agent-name takes each value whole;
+	// repeat the flag for several agents.
+	DisableSliceFlagSeparator: true,
 }
 
 // analyticsInsightsFlags returns fresh instances of the agent insights' own
