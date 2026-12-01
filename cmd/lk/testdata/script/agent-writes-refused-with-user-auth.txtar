@@ -30,10 +30,27 @@ respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"c
 ! exec lk --user-auth agent update-secrets --id CA_1 --secrets 1KEY=support
 cmp stderr want-invalid-secrets
 
-# An Agent Builder agent.
-respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 400 '{"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent"}'
+# An Agent Builder agent: AgentService refuses every write, and lk says to
+# manage it in Agent Builder, with the Public API's words.
+respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 400 '{"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
 ! exec lk --user-auth agent rollback --id CA_1 --version v1
-stderr '^unable to rollback agent: agent CA_1 is an Agent Builder agent: roll it back, promote it or delete it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService\.DeployAgent\)$'
+stderr '^unable to rollback agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService\.DeployAgent\)$'
+
+respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart 400 '{"code":9,"message":"agent is an Agent Builder agent; manage it in Agent Builder","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+! exec lk --user-auth agent restart --id CA_1
+stderr '^unable to restart agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"code":9,"message":"agent is an Agent Builder agent; manage it in Agent Builder","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+! exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t
+stderr '^unable to update agent secrets: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+
+# update changes the secrets, or, with none, restarts the agent.
+cd agent
+! exec lk --user-auth agent update --secrets API_TOKEN=s3cr3t
+stderr '^unable to update agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+! exec lk --user-auth agent update
+stderr '^unable to update agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+cd ..
 
 # Any other refusal is as the Public API words it.
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 404 '{"code":5,"message":"version not found"}'
@@ -43,6 +60,12 @@ stderr '^unable to rollback agent: version not found$'
 requests
 cmp stdout want-requests
 
+-- agent/livekit.toml --
+[project]
+  subdomain = "one"
+
+[agent]
+  id = "CA_1"
 -- home/.livekit/cli-config.yaml --
 default_user: u_1
 users:
@@ -67,4 +90,8 @@ PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 proj
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1

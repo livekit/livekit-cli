@@ -250,7 +250,7 @@ func (a *userAuthAgentAPI) updateSecrets(ctx context.Context, agentID string, se
 	if violations := public.FieldViolations(err); len(violations) > 0 {
 		return secretsError(err, violations, set, remove)
 	}
-	return agentServiceError(err, projectAdmin)
+	return agentWriteError(err, agentID, projectAdmin)
 }
 
 // secretsError is err, AgentService's refusal of the secrets in set and
@@ -305,7 +305,7 @@ func secretViolation(v public.FieldViolation, set []*livekit.AgentSecret, remove
 // may call.
 func (a *userAuthAgentAPI) RestartAgent(ctx context.Context, req *livekit.RestartAgentRequest) (*livekit.RestartAgentResponse, error) {
 	if err := a.client.RestartAgent(ctx, a.projectID, req.GetAgentId()); err != nil {
-		return nil, agentServiceError(err, projectWriter)
+		return nil, agentWriteError(err, req.GetAgentId(), projectWriter)
 	}
 	return &livekit.RestartAgentResponse{Success: true}, nil
 }
@@ -343,11 +343,11 @@ func (a *userAuthAgentAPI) DeleteAgent(ctx context.Context, req *livekit.DeleteA
 }
 
 // agentWriteError is agentServiceError, except that AgentService's refusal
-// to roll back, promote or delete an Agent Builder agent says where to do
-// it instead.
+// to restart, roll back, promote or delete an Agent Builder agent, or to
+// change its secrets, says where to do it instead.
 func agentWriteError(err error, agentID, who string) error {
 	if public.IsAgentBuilderAgent(err) {
-		return fmt.Errorf("agent %s is an Agent Builder agent: roll it back, promote it or delete it in Agent Builder, "+
+		return fmt.Errorf("agent %s is an Agent Builder agent: manage it in Agent Builder, "+
 			"in the LiveKit Cloud dashboard (%w)", agentID, err)
 	}
 	return agentServiceError(err, who)
