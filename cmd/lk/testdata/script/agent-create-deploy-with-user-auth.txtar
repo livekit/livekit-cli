@@ -29,7 +29,7 @@ respond GET http://publicapi.test/v0/projects/p_1/agent-client-settings 200 '{"p
 respond POST http://publicapi.test/v0/projects/p_1/agents 200 '{"agentId":"CA_1"}'
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:deploy 200 '{"tag":"T1","upload":{"url":"http://uploads.test/bucket","fields":{"key":"CA_1/source.tar.gz"}}}'
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:startBuild 200 '{}'
-respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{"agent":{"info":{"agentId":"CA_1","agentName":"support","agentDeployments":[{"region":"us-east","deployment":"production","status":"Running","serverRegion":"osbxash1a"}]},"status":"DEPLOYMENT_STATUS_RUNNING"}}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{"agent":{"agentId":"CA_1","agentName":"support","kind":"AGENT_KIND_CLOUD","status":"AGENT_STATUS_RUNNING","cloud":{"agentId":"CA_1","agentName":"support","agentDeployments":[{"region":"us-east","deployment":"production","status":"Running","serverRegion":"osbxash1a"}]}}}'
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions 200 '{"items":[{"version":"T1","status":"Available"}]}'
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/T1/build-log 200 '{"text":"#1 [build] RUN pip install\n#1 DONE"}'
 
