@@ -620,23 +620,32 @@ var analyticsNow = time.Now
 // --start and --end, or else defaults it to the last defaultAnalyticsWindow
 // rather than leaving it to the endpoint (the Public API searches only the
 // last 24 hours). A window starting at now - d leaves end zero: both
-// endpoints list up to now.
+// endpoints list up to now, and the API-key endpoint reads an end as an
+// exclusive date, so an end of now would leave out today's sessions.
 func analyticsWindow(cmd *cli.Command) (time.Time, time.Time, error) {
 	if usesDefaultWindow(cmd) {
 		return analyticsNow().Add(-defaultAnalyticsWindow), time.Time{}, nil
 	}
-	since := cmd.String("since")
-	if since == "" {
+	if cmd.String("since") == "" {
 		return validateAnalyticsDateRange(cmd.String("start"), cmd.String("end"))
 	}
+	start, _, err := sinceWindow(cmd)
+	return start, time.Time{}, err
+}
+
+// sinceWindow reads --since: the start that long before now, and now, from
+// one read of the clock, so a read that sends both ends covers exactly the
+// duration. --since can't be used with --start or --end.
+func sinceWindow(cmd *cli.Command) (start, now time.Time, err error) {
 	if cmd.IsSet("start") || cmd.IsSet("end") {
 		return time.Time{}, time.Time{}, errors.New("--since can't be used with --start or --end")
 	}
-	d, err := parseLookback(since)
+	d, err := parseLookback(cmd.String("since"))
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	return analyticsNow().Add(-d), time.Time{}, nil
+	now = analyticsNow()
+	return now.Add(-d), now, nil
 }
 
 // parseLookback parses a --since duration: a whole number of days (14d) or

@@ -83,7 +83,7 @@ func TestTimeRangeOptions(t *testing.T) {
 		wantErr string
 	}{
 		{name: "unset", want: public.TimeRange{}},
-		{name: "since", args: []string{"--since", "2d"}, want: public.TimeRange{Start: now.Add(-48 * time.Hour)}},
+		{name: "since", args: []string{"--since", "2d"}, want: public.TimeRange{Start: now.Add(-48 * time.Hour), End: now}},
 		{
 			name: "dates",
 			args: []string{"--start", "2026-11-20", "--end", "2026-11-21"},
@@ -165,7 +165,20 @@ func TestLogSpanHint(t *testing.T) {
 	}
 
 	// The options set it from the range, but not for a cursor, which reads the
-	// range of the read it came from.
+	// range of the read it came from. --since 7d is exactly the 7 days, since
+	// --since sends both ends from one read of the clock: the clock here moves
+	// on at each read, as a real one does.
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	analyticsNow = func() time.Time { now = now.Add(time.Millisecond); return now }
+	t.Cleanup(func() { analyticsNow = time.Now })
+	for _, since := range []string{"7d", "1w"} {
+		opts, err := cmdOptions(t, analyticsProjectLogFlags(), projectLogOptions, "--since", since)
+		require.NoError(t, err)
+		assert.False(t, opts.pastLogSpan, "logs --since %s", since)
+		patterns, err := cmdOptions(t, analyticsLogPatternFlags(), logPatternOptions, "--since", since)
+		require.NoError(t, err)
+		assert.False(t, patterns.pastLogSpan, "log-patterns --since %s", since)
+	}
 	opts, err := cmdOptions(t, analyticsProjectLogFlags(), projectLogOptions, "--since", "14d")
 	require.NoError(t, err)
 	assert.True(t, opts.pastLogSpan)
@@ -419,7 +432,7 @@ func TestLogPatternOptions(t *testing.T) {
 			args: []string{"--since", "2d", "--min-level", "info", "--source", "client", "--agent-name", "support", "--agent-id", "CA_1",
 				"--session-id", "RM_1", "--query", "timeout", "--rank", "first-seen", "--limit", "10"},
 			want: logPatternRead{LogPatternOptions: public.LogPatternOptions{
-				Range:     public.TimeRange{Start: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)},
+				Range:     public.TimeRange{Start: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC), End: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)},
 				Limit:     10,
 				Query:     "timeout",
 				MinLevel:  "info",
@@ -657,6 +670,29 @@ func TestFetchAgentInsights(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAgentInsightsSince30Days checks --since 30d, the longest range insights
+// reads, sends both ends from one read of the clock, exactly 30 days apart:
+// with no end, the server measures from its own now, later than lk's, and
+// refuses the range as longer than 30 days.
+func TestAgentInsightsSince30Days(t *testing.T) {
+	now := time.Date(2026, 11, 24, 12, 0, 0, 123456789, time.UTC)
+	analyticsNow = func() time.Time { return now }
+	t.Cleanup(func() { analyticsNow = time.Now })
+
+	opts, err := cmdOptions(t, analyticsInsightsFlags(), agentInsightsOptions, "--since", "30d")
+	require.NoError(t, err)
+	client, query := projectAPI(t, "/v0/projects/p1/agent-insights", http.StatusOK, `{"summary":{"sessions":"1"}}`)
+	captureOut(t)
+	require.NoError(t, fetchAgentInsights(context.Background(), client, "p1", opts, false))
+
+	start, err := time.Parse(time.RFC3339Nano, query.Get("range.startTime"))
+	require.NoError(t, err)
+	end, err := time.Parse(time.RFC3339Nano, query.Get("range.endTime"))
+	require.NoError(t, err)
+	assert.True(t, now.Equal(end), "end: %v", end)
+	assert.Equal(t, 30*24*time.Hour, end.Sub(start))
 }
 
 // TestFetchAgentInsightsSTTRequests checks an STT's requests, which the API

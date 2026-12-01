@@ -107,20 +107,19 @@ func timeRangeFlags(defaultWindow string) []cli.Flag {
 	}
 }
 
-// timeRangeOptions reads --since, --start and --end. --since starts the range
-// that long before now; --start and --end bound it. Whatever they leave unset
-// the server fills in: the end is now, and the start the read's default length
-// before the end.
+// timeRangeOptions reads --since, --start and --end. --since sends both ends,
+// from that long before now to now, so the range is exactly the duration
+// asked for: a cap such as insights' 30 days holds, wherever the server's
+// clock is when it reads. --start and --end bound the range, and whatever they
+// leave unset the server fills in: the end is now, and the start the read's
+// default length before the end.
 func timeRangeOptions(cmd *cli.Command) (public.TimeRange, error) {
-	if since := cmd.String("since"); since != "" {
-		if cmd.IsSet("start") || cmd.IsSet("end") {
-			return public.TimeRange{}, errors.New("--since can't be used with --start or --end")
-		}
-		d, err := parseLookback(since)
+	if cmd.String("since") != "" {
+		start, now, err := sinceWindow(cmd)
 		if err != nil {
 			return public.TimeRange{}, err
 		}
-		return public.TimeRange{Start: analyticsNow().Add(-d)}, nil
+		return public.TimeRange{Start: start, End: now}, nil
 	}
 	var r public.TimeRange
 	var err error
