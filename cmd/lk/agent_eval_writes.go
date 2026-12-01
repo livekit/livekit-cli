@@ -328,6 +328,10 @@ func readDefinitionFile(path string) (json.RawMessage, error) {
 		}
 		return nil, fmt.Errorf("%s must hold a JSON object: %w", path, err)
 	}
+	// Go decodes a JSON null into a nil map without an error.
+	if fields == nil {
+		return nil, fmt.Errorf("%s must hold a JSON object", path)
+	}
 	_, hasEval := fields["eval"]
 	_, hasDraft := fields["draft"]
 	_, hasRevision := fields["revision"]
@@ -507,10 +511,12 @@ func updateEval(ctx context.Context, client *public.Client, projectID, evalID st
 	return nil
 }
 
-// evalSave is what `eval save` sends.
+// evalSave is what `eval save` sends. etagSet tells an empty --etag, which
+// saves only when the eval has no draft, from a left-out one.
 type evalSave struct {
 	definition json.RawMessage
 	etag       string
+	etagSet    bool
 }
 
 // evalSaveOptions reads the definition file and --etag.
@@ -519,7 +525,7 @@ func evalSaveOptions(cmd *cli.Command) (evalSave, error) {
 	if err != nil {
 		return evalSave{}, err
 	}
-	return evalSave{definition: definition, etag: cmd.String("etag")}, nil
+	return evalSave{definition: definition, etag: strings.TrimSpace(cmd.String("etag")), etagSet: cmd.IsSet("etag")}, nil
 }
 
 // evalDiscard is what `eval discard` sends, and whether --yes skips the
@@ -553,10 +559,11 @@ func currentDraft(ctx context.Context, client *public.Client, projectID, evalID 
 }
 
 // saveEvalDraft saves a definition as an eval's draft. Without --etag it
-// replaces the current draft, whatever it holds.
+// replaces the current draft, whatever it holds. An empty --etag is sent as
+// is, so the API refuses the save when a draft exists.
 func saveEvalDraft(ctx context.Context, client *public.Client, projectID, evalID string, s evalSave, asJSON bool) error {
 	etag := s.etag
-	if etag == "" {
+	if !s.etagSet {
 		_, draft, err := currentDraft(ctx, client, projectID, evalID)
 		if err != nil {
 			return evalWriteError(err, projectID, evalID)

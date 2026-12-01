@@ -95,6 +95,9 @@ func TestReadDefinitionFile(t *testing.T) {
 	_, err = readDefinitionFile(write("list.json", `[1, 2]`))
 	require.ErrorContains(t, err, "must hold a JSON object")
 
+	_, err = readDefinitionFile(write("null.json", `null`))
+	require.ErrorContains(t, err, "must hold a JSON object")
+
 	_, err = readDefinitionFile(write("whole.json", `{"eval":{"evalId":"EVAL_1"},"draft":{"definition":{}}}`))
 	require.ErrorContains(t, err, "holds a whole --json response")
 
@@ -135,6 +138,20 @@ func TestSaveEvalDraftUsesTheCurrentEtag(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Saved the draft of eval EVAL_1")
 }
 
+// TestSaveEvalDraftEmptyEtag checks an explicit empty --etag is sent as is,
+// without reading the current draft, so the API can refuse to replace a draft
+// made since the caller read the eval.
+func TestSaveEvalDraftEmptyEtag(t *testing.T) {
+	client, sent := evalAPI(t, map[string]route{
+		"GET /v0/projects/p1/evals/EVAL_1":       {200, `{"eval":{"evalId":"EVAL_1"},"draft":{"draftEtag":"e1","definition":{}}}`},
+		"PUT /v0/projects/p1/evals/EVAL_1/draft": {409, `{"code":10,"message":"the draft changed"}`},
+	})
+	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`), etagSet: true}, false)
+	require.ErrorContains(t, err, "someone changed the draft since you read it")
+	assert.JSONEq(t, `{"definition":{}}`, sent["PUT /v0/projects/p1/evals/EVAL_1/draft"])
+	assert.NotContains(t, sent, "GET /v0/projects/p1/evals/EVAL_1")
+}
+
 func TestSaveEvalDraftWithoutADraft(t *testing.T) {
 	client, sent := evalAPI(t, map[string]route{
 		"GET /v0/projects/p1/evals/EVAL_1":       {404, `{"code":5,"message":"draft not found"}`},
@@ -152,7 +169,7 @@ func TestSaveEvalDraftStaleEtag(t *testing.T) {
 	client, _ := evalAPI(t, map[string]route{
 		"PUT /v0/projects/p1/evals/EVAL_1/draft": {409, `{"code":10,"message":"the draft changed"}`},
 	})
-	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`), etag: "old"}, false)
+	err := saveEvalDraft(context.Background(), client, "p1", "EVAL_1", evalSave{definition: json.RawMessage(`{}`), etag: "old", etagSet: true}, false)
 	require.ErrorContains(t, err, "someone changed the draft since you read it")
 	require.ErrorContains(t, err, "lk agent eval get EVAL_1 --draft --json")
 }
