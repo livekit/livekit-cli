@@ -138,7 +138,11 @@ func (c *Client) DeleteProject(ctx context.Context, projectID string) error {
 // and the server's message. Callers can errors.As for it — notably via
 // IsUnauthenticated / IsPermissionDenied.
 type APIError struct {
-	Status  int
+	Status int
+	// Code is the gRPC status code of the API's error envelope, such as
+	// codeAborted, or 0 when the envelope had none. Several codes share an
+	// HTTP status, so a caller that must tell them apart reads Code.
+	Code    int
 	Message string
 	// details are the error envelope's typed details: JSON objects naming their
 	// type in "@type" beside the fields. Read them through helpers such as
@@ -181,11 +185,16 @@ func IsNotFound(err error) bool {
 // with) and falling back to the raw body.
 func responseError(status int, body []byte) error {
 	var env struct {
+		Code    json.RawMessage   `json:"code"`
 		Message string            `json:"message"`
 		Details []json.RawMessage `json:"details"`
 		Error   json.RawMessage   `json:"error"`
 	}
 	if err := json.Unmarshal(body, &env); err == nil {
+		// The auth middleware's envelope has a string code; only the
+		// google.rpc.Status one has a number.
+		var code int
+		_ = json.Unmarshal(env.Code, &code)
 		msg := env.Message
 		if msg == "" && len(env.Error) > 0 {
 			var nested struct {
@@ -196,7 +205,7 @@ func responseError(status int, body []byte) error {
 			}
 		}
 		if msg != "" {
-			return &APIError{Status: status, Message: msg, details: env.Details}
+			return &APIError{Status: status, Code: code, Message: msg, details: env.Details}
 		}
 	}
 	msg := strings.TrimSpace(string(body))
@@ -227,6 +236,49 @@ func errorDetail(err error, fullName string, v any) bool {
 		}
 	}
 	return false
+}
+
+// FieldViolation is one problem with a field of a request the Public API
+// refused: the field's path, such as config.httpTools[0].url, and what is
+// wrong with it.
+type FieldViolation struct {
+	Field       string `json:"field"`
+	Description string `json:"description"`
+}
+
+// FieldViolations returns the field violations of err's google.rpc.BadRequest
+// detail, which the Public API sends with an InvalidArgument that names each
+// field that is wrong. It returns nil when err has none.
+func FieldViolations(err error) []FieldViolation {
+	var detail struct {
+		FieldViolations []FieldViolation `json:"fieldViolations"`
+	}
+	if !errorDetail(err, "google.rpc.BadRequest", &detail) {
+		return nil
+	}
+	return detail.FieldViolations
+}
+
+// gRPC status codes that callers tell apart by APIError.Code.
+const (
+	codeFailedPrecondition = 9
+	codeAborted            = 10
+)
+
+// IsAborted reports whether err is the Public API's Aborted error: a request
+// that named a version of something, such as an eval draft's etag, that is no
+// longer the current one.
+func IsAborted(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == codeAborted
+}
+
+// IsFailedPrecondition reports whether err is the Public API's
+// FailedPrecondition error: a request that the target's current state
+// refuses, such as publishing a draft whose base revision is no longer live.
+func IsFailedPrecondition(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == codeFailedPrecondition
 }
 
 // okOrError returns nil for a 200 response and a classified APIError otherwise.
