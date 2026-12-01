@@ -32,6 +32,22 @@ func writeMsg(t *testing.T, conn net.Conn, m *agent.AgentDevMessage) {
 	require.NoError(t, ipc.WriteProto(conn, m))
 }
 
+// startSession runs s until the test ends, then closes its connection and
+// waits for run to return, so a session never outlives its test: run prints
+// through the shared out, which later tests replace.
+func startSession(t *testing.T, s *devSession) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		s.run()
+		close(done)
+	}()
+	t.Cleanup(func() {
+		_ = s.conn.Close()
+		<-done
+	})
+}
+
 func jobsRequest() *agent.AgentDevMessage {
 	return &agent.AgentDevMessage{
 		Message: &agent.AgentDevMessage_GetRunningJobsRequest{
@@ -57,7 +73,7 @@ func TestDevSession_Restore_ServerInfo(t *testing.T) {
 	defer agentConn.Close()
 
 	s := rs.newSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	// Agent sends ServerInfo, then the jobs request.
 	writeMsg(t, agentConn, &agent.AgentDevMessage{
@@ -93,7 +109,7 @@ func TestDevSession_Restore_NoServerInfo(t *testing.T) {
 	defer agentConn.Close()
 
 	s := rs.newSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	writeMsg(t, agentConn, jobsRequest())
 
@@ -118,7 +134,7 @@ func TestDevSession_TakeSavedJobs_SingleUse(t *testing.T) {
 	defer agentConn.Close()
 
 	s := rs.newSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	agentConn.SetDeadline(time.Now().Add(2 * time.Second))
 
@@ -144,7 +160,7 @@ func TestDevSession_CaptureJobs(t *testing.T) {
 	defer agentConn.Close()
 
 	s := newDevSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	// Stand-in agent: answer the inbound jobs request with two jobs.
 	go func() {
@@ -180,7 +196,7 @@ func TestDevSession_CaptureJobs_Timeout(t *testing.T) {
 	}()
 
 	s := newDevSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	_, err := s.getRunningJobs(100 * time.Millisecond)
 	assert.ErrorIs(t, err, errDevSessionTimeout)
@@ -193,7 +209,7 @@ func TestDevSession_CaptureJobs_Closed(t *testing.T) {
 	defer agentConn.Close()
 
 	s := newDevSession(cliConn)
-	go s.run()
+	startSession(t, s)
 
 	go func() {
 		req := &agent.AgentDevMessage{}
