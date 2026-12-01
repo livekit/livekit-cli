@@ -165,11 +165,33 @@ func TestFetchSessionEvals(t *testing.T) {
 	for _, want := range []string{
 		"resolved (EVAL_1, revision 3) on support, job AJ_1: FAIL 0.50 (passes at 0.70)",
 		"0/2", "no, refused", "  polite", "1/1",
-		`resolved failed: The agent never confirmed the refund. ("user: so is it done?")`,
+		"resolved failed:\n  The agent never confirmed the refund.\n  > user: so is it done?",
 		"billing (LBL_1)", "(other)",
 	} {
 		assert.Contains(t, stdout.String(), want)
 	}
+}
+
+// TestFetchSessionEvalsWrapsFailure checks a long failure reason and its
+// excerpt wrap under the criterion, the excerpt quoted as written, and a
+// heading with no agent name leaves out "on".
+func TestFetchSessionEvalsWrapsFailure(t *testing.T) {
+	const body = `{"evals":[{"evalId":"EVAL_1","evalName":"off topic","jobId":"AJ_1","evalRevision":1,"verdict":"EVAL_VERDICT_FAIL",` +
+		`"criteria":[{"criterionId":"declined","kind":"yes_no","verdict":"EVAL_VERDICT_FAIL",` +
+		`"failureReason":"The agent helped the caller with their calendar and schedule instead of declining the off-topic request.",` +
+		`"failureExcerpt":"assistant: <expr label=\"happy\"/> I can help you manage your schedule, answer questions, or just chat."}]}]}`
+	client, _ := projectAPI(t, "/v0/projects/p1/sessions/RM_1/evals", http.StatusOK, body)
+	stdout, _ := captureOut(t)
+
+	require.NoError(t, fetchSessionEvals(context.Background(), client, "p1", "RM_1", struct{}{}, false))
+
+	out := stdout.String()
+	assert.Contains(t, out, "off topic (EVAL_1, revision 1), job AJ_1: FAIL")
+	assert.Contains(t, out, "declined failed:\n"+
+		"  The agent helped the caller with their calendar and schedule instead of\n"+
+		"  declining the off-topic request.\n"+
+		"  > assistant: <expr label=\"happy\"/> I can help you manage your schedule, answer\n"+
+		"  > questions, or just chat.\n")
 }
 
 func TestFetchSessionEvalsNotScoredYet(t *testing.T) {
