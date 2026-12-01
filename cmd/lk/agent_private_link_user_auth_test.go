@@ -110,7 +110,7 @@ func TestUserAuthPrivateLinks(t *testing.T) {
 	a := &userAuthAgentAPI{client: client, projectID: "p_1"}
 	ctx := context.Background()
 
-	status, body = http.StatusOK, `{"privateLink":{"privateLinkId":"PL_1","name":"db"}}`
+	status, body = http.StatusOK, `{"privateLink":{"link":{"privateLinkId":"PL_1","name":"db"}}}`
 	created, err := a.CreatePrivateLink(ctx, &livekit.CreatePrivateLinkRequest{Name: "db"})
 	require.NoError(t, err)
 	require.Equal(t, "PL_1", created.PrivateLink.PrivateLinkId)

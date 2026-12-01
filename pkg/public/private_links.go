@@ -35,9 +35,10 @@ type PrivateLink struct {
 	Status *livekit.PrivateLinkStatus
 }
 
-// CreatePrivateLink creates a private link in the project and returns it.
+// CreatePrivateLink creates a private link in the project and returns it,
+// with its health right after the create, as ListPrivateLinks returns it.
 // The API takes req's name, region, port, endpoint and cloud region.
-func (c *Client) CreatePrivateLink(ctx context.Context, projectID string, req *livekit.CreatePrivateLinkRequest) (*livekit.PrivateLink, error) {
+func (c *Client) CreatePrivateLink(ctx context.Context, projectID string, req *livekit.CreatePrivateLinkRequest) (*PrivateLink, error) {
 	port := int(req.GetPort())
 	body := oapi.AgentServiceCreatePrivateLinkJSONRequestBody{
 		Name:        &req.Name,
@@ -50,11 +51,23 @@ func (c *Client) CreatePrivateLink(ctx context.Context, projectID string, req *l
 	if err != nil {
 		return nil, err
 	}
-	link := new(livekit.PrivateLink)
-	if err := decodeField(resp.StatusCode(), resp.Body, "privateLink", link); err != nil {
+	if resp.StatusCode() != http.StatusOK {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	var env struct {
+		PrivateLink *apiPrivateLink `json:"privateLink"`
+	}
+	if err := json.Unmarshal(resp.Body, &env); err != nil {
+		return nil, fmt.Errorf("unexpected response from server: %w", err)
+	}
+	if env.PrivateLink == nil {
+		return nil, errors.New("unexpected response from server: missing privateLink")
+	}
+	link, err := env.PrivateLink.decode()
+	if err != nil {
 		return nil, err
 	}
-	return link, nil
+	return &link, nil
 }
 
 // ListPrivateLinks returns the project's private links, in name order, each
@@ -68,10 +81,7 @@ func (c *Client) ListPrivateLinks(ctx context.Context, projectID string) ([]Priv
 		return nil, responseError(resp.StatusCode(), resp.Body)
 	}
 	var env struct {
-		Items []struct {
-			Link   json.RawMessage `json:"link"`
-			Status json.RawMessage `json:"status"`
-		} `json:"items"`
+		Items    []apiPrivateLink `json:"items"`
 		PageInfo struct {
 			HasMore bool `json:"hasMore"`
 		} `json:"pageInfo"`
@@ -84,22 +94,37 @@ func (c *Client) ListPrivateLinks(ctx context.Context, projectID string) ([]Priv
 	}
 	out := make([]PrivateLink, 0, len(env.Items))
 	for _, item := range env.Items {
-		if item.Link == nil {
-			return nil, errors.New("unexpected response from server: missing link")
-		}
-		link := PrivateLink{Link: new(livekit.PrivateLink)}
-		if err := telephonyUnmarshal.Unmarshal(item.Link, link.Link); err != nil {
+		link, err := item.decode()
+		if err != nil {
 			return nil, err
-		}
-		if item.Status != nil {
-			link.Status = new(livekit.PrivateLinkStatus)
-			if err := telephonyUnmarshal.Unmarshal(item.Status, link.Status); err != nil {
-				return nil, err
-			}
 		}
 		out = append(out, link)
 	}
 	return out, nil
+}
+
+// apiPrivateLink is the API's PrivateLink, a link and its health, as
+// CreatePrivateLink and ListPrivateLinks send it.
+type apiPrivateLink struct {
+	Link   json.RawMessage `json:"link"`
+	Status json.RawMessage `json:"status"`
+}
+
+func (p apiPrivateLink) decode() (PrivateLink, error) {
+	if p.Link == nil {
+		return PrivateLink{}, errors.New("unexpected response from server: missing link")
+	}
+	link := PrivateLink{Link: new(livekit.PrivateLink)}
+	if err := telephonyUnmarshal.Unmarshal(p.Link, link.Link); err != nil {
+		return PrivateLink{}, err
+	}
+	if p.Status != nil {
+		link.Status = new(livekit.PrivateLinkStatus)
+		if err := telephonyUnmarshal.Unmarshal(p.Status, link.Status); err != nil {
+			return PrivateLink{}, err
+		}
+	}
+	return link, nil
 }
 
 // DeletePrivateLink deletes the project's private link id.

@@ -838,12 +838,15 @@ func deployedVersion(info *livekit.AgentInfo, deployment string) string {
 // The private link methods call AgentService, which, as the dashboard, lets
 // a WRITE member manage and read the project's private links.
 
+// CreatePrivateLink leaves out the health that AgentService returns with the
+// link: cloud agents' CreatePrivateLink returns none, and lk prints the same
+// in both modes.
 func (a *userAuthAgentAPI) CreatePrivateLink(ctx context.Context, req *livekit.CreatePrivateLinkRequest) (*livekit.CreatePrivateLinkResponse, error) {
 	link, err := a.client.CreatePrivateLink(ctx, a.projectID, req)
 	if err != nil {
 		return nil, agentServiceError(err, projectWriter)
 	}
-	return &livekit.CreatePrivateLinkResponse{PrivateLink: link}, nil
+	return &livekit.CreatePrivateLinkResponse{PrivateLink: link.Link}, nil
 }
 
 // ListPrivateLinks lists the private links without their health. The list

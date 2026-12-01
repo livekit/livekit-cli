@@ -26,7 +26,7 @@ stderr '^Deleted private link \[PL_1\]$'
 
 # Under --user-auth.
 respond GET http://publicapi.test/v0/projects/p_1/agent-client-settings 200 '{"params":[{"name":"available_regions","value":"us-east"}]}'
-respond POST http://publicapi.test/v0/projects/p_1/private-links 200 '{"privateLink":{"privateLinkId":"PL_1","name":"db","region":"us-east","port":5432,"endpoint":"com.amazonaws.vpce.us-east-1.vpce-svc-1","connectionEndpoint":"db.pl.livekit.cloud","cloudRegion":"us-east-1"}}'
+respond POST http://publicapi.test/v0/projects/p_1/private-links 200 '{"privateLink":{"link":{"privateLinkId":"PL_1","name":"db","region":"us-east","port":5432,"endpoint":"com.amazonaws.vpce.us-east-1.vpce-svc-1","connectionEndpoint":"db.pl.livekit.cloud","cloudRegion":"us-east-1"},"status":{"status":"PRIVATE_LINK_STATUS_PROVISIONING"}}}'
 respond GET http://publicapi.test/v0/projects/p_1/private-links 200 '{"items":[{"link":{"privateLinkId":"PL_1","name":"db","region":"us-east","port":5432,"endpoint":"com.amazonaws.vpce.us-east-1.vpce-svc-1","connectionEndpoint":"db.pl.livekit.cloud","cloudRegion":"us-east-1"},"status":{"status":"PRIVATE_LINK_STATUS_HEALTHY","updatedAt":"2026-11-23T10:00:00Z"}}]}'
 respond GET http://publicapi.test/v0/projects/p_1/private-links/PL_1/status 200 '{"status":{"status":"PRIVATE_LINK_STATUS_HEALTHY","updatedAt":"2026-11-23T10:00:00Z"}}'
 respond DELETE http://publicapi.test/v0/projects/p_1/private-links/PL_1 200 '{}'
