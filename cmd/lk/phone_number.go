@@ -205,8 +205,11 @@ func searchPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	if val := cmd.String("area-code"); val != "" {
 		req.AreaCode = &val
 	}
-	if val := cmd.Int("limit"); val != 0 {
-		limit := int32(val)
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
+	if limit != 0 {
 		req.Limit = &limit
 	}
 
@@ -293,8 +296,14 @@ func listPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	req := &livekit.ListPhoneNumbersRequest{}
-	limit := int32(cmd.Int("limit"))
-	offset := int32(cmd.Int("offset"))
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := int32Flag(cmd, "offset")
+	if err != nil {
+		return err
+	}
 
 	// Encode offset and limit into a page token for pagination
 	// Even if offset is 0, we encode it to include the limit in the token
@@ -347,6 +356,10 @@ func cloudListPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, projectID, err := telephonyProject(ctx, cmd)
 	if err != nil {
 		return err
@@ -354,7 +367,7 @@ func cloudListPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	numbers, next, err := client.ListPhoneNumbers(ctx, projectID, public.PhoneNumberListOptions{
 		Statuses:          statuses,
 		SipDispatchRuleID: cmd.String("sip-dispatch-rule-id"),
-		PageSize:          int32(cmd.Int("limit")),
+		PageSize:          limit,
 		Cursor:            cmd.String("cursor"),
 	})
 	if err != nil {
