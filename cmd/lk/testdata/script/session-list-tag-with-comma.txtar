@@ -1,0 +1,19 @@
+# A room's tags are free text and can hold a comma, so session list takes
+# each --tag value whole; repeat the flag for several tags. The fake answers
+# only this exact query.
+respond GET 'http://publicapi.test/v0/projects/p_1/sessions?filter.range.startTime=2026-11-01T00:00:00Z&filter.range.endTime=2026-11-02T00:00:00Z&filter.tags=team%2Csupport&filter.tags=beta&page.pageSize=10' 200 '{"items":[{"sessionId":"RM_1","roomName":"support-room"}],"pageInfo":{"nextCursor":"","hasMore":false}}'
+exec lk --user-auth analytics session list --start 2026-11-01 --end 2026-11-02 --tag 'team,support' --tag beta
+stdout 'RM_1'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
