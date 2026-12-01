@@ -1,0 +1,191 @@
+// Copyright 2026 LiveKit, Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/livekit/livekit-cli/v2/pkg/public"
+)
+
+// TestAnalyticsEvalCommands checks the eval results reads exist under
+// `lk analytics`, each with its flags.
+func TestAnalyticsEvalCommands(t *testing.T) {
+	analyticsCmd := findCommandByName(AnalyticsCommands, "analytics")
+	require.NotNil(t, analyticsCmd)
+	for name, flags := range map[string][]string{
+		"evals":         {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
+		"labels":        {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
+		"eval-sessions": {"since", "start", "end", "eval-id", "verdict", "criterion-id", "agent-name", "intent-id", "outcome-id", "sort-order", "limit", "cursor", "json"},
+	} {
+		sub := findCommandByName(analyticsCmd.Commands, name)
+		require.NotNil(t, sub, "'analytics %s' must exist", name)
+		for _, flag := range flags {
+			assert.NotNil(t, findFlagByName(sub.Flags, flag), "%s --%s", name, flag)
+		}
+	}
+	sessionCmd := findCommandByName(analyticsCmd.Commands, "session")
+	require.NotNil(t, findCommandByName(sessionCmd.Commands, "evals"), "'analytics session evals' must exist")
+}
+
+func TestEvalFilterOptions(t *testing.T) {
+	got, err := cmdOptions(t, evalFilterFlags(), evalFilterOptions,
+		"--eval-id", "EVAL_1", "--agent-name", "support", "--intent-id", "LBL_1", "--outcome-id", "unlabeled")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"EVAL_1"}, got.EvalIDs)
+	assert.Equal(t, []string{"unlabeled"}, got.OutcomeIDs)
+	assert.True(t, got.filtered())
+
+	got, err = cmdOptions(t, evalFilterFlags(), evalFilterOptions, "--since", "2d")
+	require.NoError(t, err)
+	assert.False(t, got.defaultRange)
+	assert.False(t, got.filtered())
+
+	_, err = cmdOptions(t, evalFilterFlags(), evalFilterOptions, "--eval-id", " ")
+	require.ErrorContains(t, err, "eval ID must not be empty")
+}
+
+func TestEvalSessionOptions(t *testing.T) {
+	_, err := cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--criterion-id", "resolved")
+	require.ErrorContains(t, err, "a criterion needs the eval")
+
+	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--verdict", "passed")
+	require.ErrorContains(t, err, `invalid verdict "passed"`)
+
+	got, err := cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", "EVAL_1", "--verdict", "fail", "--limit", "5")
+	require.NoError(t, err)
+	assert.Equal(t, "EVAL_1", got.EvalID)
+	assert.Equal(t, int32(5), got.Limit)
+}
+
+func TestFetchEvalResults(t *testing.T) {
+	const results = `{"summary":{"sessions":"10","pass":"14","fail":"6","undecided":"1","judgedSessions":"10","failedSessions":"4"},` +
+		`"previousSummary":{"sessions":"8","pass":"10","fail":"10"},` +
+		`"evals":[{"evalId":"EVAL_1","name":"resolved","pass":"7","fail":"3"},{"evalId":"EVAL_2","name":"greeting","deleted":true,"pass":"7","fail":"3"}],` +
+		`"versions":[{"evalId":"EVAL_1","evalVersion":"0123456789abcdef","pass":"7","fail":"3"}],` +
+		`"criteria":[{"evalId":"EVAL_1","criterionId":"asked_name","fail":"3","failInFailedEval":"2"}],"criteriaTotal":"4",` +
+		`"agents":[{"agentName":"support","sessions":"10","pass":"14","fail":"6"}],` +
+		`"errors":[{"evalId":"EVAL_1","errorCode":"judge_timeout","sessions":"1"}]}`
+	client, query := projectAPI(t, "/v0/projects/p1/eval-results", http.StatusOK, results)
+	stdout, stderr := captureOut(t)
+
+	r := evalFilterRead{EvalFilters: public.EvalFilters{EvalIDs: []string{"EVAL_1"}}}
+	require.NoError(t, fetchEvalResults(context.Background(), client, "p1", r, false))
+
+	assert.Equal(t, url.Values{"evalIds": {"EVAL_1"}}, *query)
+	for _, want := range []string{"70.0%", "resolved", "greeting (deleted)", "0123456789ab", "asked_name", "support", "judge_timeout"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+	assert.NotContains(t, stdout.String(), "0123456789abcdef")
+	assert.Contains(t, stderr.String(), "The period before: 8 sessions, pass rate 50.0%")
+	assert.Contains(t, stderr.String(), "1 of 4 criteria shown")
+}
+
+func TestFetchEvalResultsEmpty(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/eval-results", http.StatusOK, `{"summary":{}}`)
+	stdout, stderr := captureOut(t)
+	require.NoError(t, fetchEvalResults(context.Background(), client, "p1", evalFilterRead{defaultRange: true}, true))
+	assert.JSONEq(t, `{"summary":{}}`, stdout.String())
+	assert.Contains(t, stderr.String(), "No eval results in the last 7 days")
+}
+
+func TestFetchSessionLabelResults(t *testing.T) {
+	const body = `{"intents":[{"labelId":"LBL_1","name":"billing","sessions":"6","share":0.6},{"labelId":"other","sessions":"4","share":0.4}],` +
+		`"outcomes":[{"labelId":"LBL_2","name":"refund given","rating":"SESSION_LABEL_RATING_GOOD","sessions":"5","share":0.5},{"labelId":"","sessions":"5","share":0.5}],` +
+		`"flows":[{"intentId":"LBL_1","outcomeId":"LBL_2","sessions":"3"}],` +
+		`"totals":[{"kind":"SESSION_LABEL_KIND_INTENT","labelId":"LBL_1","sessions":"6","decidedSessions":"4","failedSessions":"1"}]}`
+	client, _ := projectAPI(t, "/v0/projects/p1/session-label-results", http.StatusOK, body)
+	stdout, _ := captureOut(t)
+
+	require.NoError(t, fetchSessionLabelResults(context.Background(), client, "p1", evalFilterRead{}, false))
+
+	for _, want := range []string{"billing (LBL_1)", "(other)", "60%", "refund given (LBL_2)", "good", "(unlabeled)", "25.0%"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+}
+
+func TestFetchEvalSessions(t *testing.T) {
+	const body = `{"items":[` +
+		`{"sessionId":"RM_1","jobId":"AJ_1","agentName":"support","intentId":"LBL_1","outcomeId":"other",` +
+		`"evals":[{"evalId":"EVAL_1","verdict":"EVAL_VERDICT_FAIL","score":0.25,"failedCriterionIds":["asked_name","resolved"]}]},` +
+		`{"sessionId":"RM_2","jobId":"AJ_2","agentName":"support"}],` +
+		`"pageInfo":{"hasMore":true,"nextCursor":"c2"}}`
+	client, query := projectAPI(t, "/v0/projects/p1/eval-sessions", http.StatusOK, body)
+	stdout, stderr := captureOut(t)
+
+	opts := evalSessionRead{EvalSessionOptions: public.EvalSessionOptions{EvalID: "EVAL_1", Verdict: "fail"}}
+	require.NoError(t, fetchEvalSessions(context.Background(), client, "p1", opts, false))
+
+	assert.Equal(t, url.Values{"evalId": {"EVAL_1"}, "verdict": {"EVAL_VERDICT_FAIL"}}, *query)
+	for _, want := range []string{"RM_1", "support", "LBL_1", "(other)", "fail", "0.25", "failed: asked_name, resolved", "RM_2", "(unlabeled)"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+	assert.Contains(t, stderr.String(), "More sessions available")
+}
+
+// TestFetchEvalSessionsNeedsAdmin checks a 403 says the read needs a project
+// admin.
+func TestFetchEvalSessionsNeedsAdmin(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/eval-sessions", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
+	err := fetchEvalSessions(context.Background(), client, "p1", evalSessionRead{}, false)
+	require.ErrorContains(t, err, "reading a project's eval sessions requires being a project admin")
+}
+
+func TestFetchSessionEvals(t *testing.T) {
+	const body = `{"evals":[{"evalId":"EVAL_1","evalName":"resolved","jobId":"AJ_1","agentName":"support","evalRevision":3,` +
+		`"verdict":"EVAL_VERDICT_FAIL","score":0.5,"passThreshold":0.7,"criteria":[` +
+		`{"criterionId":"resolved","kind":"yes_no","verdict":"EVAL_VERDICT_FAIL","answer":"no","pointsPossible":2,"pointsEarned":0,` +
+		`"judges":[{"index":0,"outcome":"answered","answer":"no"},{"index":1,"outcome":"refused"}],` +
+		`"failureReason":"The agent never confirmed the refund.","failureExcerpt":"user: so is it done?"},` +
+		`{"criterionId":"polite","parentId":"resolved","depth":1,"kind":"rule","verdict":"EVAL_VERDICT_PASS","pointsPossible":1,"pointsEarned":1}]}],` +
+		`"labels":[{"jobId":"AJ_1","agentName":"support","intentId":"LBL_1","intentName":"billing","outcomeId":"other"}]}`
+	client, _ := projectAPI(t, "/v0/projects/p1/sessions/RM_1/evals", http.StatusOK, body)
+	stdout, _ := captureOut(t)
+
+	require.NoError(t, fetchSessionEvals(context.Background(), client, "p1", "RM_1", struct{}{}, false))
+
+	for _, want := range []string{
+		"resolved (EVAL_1, revision 3) on support, job AJ_1: FAIL 0.50 (passes at 0.70)",
+		"0/2", "no, refused", "  polite", "1/1",
+		`resolved failed: The agent never confirmed the refund. ("user: so is it done?")`,
+		"billing (LBL_1)", "(other)",
+	} {
+		assert.Contains(t, stdout.String(), want)
+	}
+}
+
+func TestFetchSessionEvalsNotScoredYet(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/sessions/RM_1/evals", http.StatusOK, `{}`)
+	stdout, stderr := captureOut(t)
+	require.NoError(t, fetchSessionEvals(context.Background(), client, "p1", "RM_1", struct{}{}, false))
+	assert.Empty(t, stdout.String())
+	assert.Contains(t, stderr.String(), "LiveKit hasn't scored or labeled session RM_1")
+}
+
+func TestFetchSessionEvalsErrors(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/sessions/RM_X/evals", http.StatusNotFound, `{"code":5,"message":"session not found"}`)
+	err := fetchSessionEvals(context.Background(), client, "p1", "RM_X", struct{}{}, false)
+	require.ErrorContains(t, err, "no session RM_X in project p1")
+
+	client, _ = projectAPI(t, "/v0/projects/p1/sessions/RM_1/evals", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
+	err = fetchSessionEvals(context.Background(), client, "p1", "RM_1", struct{}{}, false)
+	require.ErrorContains(t, err, "reading a session's eval results requires being a project admin")
+}

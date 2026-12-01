@@ -187,11 +187,29 @@ var (
 							Action:    sessionRead(eventOptions, fetchSessionEvents),
 							Flags:     append([]cli.Flag{jsonFlag}, analyticsEventFlags()...),
 						},
+						{
+							Name:      "evals",
+							Usage:     "Print a session's eval results and its intent and outcome (requires --user-auth)",
+							UsageText: "lk analytics session evals SESSION_ID",
+							Description: "Prints the newest result of each eval on each of the session's agent jobs: its verdict and score, " +
+								"then its criteria, each with its verdict, the judges' answer, its points and each judge's answer, " +
+								"and why each failed criterion failed. Then the intent and the outcome of each job. " +
+								"--json prints the API's response.\n\n" +
+								"LiveKit scores a session after its agent uploads the session recording, and the judges can take " +
+								"minutes after the session ends, so a session it hasn't scored yet has no results and no error. " +
+								"Reading a session's eval results requires being a project admin.",
+							ArgsUsage: "SESSION_ID",
+							Action:    sessionRead(noReadOptions, fetchSessionEvals),
+							Flags:     []cli.Flag{jsonFlag},
+						},
 					},
 				},
 				analyticsLogsCommand,
 				analyticsLogPatternsCommand,
 				analyticsInsightsCommand,
+				analyticsEvalsCommand,
+				analyticsEvalSessionsCommand,
+				analyticsLabelsCommand,
 			},
 		},
 	}
