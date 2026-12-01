@@ -88,7 +88,7 @@ Reading evals and labels requires the READ role on the project.`,
 				"the definition with the project's judge defaults when it was published, which LiveKit scores sessions with. " +
 				"A deleted eval is still readable.",
 			ArgsUsage: "EVAL_ID",
-			Action:    evalRead(evalVersionOptions, fetchEval),
+			Action:    evalAction(evalVersionOptions, fetchEval),
 			Flags:     append([]cli.Flag{jsonFlag}, evalGetFlags()...),
 		},
 		{
@@ -99,7 +99,7 @@ Reading evals and labels requires the READ role on the project.`,
 				"and each change of its name or description. Changes Scores says whether a new revision scores sessions " +
 				"differently from the one before it. --json prints the entries as the API sends them.",
 			ArgsUsage: "EVAL_ID",
-			Action:    evalRead(evalHistoryOptions, fetchEvalHistory),
+			Action:    evalAction(evalHistoryOptions, fetchEvalHistory),
 			Flags: append([]cli.Flag{
 				jsonFlag,
 				&cli.StringSliceFlag{
@@ -117,7 +117,7 @@ Reading evals and labels requires the READ role on the project.`,
 				"~ for one changed. A VERSION is a revision number or draft. The definitions are compared as they were written, " +
 				"without the project's judge defaults. --json prints the changes as the API sends them.",
 			ArgsUsage: "EVAL_ID",
-			Action:    evalRead(evalDiffOptions, fetchEvalDiff),
+			Action:    evalAction(evalDiffOptions, fetchEvalDiff),
 			Flags:     append([]cli.Flag{jsonFlag}, evalDiffFlags()...),
 		},
 		{
@@ -168,37 +168,13 @@ Reading evals and labels requires the READ role on the project.`,
 // own.
 func noReadOptions(*cli.Command) (struct{}, error) { return struct{}{}, nil }
 
-// evalRead builds the action of a command that reads one eval of a project.
-// Like projectRead's, the action refuses to run without --user-auth before
-// checking anything else, then reads the EVAL_ID argument and the command's
-// options, so a bad flag fails before the project lookup.
-func evalRead[O any](
+// evalAction builds the action of a command about one eval of a project,
+// named by its EVAL_ID argument.
+func evalAction[O any](
 	readOptions func(*cli.Command) (O, error),
-	fetch func(ctx context.Context, client *public.Client, projectID, evalID string, opts O, asJSON bool) error,
+	run func(ctx context.Context, client *public.Client, projectID, evalID string, opts O, asJSON bool) error,
 ) cli.ActionFunc {
-	return func(ctx context.Context, cmd *cli.Command) error {
-		if err := requireUserAuth(cmd); err != nil {
-			return err
-		}
-		evalID, err := extractArg(cmd)
-		if err != nil {
-			_ = cli.ShowSubcommandHelp(cmd)
-			return errors.New("eval ID is required")
-		}
-		opts, err := readOptions(cmd)
-		if err != nil {
-			return err
-		}
-		client, conf, user, err := requireCloudClient(cmd)
-		if err != nil {
-			return err
-		}
-		projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
-		if err != nil {
-			return err
-		}
-		return fetch(ctx, client, projectID, evalID, opts, cmd.Bool("json"))
-	}
+	return actionWithID("eval ID", readOptions, run)
 }
 
 // evalReadError annotates an error from a read of one eval: an unknown eval,

@@ -993,23 +993,34 @@ func getUserAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
 
 // sessionRead builds the action of a command that reads one thing about a
 // session — its participants, recordings, transcript, agent logs, trace
-// spans, agent metrics or events — which only the Public API serves. The
-// action refuses to run without --user-auth before checking anything
-// else, then reads the SESSION_ID argument and the command's options, so a
-// bad flag fails before the project lookup, and hands fetch a client signed
-// in as the user and the selected project.
+// spans, agent metrics, events or eval results — which only the Public API
+// serves.
 func sessionRead[O any](
 	readOptions func(*cli.Command) (O, error),
 	fetch func(ctx context.Context, client *public.Client, projectID, sessionID string, opts O, asJSON bool) error,
+) cli.ActionFunc {
+	return actionWithID("session ID", readOptions, fetch)
+}
+
+// actionWithID builds the action of a command about one thing in a project,
+// such as a session or an eval, named by its first argument; idName names the
+// argument in the error when it is missing. The action refuses to run without
+// --user-auth before checking anything else, then reads the argument and the
+// command's options, so a bad flag fails before the project lookup, and hands
+// run a client signed in as the user and the selected project.
+func actionWithID[O any](
+	idName string,
+	readOptions func(*cli.Command) (O, error),
+	run func(ctx context.Context, client *public.Client, projectID, id string, opts O, asJSON bool) error,
 ) cli.ActionFunc {
 	return func(ctx context.Context, cmd *cli.Command) error {
 		if err := requireUserAuth(cmd); err != nil {
 			return err
 		}
-		sessionID, err := extractArg(cmd)
+		id, err := extractArg(cmd)
 		if err != nil {
 			_ = cli.ShowSubcommandHelp(cmd)
-			return errors.New("session ID is required")
+			return errors.New(idName + " is required")
 		}
 		opts, err := readOptions(cmd)
 		if err != nil {
@@ -1023,7 +1034,7 @@ func sessionRead[O any](
 		if err != nil {
 			return err
 		}
-		return fetch(ctx, client, projectID, sessionID, opts, cmd.Bool("json"))
+		return run(ctx, client, projectID, id, opts, cmd.Bool("json"))
 	}
 }
 

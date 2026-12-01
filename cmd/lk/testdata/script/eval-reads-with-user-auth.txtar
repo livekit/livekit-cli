@@ -38,8 +38,8 @@ stdout '^resolved failed:$'
 stdout '^  The agent never confirmed the refund.$'
 
 # A bad flag fails before any request.
-! exec lk --user-auth analytics eval-sessions --criterion-id resolved
-stderr 'a criterion needs the eval it belongs to'
+! exec lk --user-auth analytics eval-sessions --verdict passed
+stderr 'invalid verdict "passed"'
 
 ! exec lk agent eval list
 stderr 'only available under --user-auth'

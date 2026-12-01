@@ -66,10 +66,7 @@ func TestEvalFilterOptions(t *testing.T) {
 }
 
 func TestEvalSessionOptions(t *testing.T) {
-	_, err := cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--criterion-id", "resolved")
-	require.ErrorContains(t, err, "a criterion needs the eval")
-
-	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", " ")
+	_, err := cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", " ")
 	require.ErrorContains(t, err, "--eval-id must not be empty")
 
 	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", "EVAL_1", "--criterion-id", "")

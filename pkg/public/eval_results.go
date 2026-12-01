@@ -216,8 +216,8 @@ type EvalSessionOptions struct {
 }
 
 // listEvalSessionsParams translates opts into the generated query params,
-// rejecting a negative limit, an unknown verdict or sort order, a blank list
-// entry and a criterion without its eval before any request is sent.
+// rejecting a negative limit, an unknown verdict or sort order and a blank
+// list entry before any request is sent.
 func listEvalSessionsParams(opts EvalSessionOptions) (*oapi.ObservabilityServiceListEvalSessionsParams, error) {
 	if err := opts.PageOptions.Validate(); err != nil {
 		return nil, err
@@ -231,13 +231,8 @@ func listEvalSessionsParams(opts EvalSessionOptions) (*oapi.ObservabilityService
 	params.RangeStartTime, params.RangeEndTime = opts.Range.params()
 	evalID := strings.TrimSpace(opts.EvalID)
 	criterionID := strings.TrimSpace(opts.CriterionID)
+	// The API refuses a criterion without its eval, or with a verdict.
 	if criterionID != "" {
-		if evalID == "" {
-			return nil, fmt.Errorf("a criterion needs the eval it belongs to")
-		}
-		if opts.Verdict != "" {
-			return nil, fmt.Errorf("a criterion lists the sessions that failed it, so it takes no verdict")
-		}
 		params.CriterionId = ptr(criterionID)
 	}
 	if evalID != "" {
@@ -261,8 +256,8 @@ func listEvalSessionsParams(opts EvalSessionOptions) (*oapi.ObservabilityService
 }
 
 // Validate reports what ListEvalSessions refuses before sending a request:
-// a negative limit, an unknown verdict or sort order, a blank list entry, or
-// a criterion without its eval or with a verdict. Callers can run it earlier.
+// a negative limit, an unknown verdict or sort order, or a blank list entry.
+// Callers can run it earlier.
 func (o EvalSessionOptions) Validate() error {
 	_, err := listEvalSessionsParams(o)
 	return err
