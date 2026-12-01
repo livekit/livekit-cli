@@ -69,6 +69,12 @@ func TestEvalSessionOptions(t *testing.T) {
 	_, err := cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--criterion-id", "resolved")
 	require.ErrorContains(t, err, "a criterion needs the eval")
 
+	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", " ")
+	require.ErrorContains(t, err, "--eval-id must not be empty")
+
+	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--eval-id", "EVAL_1", "--criterion-id", "")
+	require.ErrorContains(t, err, "--criterion-id must not be empty")
+
 	_, err = cmdOptions(t, evalSessionFlags(), evalSessionOptions, "--verdict", "passed")
 	require.ErrorContains(t, err, `invalid verdict "passed"`)
 
