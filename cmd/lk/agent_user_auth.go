@@ -278,7 +278,7 @@ func (a *userAuthAgentAPI) StreamLogs(ctx context.Context, logType, agentID, dep
 	if err != nil {
 		return cloudAPIError(err)
 	}
-	version := deployedVersion(agent.Info, deployment)
+	version := deployedVersion(agent.Cloud, deployment)
 	if version == "" {
 		return fmt.Errorf("no version deployed to the %s deployment of agent %s", deploymentName(deployment), agentID)
 	}
