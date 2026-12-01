@@ -172,48 +172,13 @@ changing them requires the WRITE role.`,
 // own.
 func noReadOptions(*cli.Command) (struct{}, error) { return struct{}{}, nil }
 
-// evalAction builds the action of a command that reads or changes one eval of
-// a project, named by the EVAL_ID argument (see actionWithID).
+// evalAction builds the action of a command that reads or changes one eval
+// of a project, named by its EVAL_ID argument.
 func evalAction[O any](
 	readOptions func(*cli.Command) (O, error),
-	fetch func(ctx context.Context, client *public.Client, projectID, evalID string, opts O, asJSON bool) error,
+	run func(ctx context.Context, client *public.Client, projectID, evalID string, opts O, asJSON bool) error,
 ) cli.ActionFunc {
-	return actionWithID("eval ID", readOptions, fetch)
-}
-
-// actionWithID builds the action of a command on one item of a project, such
-// as an eval, named by its first argument; idName names the argument in the
-// error when it is missing. Like projectRead's, the action refuses to run
-// without --user-auth before checking anything else, then reads the argument
-// and the command's options, so a bad flag fails before the project lookup.
-func actionWithID[O any](
-	idName string,
-	readOptions func(*cli.Command) (O, error),
-	run func(ctx context.Context, client *public.Client, projectID, id string, opts O, asJSON bool) error,
-) cli.ActionFunc {
-	return func(ctx context.Context, cmd *cli.Command) error {
-		if err := requireUserAuth(cmd); err != nil {
-			return err
-		}
-		id, err := extractArg(cmd)
-		if err != nil {
-			_ = cli.ShowSubcommandHelp(cmd)
-			return errors.New(idName + " is required")
-		}
-		opts, err := readOptions(cmd)
-		if err != nil {
-			return err
-		}
-		client, conf, user, err := requireCloudClient(cmd)
-		if err != nil {
-			return err
-		}
-		projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
-		if err != nil {
-			return err
-		}
-		return run(ctx, client, projectID, id, opts, cmd.Bool("json"))
-	}
+	return actionWithID("eval ID", readOptions, run)
 }
 
 // evalReadError annotates an error from a read of one eval: an unknown eval,

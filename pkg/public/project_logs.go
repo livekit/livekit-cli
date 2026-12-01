@@ -65,16 +65,21 @@ func parseLogSource(s string) (oapi.LivekitPublicapiObservabilityV1LogSource, er
 	}
 }
 
-// invalidLogQueryMessage is the Public API's message for a log search query
-// it can't parse.
-const invalidLogQueryMessage = "query isn't valid log search syntax"
+// invalidLogQueryPhrase is in the Public API's message for a log search query
+// it can't parse, "query isn't valid log search syntax" (projectLogsError in
+// public-api-server's pkg/services/observability). The refusal carries no
+// detail to match instead, and the API's other 400s for these reads name a
+// range, a level, a source, or the query's length.
+const invalidLogQueryPhrase = "log search syntax"
 
 // InvalidLogQuery reports whether err is the Public API's refusal of a log
 // search query it can't parse (HTTP 400), which says nothing about what is
-// wrong with it.
+// wrong with it. It matches the part of the message that names the syntax,
+// so a reworded refusal that still names it is recognized.
 func InvalidLogQuery(err error) bool {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Message == invalidLogQueryMessage
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest &&
+		strings.Contains(strings.ToLower(apiErr.Message), invalidLogQueryPhrase)
 }
 
 // ProjectLogOptions filters, orders and pages ListProjectLogs. Zero values
@@ -215,8 +220,9 @@ type LogPatternOptions struct {
 	// Range bounds the record time. The read excludes End, and covers at most
 	// the 7 days before it.
 	Range TimeRange
-	// Limit caps how many patterns the list holds; 0 sends none, so the server
-	// uses its default of 50. The server caps it at 200. The list is one page.
+	// Limit caps how many patterns the list holds, at most
+	// MaxLogPatternLimit; 0 sends none, so the server uses its default of 50.
+	// The list is one page.
 	Limit int32
 	// Query is a search in the syntax of the dashboard's logs search box.
 	Query string
@@ -237,12 +243,19 @@ type LogPatternOptions struct {
 	RankBy string
 }
 
+// MaxLogPatternLimit is the most patterns ListLogPatterns returns. The server
+// reads a larger limit as this one, so a limit over it fails instead.
+const MaxLogPatternLimit = 200
+
 // listLogPatternsParams translates opts into the generated query params,
-// rejecting a negative limit and unknown level, source or rank names before
-// any request is sent.
+// rejecting a negative limit or one over MaxLogPatternLimit and unknown level,
+// source or rank names before any request is sent.
 func listLogPatternsParams(opts LogPatternOptions) (*oapi.ObservabilityServiceListLogPatternsParams, error) {
 	if opts.Limit < 0 {
 		return nil, errors.New("limit must not be negative")
+	}
+	if opts.Limit > MaxLogPatternLimit {
+		return nil, fmt.Errorf("limit must be at most %d", MaxLogPatternLimit)
 	}
 	params := &oapi.ObservabilityServiceListLogPatternsParams{}
 	if opts.Limit > 0 {
@@ -292,8 +305,8 @@ func listLogPatternsParams(opts LogPatternOptions) (*oapi.ObservabilityServiceLi
 	return params, nil
 }
 
-// Validate reports a negative limit or an unknown level, source or rank name.
-// ListLogPatterns makes the same checks before sending a request; callers can
+// Validate reports a negative limit, one over MaxLogPatternLimit, or an
+// unknown level, source or rank name. ListLogPatterns makes the same checks before sending a request; callers can
 // run them earlier.
 func (o LogPatternOptions) Validate() error {
 	_, err := listLogPatternsParams(o)

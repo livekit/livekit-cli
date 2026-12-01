@@ -153,8 +153,6 @@ func TestListEvalSessionsRejectsBadOptions(t *testing.T) {
 		opts    EvalSessionOptions
 		wantErr string
 	}{
-		{name: "criterion without eval", opts: EvalSessionOptions{CriterionID: "resolved"}, wantErr: "a criterion needs the eval"},
-		{name: "criterion with verdict", opts: EvalSessionOptions{EvalID: "EVAL_1", CriterionID: "resolved", Verdict: "fail"}, wantErr: "takes no verdict"},
 		{name: "bad verdict", opts: EvalSessionOptions{Verdict: "passed"}, wantErr: `invalid verdict "passed"`},
 		{name: "bad sort order", opts: EvalSessionOptions{SortOrder: "newest"}, wantErr: "newest"},
 		{name: "negative limit", opts: EvalSessionOptions{PageOptions: PageOptions{Limit: -1}}, wantErr: "limit must not be negative"},

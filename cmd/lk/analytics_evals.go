@@ -80,11 +80,18 @@ var analyticsLabelsCommand = &cli.Command{
 // sessions of `analytics evals` and `analytics labels` (the --json flag is
 // shared).
 func evalFilterFlags() []cli.Flag {
-	return append(timeRangeFlags("7d"),
+	return append(append(timeRangeFlags("7d"),
 		&cli.StringSliceFlag{
 			Name:  "eval-id",
 			Usage: "Print only the results of the eval `EVAL_ID`; repeatable, matches any (default every eval)",
 		},
+	), sessionFilterFlags()...)
+}
+
+// sessionFilterFlags returns fresh instances of the agent, intent and outcome
+// filters that the eval results and eval sessions reads share.
+func sessionFilterFlags() []cli.Flag {
+	return []cli.Flag{
 		&cli.StringSliceFlag{
 			Name:  "agent-name",
 			Usage: "Print only the sessions of the agent `NAME`; repeatable, matches any (default every agent)",
@@ -97,7 +104,7 @@ func evalFilterFlags() []cli.Flag {
 			Name:  "outcome-id",
 			Usage: "Print only the sessions with the outcome `ID`, other or unlabeled; repeatable, matches any",
 		},
-	)
+	}
 }
 
 // evalFilterRead is what `analytics evals` or `analytics labels` reads, and
@@ -189,7 +196,7 @@ var analyticsEvalSessionsCommand = &cli.Command{
 	Name:  "eval-sessions",
 	Usage: "List the sessions that a project's evals scored, with their verdicts (requires --user-auth)",
 	UsageText: "lk analytics eval-sessions [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID " +
-		"[--verdict VERDICT | --criterion-id ID]] [--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...] " +
+		"[--criterion-id ID]] [--verdict VERDICT] [--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...] " +
 		"[--sort-order asc|desc] [--limit N]",
 	Description: "Prints the agent jobs that LiveKit scored or labeled, newest first, one row for each eval result " +
 		"of each job: when its session ended, the session, the agent, its intent and outcome, and the eval's verdict and score. " +
@@ -220,23 +227,12 @@ func evalSessionFlags() []cli.Flag {
 			Name:  "criterion-id",
 			Usage: "Print only the sessions in which the eval in --eval-id failed the criterion `ID`; can't be used with --verdict",
 		},
-		&cli.StringSliceFlag{
-			Name:  "agent-name",
-			Usage: "Print only the sessions of the agent `NAME`; repeatable, matches any (default every agent)",
-		},
-		&cli.StringSliceFlag{
-			Name:  "intent-id",
-			Usage: "Print only the sessions with the intent `ID`, other or unlabeled; repeatable, matches any",
-		},
-		&cli.StringSliceFlag{
-			Name:  "outcome-id",
-			Usage: "Print only the sessions with the outcome `ID`, other or unlabeled; repeatable, matches any",
-		},
-		&cli.StringFlag{
-			Name:  "sort-order",
-			Usage: "Order by session end time: `ORDER` asc or desc, default desc",
-		},
 	)
+	flags = append(flags, sessionFilterFlags()...)
+	flags = append(flags, &cli.StringFlag{
+		Name:  "sort-order",
+		Usage: "Order by session end time: `ORDER` asc or desc, default desc",
+	})
 	return append(flags, readFlags("sessions")...)
 }
 

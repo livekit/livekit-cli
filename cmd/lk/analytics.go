@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -274,11 +275,11 @@ func analyticsSessionListFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:  "start",
-			Usage: "List sessions started on or after `YYYY-MM-DD` (UTC)",
+			Usage: "List sessions started on or after `TIME`: a UTC date (YYYY-MM-DD), or with --user-auth also an RFC 3339 time, such as 2026-01-02T15:04:05Z",
 		},
 		&cli.StringFlag{
 			Name:  "end",
-			Usage: "List sessions started before `YYYY-MM-DD` (UTC, exclusive); requires --start",
+			Usage: "List sessions started before `TIME` (exclusive), a date or time as for --start; requires --start",
 		},
 		// user-auth only: the Public API is cursor-paginated and has
 		// filters the CLI doesn't yet send to the API-key endpoint. Hidden like
@@ -634,27 +635,53 @@ func buildAnalyticsListQuery(cmd *cli.Command) (url.Values, error) {
 // analyticsNow is the clock --since counts back from; tests replace it.
 var analyticsNow = time.Now
 
-// analyticsWindow reads a session listing's window from --since, or else from
-// --start and --end, or else defaults it to the last defaultAnalyticsWindow
-// rather than leaving it to the endpoint (the Public API searches only the
-// last 24 hours). A window starting at now - d leaves end zero: both
-// endpoints list up to now.
+// analyticsWindow reads a session listing's window for the API-key endpoint
+// from --since, or else from --start and --end, or else defaults it to the last
+// defaultAnalyticsWindow; publicSessionWindow reads it for the Public API. A
+// window starting at now - d leaves end zero: the endpoint lists up to now,
+// and it reads an end as an exclusive date, so an end of now would leave out
+// today's sessions.
 func analyticsWindow(cmd *cli.Command) (time.Time, time.Time, error) {
 	if usesDefaultWindow(cmd) {
 		return analyticsNow().Add(-defaultAnalyticsWindow), time.Time{}, nil
 	}
-	since := cmd.String("since")
-	if since == "" {
+	if cmd.String("since") == "" {
 		return validateAnalyticsDateRange(cmd.String("start"), cmd.String("end"))
 	}
+	start, _, err := sinceWindow(cmd)
+	return start, time.Time{}, err
+}
+
+// publicSessionWindow reads a session listing's window for the Public API, as
+// analyticsWindow does for the API-key endpoint, except that --start and --end
+// also take an RFC 3339 time, and a window from --since or the default sends
+// its end, now, from the same read of the clock. The API refuses a window
+// longer than 60 days measured to its own now, so without the end --since 60d
+// would always be a little too long.
+func publicSessionWindow(cmd *cli.Command) (time.Time, time.Time, error) {
+	if usesDefaultWindow(cmd) {
+		now := analyticsNow()
+		return now.Add(-defaultAnalyticsWindow), now, nil
+	}
+	if cmd.String("since") == "" {
+		return analyticsRange(cmd.String("start"), cmd.String("end"), parseTimeFlag)
+	}
+	return sinceWindow(cmd)
+}
+
+// sinceWindow reads --since: the start that long before now, and now, from
+// one read of the clock, so a read that sends both ends covers exactly the
+// duration. --since can't be used with --start or --end.
+func sinceWindow(cmd *cli.Command) (start, now time.Time, err error) {
 	if cmd.IsSet("start") || cmd.IsSet("end") {
 		return time.Time{}, time.Time{}, errors.New("--since can't be used with --start or --end")
 	}
-	d, err := parseLookback(since)
+	d, err := parseLookback(cmd.String("since"))
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	return analyticsNow().Add(-d), time.Time{}, nil
+	now = analyticsNow()
+	return now.Add(-d), now, nil
 }
 
 // parseLookback parses a --since duration: a whole number of days (14d) or
@@ -686,29 +713,42 @@ func parseLookback(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// validateAnalyticsDateRange parses --start and --end. Both endpoints read them
-// as the half-open window [start, end), so equal dates are an empty window. A
+// validateAnalyticsDateRange parses --start and --end for the API-key
+// endpoint, which reads whole UTC days, so each must be a date (see
+// analyticsRange).
+func validateAnalyticsDateRange(startDate, endDate string) (time.Time, time.Time, error) {
+	return analyticsRange(startDate, endDate, parseAnalyticsDate)
+}
+
+// parseAnalyticsDate parses the --start or --end (name) value s for the
+// API-key endpoint: a date (YYYY-MM-DD), its UTC midnight. The endpoint reads
+// only dates, so a time, which --user-auth takes, is refused saying so. Empty
+// is unset, the zero time.
+func parseAnalyticsDate(name, s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t, nil
+	}
+	if _, err := time.Parse(time.RFC3339, s); err == nil {
+		return time.Time{}, fmt.Errorf("a time in --%s is only supported with --user-auth; without it, use a date (YYYY-MM-DD)", name)
+	}
+	return time.Time{}, fmt.Errorf("invalid %s date %q, expected YYYY-MM-DD", name, s)
+}
+
+// analyticsRange parses --start and --end with parse. Both endpoints read them
+// as the half-open window [start, end), so equal values are an empty window. A
 // lone --end is rejected: each endpoint fills in a different start (the API-key
 // endpoint from now, the Public API from end), and neither is what it suggests.
-func validateAnalyticsDateRange(startDate, endDate string) (time.Time, time.Time, error) {
-	var (
-		start time.Time
-		end   time.Time
-		err   error
-	)
-
-	if startDate != "" {
-		start, err = time.Parse("2006-01-02", startDate)
-		if err != nil {
-			return time.Time{}, time.Time{}, fmt.Errorf("invalid start date %q, expected YYYY-MM-DD", startDate)
-		}
+func analyticsRange(startValue, endValue string, parse func(name, s string) (time.Time, error)) (time.Time, time.Time, error) {
+	start, err := parse("start", startValue)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
 	}
-
-	if endDate != "" {
-		end, err = time.Parse("2006-01-02", endDate)
-		if err != nil {
-			return time.Time{}, time.Time{}, fmt.Errorf("invalid end date %q, expected YYYY-MM-DD", endDate)
-		}
+	end, err := parse("end", endValue)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
 	}
 
 	if !end.IsZero() && start.IsZero() {
@@ -895,21 +935,24 @@ func printDefaultWindowHint() {
 }
 
 // sessionListOptions reads the session list flags for the Public API. --start
-// and --end mean the same as on the API-key endpoint: UTC dates bounding when a
-// session started, end exclusive. --since starts the window that long before
-// now, to the second. Unknown status and sort order names fail here,
-// before the project lookup, like the date and limit checks.
+// and --end bound when a session started, end exclusive, as on the API-key
+// endpoint, and also take an RFC 3339 time. --since starts the window that
+// long before now, to the second. Unknown status and sort order names fail
+// here, before the project lookup, like the date and limit checks.
 func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
-	limit := cmd.Int("limit")
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return public.SessionListOptions{}, err
+	}
 	if limit <= 0 {
 		return public.SessionListOptions{}, errors.New("limit must be greater than 0")
 	}
-	start, end, err := analyticsWindow(cmd)
+	start, end, err := publicSessionWindow(cmd)
 	if err != nil {
 		return public.SessionListOptions{}, err
 	}
 	opts := public.SessionListOptions{
-		Limit:      int32(limit),
+		Limit:      limit,
 		Cursor:     cmd.String("cursor"),
 		Start:      start,
 		End:        end,
@@ -950,23 +993,34 @@ func getUserAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
 
 // sessionRead builds the action of a command that reads one thing about a
 // session — its participants, recordings, transcript, agent logs, trace
-// spans, agent metrics or events — which only the Public API serves. The
-// action refuses to run without --user-auth before checking anything
-// else, then reads the SESSION_ID argument and the command's options, so a
-// bad flag fails before the project lookup, and hands fetch a client signed
-// in as the user and the selected project.
+// spans, agent metrics, events or eval results — which only the Public API
+// serves.
 func sessionRead[O any](
 	readOptions func(*cli.Command) (O, error),
 	fetch func(ctx context.Context, client *public.Client, projectID, sessionID string, opts O, asJSON bool) error,
+) cli.ActionFunc {
+	return actionWithID("session ID", readOptions, fetch)
+}
+
+// actionWithID builds the action of a command about one thing in a project,
+// such as a session or an eval, named by its first argument; idName names the
+// argument in the error when it is missing. The action refuses to run without
+// --user-auth before checking anything else, then reads the argument and the
+// command's options, so a bad flag fails before the project lookup, and hands
+// run a client signed in as the user and the selected project.
+func actionWithID[O any](
+	idName string,
+	readOptions func(*cli.Command) (O, error),
+	run func(ctx context.Context, client *public.Client, projectID, id string, opts O, asJSON bool) error,
 ) cli.ActionFunc {
 	return func(ctx context.Context, cmd *cli.Command) error {
 		if err := requireUserAuth(cmd); err != nil {
 			return err
 		}
-		sessionID, err := extractArg(cmd)
+		id, err := extractArg(cmd)
 		if err != nil {
 			_ = cli.ShowSubcommandHelp(cmd)
-			return errors.New("session ID is required")
+			return errors.New(idName + " is required")
 		}
 		opts, err := readOptions(cmd)
 		if err != nil {
@@ -980,7 +1034,7 @@ func sessionRead[O any](
 		if err != nil {
 			return err
 		}
-		return fetch(ctx, client, projectID, sessionID, opts, cmd.Bool("json"))
+		return run(ctx, client, projectID, id, opts, cmd.Bool("json"))
 	}
 }
 
@@ -1223,12 +1277,16 @@ func observabilityDisabledError(subject, what, dashboardURL string) error {
 }
 
 // pageOptions reads a session read's --limit and --cursor flags. A limit
-// given that isn't positive fails here, before the project lookup; none
-// leaves the limit 0, the server's default.
+// given that isn't positive, or that doesn't fit the API's 32-bit page size,
+// fails here, before the project lookup; none leaves the limit 0, the
+// server's default.
 func pageOptions(cmd *cli.Command) (public.PageOptions, error) {
 	limit := cmd.Int("limit")
 	if limit < 0 || (limit == 0 && cmd.IsSet("limit")) {
 		return public.PageOptions{}, errors.New("limit must be greater than 0")
+	}
+	if limit > math.MaxInt32 {
+		return public.PageOptions{}, fmt.Errorf("limit must be at most %d", math.MaxInt32)
 	}
 	return public.PageOptions{Limit: int32(limit), Cursor: cmd.String("cursor")}, nil
 }

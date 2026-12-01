@@ -19,6 +19,11 @@ cmp stdout want-json
 ! exec lk --user-auth number list --offset 5
 stderr '^--offset is not supported with --user-auth'
 
+# A --limit that doesn't fit the API's page size is refused before any
+# request, rather than wrapping to another value.
+! exec lk --user-auth number list --limit 4294967346
+stderr '^limit must be at most 2147483647$'
+
 requests
 cmp stdout want-requests
 
