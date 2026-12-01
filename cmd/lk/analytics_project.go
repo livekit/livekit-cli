@@ -389,6 +389,11 @@ func logPatternOptions(cmd *cli.Command) (logPatternRead, error) {
 	if limit < 0 || (limit == 0 && cmd.IsSet("limit")) {
 		return logPatternRead{}, errors.New("limit must be greater than 0")
 	}
+	// Checked before the limit narrows to the API's int32, which would wrap a
+	// large one past this check.
+	if limit > public.MaxLogPatternLimit {
+		return logPatternRead{}, fmt.Errorf("limit must be at most %d", public.MaxLogPatternLimit)
+	}
 	timeRange, err := timeRangeOptions(cmd)
 	if err != nil {
 		return logPatternRead{}, err

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -1247,12 +1248,16 @@ func observabilityDisabledError(subject, what, dashboardURL string) error {
 }
 
 // pageOptions reads a session read's --limit and --cursor flags. A limit
-// given that isn't positive fails here, before the project lookup; none
-// leaves the limit 0, the server's default.
+// given that isn't positive, or that doesn't fit the API's 32-bit page size,
+// fails here, before the project lookup; none leaves the limit 0, the
+// server's default.
 func pageOptions(cmd *cli.Command) (public.PageOptions, error) {
 	limit := cmd.Int("limit")
 	if limit < 0 || (limit == 0 && cmd.IsSet("limit")) {
 		return public.PageOptions{}, errors.New("limit must be greater than 0")
+	}
+	if limit > math.MaxInt32 {
+		return public.PageOptions{}, fmt.Errorf("limit must be at most %d", math.MaxInt32)
 	}
 	return public.PageOptions{Limit: int32(limit), Cursor: cmd.String("cursor")}, nil
 }

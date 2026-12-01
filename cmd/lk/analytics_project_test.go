@@ -243,6 +243,8 @@ func TestProjectLogOptions(t *testing.T) {
 		{name: "unknown level", args: []string{"--log-level", "loud"}, wantErr: `invalid log level "loud"`},
 		{name: "bad range", args: []string{"--start", "tomorrow"}, wantErr: `invalid --start "tomorrow"`},
 		{name: "non-positive limit", args: []string{"--limit", "0"}, wantErr: "limit must be greater than 0"},
+		{name: "limit that wraps to 50 as an int32", args: []string{"--limit", "4294967346"}, wantErr: "limit must be at most 2147483647"},
+		{name: "limit that wraps negative as an int32", args: []string{"--limit", "2147483648"}, wantErr: "limit must be at most 2147483647"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -448,6 +450,8 @@ func TestLogPatternOptions(t *testing.T) {
 		{name: "unknown level", args: []string{"--min-level", "loud"}, wantErr: `invalid log level "loud"`},
 		{name: "non-positive limit", args: []string{"--limit", "0"}, wantErr: "limit must be greater than 0"},
 		{name: "limit over the server's", args: []string{"--limit", "201"}, wantErr: "limit must be at most 200"},
+		{name: "limit that wraps to 50 as an int32", args: []string{"--limit", "4294967346"}, wantErr: "limit must be at most 200"},
+		{name: "limit that wraps negative as an int32", args: []string{"--limit", "2147483648"}, wantErr: "limit must be at most 200"},
 	}
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	analyticsNow = func() time.Time { return now }
