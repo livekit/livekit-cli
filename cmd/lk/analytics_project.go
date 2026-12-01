@@ -46,9 +46,9 @@ var analyticsLogsCommand = &cli.Command{
 	Usage: "Print a project's logs from its agents, client SDKs and LiveKit (requires --user-auth)",
 	UsageText: "lk analytics logs [--since DURATION | --start TIME [--end TIME]] [--log-level LEVEL ...] " +
 		"[--source SOURCE ...] [--session-id RM_ID] [--query QUERY] [--sort-order asc|desc] [--limit N]",
-	Description: "Prints the log records that the logs page on the dashboard lists, newest first, one line per record: " +
-		"its time, level, source, session, logger and message. --json prints the records as the API sends them, " +
-		"attributes included. Times print in local time.\n\n" +
+	Description: "Prints the log records that the logs page on the dashboard lists, newest first, or oldest first " +
+		"with --sort-order asc. It prints one line per record: its time, level, source, session, logger and message. " +
+		"--json prints the records as the API sends them, attributes included. Times print in local time.\n\n" +
 		"It reads the 24 hours before --end (default now), unless --since or --start sets the start, " +
 		"and includes --end, to the millisecond. Records are kept for 14 days, and one read returns at most " +
 		"the 7 days before the end of its range. Records from the last few minutes can still arrive.\n\n" +
@@ -368,7 +368,7 @@ func analyticsLogPatternFlags() []cli.Flag {
 		},
 		&cli.IntFlag{
 			Name:        "limit",
-			Usage:       "Maximum number of patterns to print (default 50, at most 200)",
+			Usage:       "Print at most `N` patterns (1-200, default 50)",
 			HideDefault: true,
 		},
 	)

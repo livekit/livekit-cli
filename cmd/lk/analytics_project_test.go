@@ -434,6 +434,7 @@ func TestLogPatternOptions(t *testing.T) {
 		{name: "unknown rank", args: []string{"--rank", "newest"}, wantErr: `invalid rank "newest"`},
 		{name: "unknown level", args: []string{"--min-level", "loud"}, wantErr: `invalid log level "loud"`},
 		{name: "non-positive limit", args: []string{"--limit", "0"}, wantErr: "limit must be greater than 0"},
+		{name: "limit over the server's", args: []string{"--limit", "201"}, wantErr: "limit must be at most 200"},
 	}
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	analyticsNow = func() time.Time { return now }

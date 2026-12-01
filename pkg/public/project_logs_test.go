@@ -269,6 +269,7 @@ func TestListLogPatternsRejectsBadOptions(t *testing.T) {
 		wantErr string
 	}{
 		{name: "negative limit", opts: LogPatternOptions{Limit: -1}, wantErr: "limit must not be negative"},
+		{name: "limit over the server's", opts: LogPatternOptions{Limit: 201}, wantErr: "limit must be at most 200"},
 		{name: "unknown level", opts: LogPatternOptions{MinLevel: "loud"}, wantErr: `invalid log level "loud"`},
 		{name: "unknown source", opts: LogPatternOptions{Sources: []string{"system"}}, wantErr: `invalid log source "system"`},
 		{
