@@ -155,6 +155,27 @@ func (e CloudProtocolPIIRedactionCategory) Valid() bool {
 	}
 }
 
+// Defines values for LivekitAudioChannel.
+const (
+	AUDIOCHANNELBOTH  LivekitAudioChannel = "AUDIO_CHANNEL_BOTH"
+	AUDIOCHANNELLEFT  LivekitAudioChannel = "AUDIO_CHANNEL_LEFT"
+	AUDIOCHANNELRIGHT LivekitAudioChannel = "AUDIO_CHANNEL_RIGHT"
+)
+
+// Valid indicates whether the value is a known member of the LivekitAudioChannel enum.
+func (e LivekitAudioChannel) Valid() bool {
+	switch e {
+	case AUDIOCHANNELBOTH:
+		return true
+	case AUDIOCHANNELLEFT:
+		return true
+	case AUDIOCHANNELRIGHT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LivekitAudioCodec.
 const (
 	AAC       LivekitAudioCodec = "AAC"
@@ -317,6 +338,39 @@ func (e LivekitJobRestartPolicy) Valid() bool {
 	case JRPNEVER:
 		return true
 	case JRPONFAILURE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitParticipantInfoKind.
+const (
+	AGENT     LivekitParticipantInfoKind = "AGENT"
+	BRIDGE    LivekitParticipantInfoKind = "BRIDGE"
+	CONNECTOR LivekitParticipantInfoKind = "CONNECTOR"
+	EGRESS    LivekitParticipantInfoKind = "EGRESS"
+	INGRESS   LivekitParticipantInfoKind = "INGRESS"
+	SIP       LivekitParticipantInfoKind = "SIP"
+	STANDARD  LivekitParticipantInfoKind = "STANDARD"
+)
+
+// Valid indicates whether the value is a known member of the LivekitParticipantInfoKind enum.
+func (e LivekitParticipantInfoKind) Valid() bool {
+	switch e {
+	case AGENT:
+		return true
+	case BRIDGE:
+		return true
+	case CONNECTOR:
+		return true
+	case EGRESS:
+		return true
+	case INGRESS:
+		return true
+	case SIP:
+		return true
+	case STANDARD:
 		return true
 	default:
 		return false
@@ -2147,11 +2201,50 @@ type LivekitAliOSSUpload struct {
 	Secret    *string `json:"secret,omitempty"`
 }
 
+// LivekitAudioChannel defines model for livekit.AudioChannel.
+type LivekitAudioChannel string
+
 // LivekitAudioCodec defines model for livekit.AudioCodec.
 type LivekitAudioCodec string
 
+// LivekitAudioConfig Unified audio selection and channel routing.
+//
+//	Each route specifies both which audio to capture and which channel to output to.
+type LivekitAudioConfig struct {
+	// CaptureAll If true, all unmatched audio is recorded to both channels
+	CaptureAll *bool                `json:"captureAll,omitempty"`
+	Routes     *[]LivekitAudioRoute `json:"routes,omitempty"`
+}
+
 // LivekitAudioMixing defines model for livekit.AudioMixing.
 type LivekitAudioMixing string
+
+// LivekitAudioRoute defines model for livekit.AudioRoute.
+type LivekitAudioRoute struct {
+	Channel *LivekitAudioChannel `json:"channel,omitempty"`
+
+	// Exclude Drop matching tracks, overriding capture_all and other routes
+	Exclude *bool `json:"exclude,omitempty"`
+
+	// TrackName Narrows the match to tracks with this name; alone, matches it from any participant
+	TrackName *string `json:"trackName,omitempty"`
+	union     json.RawMessage
+}
+
+// LivekitAudioRoute0 defines model for LivekitAudioRoute.0.
+type LivekitAudioRoute0 struct {
+	ParticipantIdentity *string `json:"participantIdentity,omitempty"`
+}
+
+// LivekitAudioRoute1 defines model for LivekitAudioRoute.1.
+type LivekitAudioRoute1 struct {
+	ParticipantKind *LivekitParticipantInfoKind `json:"participantKind,omitempty"`
+}
+
+// LivekitAudioRoute2 defines model for LivekitAudioRoute.2.
+type LivekitAudioRoute2 struct {
+	TrackId *string `json:"trackId,omitempty"`
+}
 
 // LivekitAutoParticipantEgress defines model for livekit.AutoParticipantEgress.
 type LivekitAutoParticipantEgress struct {
@@ -2322,6 +2415,32 @@ type LivekitCreateSIPParticipantRequest struct {
 	WaitUntilAnswered *bool `json:"waitUntilAnswered,omitempty"`
 }
 
+// LivekitDataConfig defines model for livekit.DataConfig.
+type LivekitDataConfig struct {
+	CaptureAll *bool                  `json:"captureAll,omitempty"`
+	Selectors  *[]LivekitDataSelector `json:"selectors,omitempty"`
+}
+
+// LivekitDataSelector defines model for livekit.DataSelector.
+type LivekitDataSelector struct {
+	// Exclude Drop matching tracks, overriding capture_all and other matches
+	Exclude *bool `json:"exclude,omitempty"`
+
+	// TrackName Narrows the match to tracks with this name; alone, matches it from any participant
+	TrackName *string `json:"trackName,omitempty"`
+	union     json.RawMessage
+}
+
+// LivekitDataSelector0 defines model for LivekitDataSelector.0.
+type LivekitDataSelector0 struct {
+	ParticipantIdentity *string `json:"participantIdentity,omitempty"`
+}
+
+// LivekitDataSelector1 defines model for LivekitDataSelector.1.
+type LivekitDataSelector1 struct {
+	TrackId *string `json:"trackId,omitempty"`
+}
+
 // LivekitDestination defines model for livekit.Destination.
 type LivekitDestination struct {
 	City    *string `json:"city,omitempty"`
@@ -2403,6 +2522,15 @@ type LivekitEncodingOptions struct {
 
 // LivekitEncodingOptionsPreset defines model for livekit.EncodingOptionsPreset.
 type LivekitEncodingOptionsPreset string
+
+// LivekitFileOutput Unified file output — replaces v1 EncodedFileOutput and DirectFileOutput.
+//
+//	Whether transcoded depends on encoding options on the request.
+type LivekitFileOutput struct {
+	DisableManifest *bool                   `json:"disableManifest,omitempty"`
+	FileType        *LivekitEncodedFileType `json:"fileType,omitempty"`
+	Filepath        *string                 `json:"filepath,omitempty"`
+}
 
 // LivekitFilterParams defines model for livekit.FilterParams.
 type LivekitFilterParams struct {
@@ -2486,6 +2614,89 @@ type LivekitListUpdate struct {
 
 	// Set set the field to a new list
 	Set *[]string `json:"set,omitempty"`
+}
+
+// LivekitMediaSource Capture tracks directly from a room via SDK.
+//
+//	Unifies deprecated Participant, TrackComposite, and Track egress.
+type LivekitMediaSource struct {
+	Audio *LivekitAudioConfig `json:"audio,omitempty"`
+	Data  *LivekitDataConfig  `json:"data,omitempty"`
+	union json.RawMessage
+}
+
+// LivekitMediaSource0 defines model for LivekitMediaSource.0.
+type LivekitMediaSource0 struct {
+	ParticipantVideo *LivekitParticipantVideo `json:"participantVideo,omitempty"`
+}
+
+// LivekitMediaSource1 defines model for LivekitMediaSource.1.
+type LivekitMediaSource1 struct {
+	VideoTrackId *string `json:"videoTrackId,omitempty"`
+}
+
+// LivekitMediaSource2 defines model for LivekitMediaSource.2.
+type LivekitMediaSource2 struct {
+	// Videos Multiple independent video tracks; requires an MCAP file output
+	Videos *LivekitVideoConfig `json:"videos,omitempty"`
+}
+
+// LivekitOutput defines model for livekit.Output.
+type LivekitOutput struct {
+	// Storage Per-output storage override (falls back to request, then server)
+	Storage *LivekitStorageConfig `json:"storage,omitempty"`
+	union   json.RawMessage
+}
+
+// LivekitOutput0 defines model for LivekitOutput.0.
+type LivekitOutput0 struct {
+	File *LivekitFileOutput `json:"file,omitempty"`
+}
+
+// LivekitOutput1 defines model for LivekitOutput.1.
+type LivekitOutput1 struct {
+	// Images TODO: DataOutput data = 5;
+	Images *LivekitImageOutput `json:"images,omitempty"`
+}
+
+// LivekitOutput2 defines model for LivekitOutput.2.
+type LivekitOutput2 struct {
+	Segments *LivekitSegmentedFileOutput `json:"segments,omitempty"`
+}
+
+// LivekitOutput3 defines model for LivekitOutput.3.
+type LivekitOutput3 struct {
+	Stream *LivekitStreamOutput `json:"stream,omitempty"`
+}
+
+// LivekitParticipantEgressConfig defines model for livekit.ParticipantEgressConfig.
+type LivekitParticipantEgressConfig struct {
+	// CaptureData also record the participant's data tracks
+	CaptureData       *bool                   `json:"captureData,omitempty"`
+	Outputs           *[]LivekitOutput        `json:"outputs,omitempty"`
+	PreferScreenShare *bool                   `json:"preferScreenShare,omitempty"`
+	Storage           *LivekitStorageConfig   `json:"storage,omitempty"`
+	Webhooks          *[]LivekitWebhookConfig `json:"webhooks,omitempty"`
+	union             json.RawMessage
+}
+
+// LivekitParticipantEgressConfig0 defines model for LivekitParticipantEgressConfig.0.
+type LivekitParticipantEgressConfig0 struct {
+	Advanced *LivekitEncodingOptions `json:"advanced,omitempty"`
+}
+
+// LivekitParticipantEgressConfig1 defines model for LivekitParticipantEgressConfig.1.
+type LivekitParticipantEgressConfig1 struct {
+	Preset *LivekitEncodingOptionsPreset `json:"preset,omitempty"`
+}
+
+// LivekitParticipantInfoKind defines model for livekit.ParticipantInfo.Kind.
+type LivekitParticipantInfoKind string
+
+// LivekitParticipantVideo defines model for livekit.ParticipantVideo.
+type LivekitParticipantVideo struct {
+	Identity          *string `json:"identity,omitempty"`
+	PreferScreenShare *bool   `json:"preferScreenShare,omitempty"`
 }
 
 // LivekitPhoneNumber PhoneNumber - Unified phone number type for inventory and purchased numbers
@@ -2670,9 +2881,14 @@ type LivekitRoomConfiguration struct {
 
 // LivekitRoomEgress defines model for livekit.RoomEgress.
 type LivekitRoomEgress struct {
-	Participant *LivekitAutoParticipantEgress      `json:"participant,omitempty"`
-	Room        *LivekitRoomCompositeEgressRequest `json:"room,omitempty"`
-	Tracks      *LivekitAutoTrackEgress            `json:"tracks,omitempty"`
+	Participant       *LivekitAutoParticipantEgress      `json:"participant,omitempty"`
+	ParticipantEgress *LivekitParticipantEgressConfig    `json:"participantEgress,omitempty"`
+	Room              *LivekitRoomCompositeEgressRequest `json:"room,omitempty"`
+
+	// RoomEgress room_name is replaced with the room's name
+	RoomEgress  *LivekitStartEgressRequest `json:"roomEgress,omitempty"`
+	TrackEgress *LivekitTrackEgressConfig  `json:"trackEgress,omitempty"`
+	Tracks      *LivekitAutoTrackEgress    `json:"tracks,omitempty"`
 }
 
 // LivekitS3Upload defines model for livekit.S3Upload.
@@ -3204,6 +3420,7 @@ type LivekitSimulationRun struct {
 	Mode           *LivekitSimulationMode `json:"mode,omitempty"`
 	NumSimulations *int32                 `json:"numSimulations,omitempty"`
 	PassedCount    *int32                 `json:"passedCount,omitempty"`
+	PersonaModel   *string                `json:"personaModel,omitempty"`
 	ProjectId      *string                `json:"projectId,omitempty"`
 
 	// Sampling Absent when the run ran each scenario once and required it to pass.
@@ -3592,6 +3809,70 @@ type LivekitSimulationRunSummaryIssue struct {
 	Suggestion  *string `json:"suggestion,omitempty"`
 }
 
+// LivekitStartEgressRequest defines model for livekit.StartEgressRequest.
+type LivekitStartEgressRequest struct {
+	// Outputs At least one required
+	Outputs  *[]LivekitOutput `json:"outputs,omitempty"`
+	RoomName *string          `json:"roomName,omitempty"`
+
+	// Storage Request-level storage default
+	Storage *LivekitStorageConfig `json:"storage,omitempty"`
+
+	// Webhooks Optional additional webhook config
+	Webhooks *[]LivekitWebhookConfig `json:"webhooks,omitempty"`
+	union    json.RawMessage
+}
+
+// LivekitStartEgressRequest0 defines model for LivekitStartEgressRequest.0.
+type LivekitStartEgressRequest0 struct {
+	Advanced *LivekitEncodingOptions `json:"advanced,omitempty"`
+}
+
+// LivekitStartEgressRequest1 defines model for LivekitStartEgressRequest.1.
+type LivekitStartEgressRequest1 struct {
+	Preset *LivekitEncodingOptionsPreset `json:"preset,omitempty"`
+}
+
+// LivekitStartEgressRequest2 defines model for LivekitStartEgressRequest.2.
+type LivekitStartEgressRequest2 struct {
+	Media *LivekitMediaSource `json:"media,omitempty"`
+}
+
+// LivekitStartEgressRequest3 defines model for LivekitStartEgressRequest.3.
+type LivekitStartEgressRequest3 struct {
+	Template *LivekitTemplateSource `json:"template,omitempty"`
+}
+
+// LivekitStartEgressRequest4 defines model for LivekitStartEgressRequest.4.
+type LivekitStartEgressRequest4 struct {
+	Web *LivekitWebSource `json:"web,omitempty"`
+}
+
+// LivekitStorageConfig defines model for livekit.StorageConfig.
+type LivekitStorageConfig struct {
+	union json.RawMessage
+}
+
+// LivekitStorageConfig0 defines model for LivekitStorageConfig.0.
+type LivekitStorageConfig0 struct {
+	AliOSS *LivekitAliOSSUpload `json:"aliOSS,omitempty"`
+}
+
+// LivekitStorageConfig1 defines model for LivekitStorageConfig.1.
+type LivekitStorageConfig1 struct {
+	Azure *LivekitAzureBlobUpload `json:"azure,omitempty"`
+}
+
+// LivekitStorageConfig2 defines model for LivekitStorageConfig.2.
+type LivekitStorageConfig2 struct {
+	Gcp *LivekitGCPUpload `json:"gcp,omitempty"`
+}
+
+// LivekitStorageConfig3 defines model for LivekitStorageConfig.3.
+type LivekitStorageConfig3 struct {
+	S3 *LivekitS3Upload `json:"s3,omitempty"`
+}
+
 // LivekitStreamDestination defines model for livekit.StreamDestination.
 type LivekitStreamDestination struct {
 	// Id required
@@ -3615,6 +3896,34 @@ type LivekitStreamOutput struct {
 
 // LivekitStreamProtocol defines model for livekit.StreamProtocol.
 type LivekitStreamProtocol string
+
+// LivekitTemplateSource Room composite recording via layout template.
+//
+//	Service generates token, constructs recorder URL, awaits start signal.
+type LivekitTemplateSource struct {
+	AudioOnly     *bool   `json:"audioOnly,omitempty"`
+	CustomBaseUrl *string `json:"customBaseUrl,omitempty"`
+	Layout        *string `json:"layout,omitempty"`
+	VideoOnly     *bool   `json:"videoOnly,omitempty"`
+}
+
+// LivekitTrackEgressConfig defines model for livekit.TrackEgressConfig.
+type LivekitTrackEgressConfig struct {
+	Outputs  *[]LivekitOutput        `json:"outputs,omitempty"`
+	Storage  *LivekitStorageConfig   `json:"storage,omitempty"`
+	Webhooks *[]LivekitWebhookConfig `json:"webhooks,omitempty"`
+	union    json.RawMessage
+}
+
+// LivekitTrackEgressConfig0 defines model for LivekitTrackEgressConfig.0.
+type LivekitTrackEgressConfig0 struct {
+	Advanced *LivekitEncodingOptions `json:"advanced,omitempty"`
+}
+
+// LivekitTrackEgressConfig1 defines model for LivekitTrackEgressConfig.1.
+type LivekitTrackEgressConfig1 struct {
+	Preset *LivekitEncodingOptionsPreset `json:"preset,omitempty"`
+}
 
 // LivekitTransferSIPParticipantRequest defines model for livekit.TransferSIPParticipantRequest.
 type LivekitTransferSIPParticipantRequest struct {
@@ -3650,6 +3959,40 @@ type LivekitTransferSIPParticipantResponse struct {
 
 // LivekitVideoCodec defines model for livekit.VideoCodec.
 type LivekitVideoCodec string
+
+// LivekitVideoConfig defines model for livekit.VideoConfig.
+type LivekitVideoConfig struct {
+	CaptureAll *bool                   `json:"captureAll,omitempty"`
+	Selectors  *[]LivekitVideoSelector `json:"selectors,omitempty"`
+}
+
+// LivekitVideoSelector defines model for livekit.VideoSelector.
+type LivekitVideoSelector struct {
+	// Exclude Drop matching tracks, overriding capture_all and other matches
+	Exclude *bool `json:"exclude,omitempty"`
+
+	// TrackName Narrows the match to tracks with this name; alone, matches it from any participant
+	TrackName *string `json:"trackName,omitempty"`
+	union     json.RawMessage
+}
+
+// LivekitVideoSelector0 defines model for LivekitVideoSelector.0.
+type LivekitVideoSelector0 struct {
+	ParticipantIdentity *string `json:"participantIdentity,omitempty"`
+}
+
+// LivekitVideoSelector1 defines model for LivekitVideoSelector.1.
+type LivekitVideoSelector1 struct {
+	TrackId *string `json:"trackId,omitempty"`
+}
+
+// LivekitWebSource Record a custom URL via headless browser.
+type LivekitWebSource struct {
+	AudioOnly        *bool   `json:"audioOnly,omitempty"`
+	AwaitStartSignal *bool   `json:"awaitStartSignal,omitempty"`
+	Url              *string `json:"url,omitempty"`
+	VideoOnly        *bool   `json:"videoOnly,omitempty"`
+}
 
 // LivekitWebhookConfig defines model for livekit.WebhookConfig.
 type LivekitWebhookConfig struct {
@@ -3741,9 +4084,9 @@ type LivekitAgentFunctionCall struct {
 	CallId    *string                  `json:"callId,omitempty"`
 	CreatedAt *GoogleProtobufTimestamp `json:"createdAt,omitempty"`
 
-	// Extra Framework metadata recorded on the call, kept with the history. A delegating call records
-	//  where the request went: lk.delegation.task_id, lk.delegation.endpoint,
-	//  lk.delegation.transport and lk.delegation.profile.
+	// Extra Framework and provider metadata, including approval identities and resumable
+	//  tool/delegation state. Each value is JSON text, including quoted strings.
+	//  Readers may treat a value that is not valid JSON as a legacy plain string.
 	Extra *map[string]string `json:"extra,omitempty"`
 	Id    *string            `json:"id,omitempty"`
 	Name  *string            `json:"name,omitempty"`
@@ -7099,7 +7442,11 @@ type LivekitPublicapiProjectsV1TokenGrantsInference struct {
 
 // LivekitPublicapiProjectsV1TokenGrantsObservability defines model for livekit.publicapi.projects.v1.TokenGrants.Observability.
 type LivekitPublicapiProjectsV1TokenGrantsObservability struct {
-	// Write Publish observability data.
+	// ClientWrite Publish only the telemetry of a client SDK. `write` includes this
+	//  access.
+	ClientWrite *bool `json:"clientWrite,omitempty"`
+
+	// Write Publish observability data, including the telemetry of a client SDK.
 	Write *bool `json:"write,omitempty"`
 }
 
@@ -9311,6 +9658,156 @@ func (t *GoogleProtobufValue) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsLivekitAudioRoute0 returns the union data inside the LivekitAudioRoute as a LivekitAudioRoute0
+func (t LivekitAudioRoute) AsLivekitAudioRoute0() (LivekitAudioRoute0, error) {
+	var body LivekitAudioRoute0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitAudioRoute0 overwrites any union data inside the LivekitAudioRoute as the provided LivekitAudioRoute0
+func (t *LivekitAudioRoute) FromLivekitAudioRoute0(v LivekitAudioRoute0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitAudioRoute0 performs a merge with any union data inside the LivekitAudioRoute, using the provided LivekitAudioRoute0
+func (t *LivekitAudioRoute) MergeLivekitAudioRoute0(v LivekitAudioRoute0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitAudioRoute1 returns the union data inside the LivekitAudioRoute as a LivekitAudioRoute1
+func (t LivekitAudioRoute) AsLivekitAudioRoute1() (LivekitAudioRoute1, error) {
+	var body LivekitAudioRoute1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitAudioRoute1 overwrites any union data inside the LivekitAudioRoute as the provided LivekitAudioRoute1
+func (t *LivekitAudioRoute) FromLivekitAudioRoute1(v LivekitAudioRoute1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitAudioRoute1 performs a merge with any union data inside the LivekitAudioRoute, using the provided LivekitAudioRoute1
+func (t *LivekitAudioRoute) MergeLivekitAudioRoute1(v LivekitAudioRoute1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitAudioRoute2 returns the union data inside the LivekitAudioRoute as a LivekitAudioRoute2
+func (t LivekitAudioRoute) AsLivekitAudioRoute2() (LivekitAudioRoute2, error) {
+	var body LivekitAudioRoute2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitAudioRoute2 overwrites any union data inside the LivekitAudioRoute as the provided LivekitAudioRoute2
+func (t *LivekitAudioRoute) FromLivekitAudioRoute2(v LivekitAudioRoute2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitAudioRoute2 performs a merge with any union data inside the LivekitAudioRoute, using the provided LivekitAudioRoute2
+func (t *LivekitAudioRoute) MergeLivekitAudioRoute2(v LivekitAudioRoute2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitAudioRoute) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Channel != nil {
+		object["channel"], err = json.Marshal(t.Channel)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'channel': %w", err)
+		}
+	}
+
+	if t.Exclude != nil {
+		object["exclude"], err = json.Marshal(t.Exclude)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'exclude': %w", err)
+		}
+	}
+
+	if t.TrackName != nil {
+		object["trackName"], err = json.Marshal(t.TrackName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'trackName': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitAudioRoute) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["channel"]; found {
+		err = json.Unmarshal(raw, &t.Channel)
+		if err != nil {
+			return fmt.Errorf("error reading 'channel': %w", err)
+		}
+	}
+
+	if raw, found := object["exclude"]; found {
+		err = json.Unmarshal(raw, &t.Exclude)
+		if err != nil {
+			return fmt.Errorf("error reading 'exclude': %w", err)
+		}
+	}
+
+	if raw, found := object["trackName"]; found {
+		err = json.Unmarshal(raw, &t.TrackName)
+		if err != nil {
+			return fmt.Errorf("error reading 'trackName': %w", err)
+		}
+	}
+
+	return err
+}
+
 // AsLivekitAutoParticipantEgress0 returns the union data inside the LivekitAutoParticipantEgress as a LivekitAutoParticipantEgress0
 func (t LivekitAutoParticipantEgress) AsLivekitAutoParticipantEgress0() (LivekitAutoParticipantEgress0, error) {
 	var body LivekitAutoParticipantEgress0
@@ -9577,6 +10074,116 @@ func (t *LivekitAutoTrackEgress) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.Filepath)
 		if err != nil {
 			return fmt.Errorf("error reading 'filepath': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitDataSelector0 returns the union data inside the LivekitDataSelector as a LivekitDataSelector0
+func (t LivekitDataSelector) AsLivekitDataSelector0() (LivekitDataSelector0, error) {
+	var body LivekitDataSelector0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitDataSelector0 overwrites any union data inside the LivekitDataSelector as the provided LivekitDataSelector0
+func (t *LivekitDataSelector) FromLivekitDataSelector0(v LivekitDataSelector0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitDataSelector0 performs a merge with any union data inside the LivekitDataSelector, using the provided LivekitDataSelector0
+func (t *LivekitDataSelector) MergeLivekitDataSelector0(v LivekitDataSelector0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitDataSelector1 returns the union data inside the LivekitDataSelector as a LivekitDataSelector1
+func (t LivekitDataSelector) AsLivekitDataSelector1() (LivekitDataSelector1, error) {
+	var body LivekitDataSelector1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitDataSelector1 overwrites any union data inside the LivekitDataSelector as the provided LivekitDataSelector1
+func (t *LivekitDataSelector) FromLivekitDataSelector1(v LivekitDataSelector1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitDataSelector1 performs a merge with any union data inside the LivekitDataSelector, using the provided LivekitDataSelector1
+func (t *LivekitDataSelector) MergeLivekitDataSelector1(v LivekitDataSelector1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitDataSelector) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Exclude != nil {
+		object["exclude"], err = json.Marshal(t.Exclude)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'exclude': %w", err)
+		}
+	}
+
+	if t.TrackName != nil {
+		object["trackName"], err = json.Marshal(t.TrackName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'trackName': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitDataSelector) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["exclude"]; found {
+		err = json.Unmarshal(raw, &t.Exclude)
+		if err != nil {
+			return fmt.Errorf("error reading 'exclude': %w", err)
+		}
+	}
+
+	if raw, found := object["trackName"]; found {
+		err = json.Unmarshal(raw, &t.TrackName)
+		if err != nil {
+			return fmt.Errorf("error reading 'trackName': %w", err)
 		}
 	}
 
@@ -9985,6 +10592,442 @@ func (t *LivekitImageOutput) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.Width)
 		if err != nil {
 			return fmt.Errorf("error reading 'width': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitMediaSource0 returns the union data inside the LivekitMediaSource as a LivekitMediaSource0
+func (t LivekitMediaSource) AsLivekitMediaSource0() (LivekitMediaSource0, error) {
+	var body LivekitMediaSource0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitMediaSource0 overwrites any union data inside the LivekitMediaSource as the provided LivekitMediaSource0
+func (t *LivekitMediaSource) FromLivekitMediaSource0(v LivekitMediaSource0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitMediaSource0 performs a merge with any union data inside the LivekitMediaSource, using the provided LivekitMediaSource0
+func (t *LivekitMediaSource) MergeLivekitMediaSource0(v LivekitMediaSource0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitMediaSource1 returns the union data inside the LivekitMediaSource as a LivekitMediaSource1
+func (t LivekitMediaSource) AsLivekitMediaSource1() (LivekitMediaSource1, error) {
+	var body LivekitMediaSource1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitMediaSource1 overwrites any union data inside the LivekitMediaSource as the provided LivekitMediaSource1
+func (t *LivekitMediaSource) FromLivekitMediaSource1(v LivekitMediaSource1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitMediaSource1 performs a merge with any union data inside the LivekitMediaSource, using the provided LivekitMediaSource1
+func (t *LivekitMediaSource) MergeLivekitMediaSource1(v LivekitMediaSource1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitMediaSource2 returns the union data inside the LivekitMediaSource as a LivekitMediaSource2
+func (t LivekitMediaSource) AsLivekitMediaSource2() (LivekitMediaSource2, error) {
+	var body LivekitMediaSource2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitMediaSource2 overwrites any union data inside the LivekitMediaSource as the provided LivekitMediaSource2
+func (t *LivekitMediaSource) FromLivekitMediaSource2(v LivekitMediaSource2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitMediaSource2 performs a merge with any union data inside the LivekitMediaSource, using the provided LivekitMediaSource2
+func (t *LivekitMediaSource) MergeLivekitMediaSource2(v LivekitMediaSource2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitMediaSource) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Audio != nil {
+		object["audio"], err = json.Marshal(t.Audio)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'audio': %w", err)
+		}
+	}
+
+	if t.Data != nil {
+		object["data"], err = json.Marshal(t.Data)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'data': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitMediaSource) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["audio"]; found {
+		err = json.Unmarshal(raw, &t.Audio)
+		if err != nil {
+			return fmt.Errorf("error reading 'audio': %w", err)
+		}
+	}
+
+	if raw, found := object["data"]; found {
+		err = json.Unmarshal(raw, &t.Data)
+		if err != nil {
+			return fmt.Errorf("error reading 'data': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitOutput0 returns the union data inside the LivekitOutput as a LivekitOutput0
+func (t LivekitOutput) AsLivekitOutput0() (LivekitOutput0, error) {
+	var body LivekitOutput0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitOutput0 overwrites any union data inside the LivekitOutput as the provided LivekitOutput0
+func (t *LivekitOutput) FromLivekitOutput0(v LivekitOutput0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitOutput0 performs a merge with any union data inside the LivekitOutput, using the provided LivekitOutput0
+func (t *LivekitOutput) MergeLivekitOutput0(v LivekitOutput0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitOutput1 returns the union data inside the LivekitOutput as a LivekitOutput1
+func (t LivekitOutput) AsLivekitOutput1() (LivekitOutput1, error) {
+	var body LivekitOutput1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitOutput1 overwrites any union data inside the LivekitOutput as the provided LivekitOutput1
+func (t *LivekitOutput) FromLivekitOutput1(v LivekitOutput1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitOutput1 performs a merge with any union data inside the LivekitOutput, using the provided LivekitOutput1
+func (t *LivekitOutput) MergeLivekitOutput1(v LivekitOutput1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitOutput2 returns the union data inside the LivekitOutput as a LivekitOutput2
+func (t LivekitOutput) AsLivekitOutput2() (LivekitOutput2, error) {
+	var body LivekitOutput2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitOutput2 overwrites any union data inside the LivekitOutput as the provided LivekitOutput2
+func (t *LivekitOutput) FromLivekitOutput2(v LivekitOutput2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitOutput2 performs a merge with any union data inside the LivekitOutput, using the provided LivekitOutput2
+func (t *LivekitOutput) MergeLivekitOutput2(v LivekitOutput2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitOutput3 returns the union data inside the LivekitOutput as a LivekitOutput3
+func (t LivekitOutput) AsLivekitOutput3() (LivekitOutput3, error) {
+	var body LivekitOutput3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitOutput3 overwrites any union data inside the LivekitOutput as the provided LivekitOutput3
+func (t *LivekitOutput) FromLivekitOutput3(v LivekitOutput3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitOutput3 performs a merge with any union data inside the LivekitOutput, using the provided LivekitOutput3
+func (t *LivekitOutput) MergeLivekitOutput3(v LivekitOutput3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitOutput) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Storage != nil {
+		object["storage"], err = json.Marshal(t.Storage)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'storage': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitOutput) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["storage"]; found {
+		err = json.Unmarshal(raw, &t.Storage)
+		if err != nil {
+			return fmt.Errorf("error reading 'storage': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitParticipantEgressConfig0 returns the union data inside the LivekitParticipantEgressConfig as a LivekitParticipantEgressConfig0
+func (t LivekitParticipantEgressConfig) AsLivekitParticipantEgressConfig0() (LivekitParticipantEgressConfig0, error) {
+	var body LivekitParticipantEgressConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitParticipantEgressConfig0 overwrites any union data inside the LivekitParticipantEgressConfig as the provided LivekitParticipantEgressConfig0
+func (t *LivekitParticipantEgressConfig) FromLivekitParticipantEgressConfig0(v LivekitParticipantEgressConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitParticipantEgressConfig0 performs a merge with any union data inside the LivekitParticipantEgressConfig, using the provided LivekitParticipantEgressConfig0
+func (t *LivekitParticipantEgressConfig) MergeLivekitParticipantEgressConfig0(v LivekitParticipantEgressConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitParticipantEgressConfig1 returns the union data inside the LivekitParticipantEgressConfig as a LivekitParticipantEgressConfig1
+func (t LivekitParticipantEgressConfig) AsLivekitParticipantEgressConfig1() (LivekitParticipantEgressConfig1, error) {
+	var body LivekitParticipantEgressConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitParticipantEgressConfig1 overwrites any union data inside the LivekitParticipantEgressConfig as the provided LivekitParticipantEgressConfig1
+func (t *LivekitParticipantEgressConfig) FromLivekitParticipantEgressConfig1(v LivekitParticipantEgressConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitParticipantEgressConfig1 performs a merge with any union data inside the LivekitParticipantEgressConfig, using the provided LivekitParticipantEgressConfig1
+func (t *LivekitParticipantEgressConfig) MergeLivekitParticipantEgressConfig1(v LivekitParticipantEgressConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitParticipantEgressConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.CaptureData != nil {
+		object["captureData"], err = json.Marshal(t.CaptureData)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'captureData': %w", err)
+		}
+	}
+
+	if t.Outputs != nil {
+		object["outputs"], err = json.Marshal(t.Outputs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'outputs': %w", err)
+		}
+	}
+
+	if t.PreferScreenShare != nil {
+		object["preferScreenShare"], err = json.Marshal(t.PreferScreenShare)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'preferScreenShare': %w", err)
+		}
+	}
+
+	if t.Storage != nil {
+		object["storage"], err = json.Marshal(t.Storage)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'storage': %w", err)
+		}
+	}
+
+	if t.Webhooks != nil {
+		object["webhooks"], err = json.Marshal(t.Webhooks)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'webhooks': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitParticipantEgressConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["captureData"]; found {
+		err = json.Unmarshal(raw, &t.CaptureData)
+		if err != nil {
+			return fmt.Errorf("error reading 'captureData': %w", err)
+		}
+	}
+
+	if raw, found := object["outputs"]; found {
+		err = json.Unmarshal(raw, &t.Outputs)
+		if err != nil {
+			return fmt.Errorf("error reading 'outputs': %w", err)
+		}
+	}
+
+	if raw, found := object["preferScreenShare"]; found {
+		err = json.Unmarshal(raw, &t.PreferScreenShare)
+		if err != nil {
+			return fmt.Errorf("error reading 'preferScreenShare': %w", err)
+		}
+	}
+
+	if raw, found := object["storage"]; found {
+		err = json.Unmarshal(raw, &t.Storage)
+		if err != nil {
+			return fmt.Errorf("error reading 'storage': %w", err)
+		}
+	}
+
+	if raw, found := object["webhooks"]; found {
+		err = json.Unmarshal(raw, &t.Webhooks)
+		if err != nil {
+			return fmt.Errorf("error reading 'webhooks': %w", err)
 		}
 	}
 
@@ -10777,6 +11820,570 @@ func (t *LivekitSegmentedFileOutput) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.SegmentDuration)
 		if err != nil {
 			return fmt.Errorf("error reading 'segmentDuration': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitStartEgressRequest0 returns the union data inside the LivekitStartEgressRequest as a LivekitStartEgressRequest0
+func (t LivekitStartEgressRequest) AsLivekitStartEgressRequest0() (LivekitStartEgressRequest0, error) {
+	var body LivekitStartEgressRequest0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStartEgressRequest0 overwrites any union data inside the LivekitStartEgressRequest as the provided LivekitStartEgressRequest0
+func (t *LivekitStartEgressRequest) FromLivekitStartEgressRequest0(v LivekitStartEgressRequest0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStartEgressRequest0 performs a merge with any union data inside the LivekitStartEgressRequest, using the provided LivekitStartEgressRequest0
+func (t *LivekitStartEgressRequest) MergeLivekitStartEgressRequest0(v LivekitStartEgressRequest0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStartEgressRequest1 returns the union data inside the LivekitStartEgressRequest as a LivekitStartEgressRequest1
+func (t LivekitStartEgressRequest) AsLivekitStartEgressRequest1() (LivekitStartEgressRequest1, error) {
+	var body LivekitStartEgressRequest1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStartEgressRequest1 overwrites any union data inside the LivekitStartEgressRequest as the provided LivekitStartEgressRequest1
+func (t *LivekitStartEgressRequest) FromLivekitStartEgressRequest1(v LivekitStartEgressRequest1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStartEgressRequest1 performs a merge with any union data inside the LivekitStartEgressRequest, using the provided LivekitStartEgressRequest1
+func (t *LivekitStartEgressRequest) MergeLivekitStartEgressRequest1(v LivekitStartEgressRequest1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStartEgressRequest2 returns the union data inside the LivekitStartEgressRequest as a LivekitStartEgressRequest2
+func (t LivekitStartEgressRequest) AsLivekitStartEgressRequest2() (LivekitStartEgressRequest2, error) {
+	var body LivekitStartEgressRequest2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStartEgressRequest2 overwrites any union data inside the LivekitStartEgressRequest as the provided LivekitStartEgressRequest2
+func (t *LivekitStartEgressRequest) FromLivekitStartEgressRequest2(v LivekitStartEgressRequest2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStartEgressRequest2 performs a merge with any union data inside the LivekitStartEgressRequest, using the provided LivekitStartEgressRequest2
+func (t *LivekitStartEgressRequest) MergeLivekitStartEgressRequest2(v LivekitStartEgressRequest2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStartEgressRequest3 returns the union data inside the LivekitStartEgressRequest as a LivekitStartEgressRequest3
+func (t LivekitStartEgressRequest) AsLivekitStartEgressRequest3() (LivekitStartEgressRequest3, error) {
+	var body LivekitStartEgressRequest3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStartEgressRequest3 overwrites any union data inside the LivekitStartEgressRequest as the provided LivekitStartEgressRequest3
+func (t *LivekitStartEgressRequest) FromLivekitStartEgressRequest3(v LivekitStartEgressRequest3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStartEgressRequest3 performs a merge with any union data inside the LivekitStartEgressRequest, using the provided LivekitStartEgressRequest3
+func (t *LivekitStartEgressRequest) MergeLivekitStartEgressRequest3(v LivekitStartEgressRequest3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStartEgressRequest4 returns the union data inside the LivekitStartEgressRequest as a LivekitStartEgressRequest4
+func (t LivekitStartEgressRequest) AsLivekitStartEgressRequest4() (LivekitStartEgressRequest4, error) {
+	var body LivekitStartEgressRequest4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStartEgressRequest4 overwrites any union data inside the LivekitStartEgressRequest as the provided LivekitStartEgressRequest4
+func (t *LivekitStartEgressRequest) FromLivekitStartEgressRequest4(v LivekitStartEgressRequest4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStartEgressRequest4 performs a merge with any union data inside the LivekitStartEgressRequest, using the provided LivekitStartEgressRequest4
+func (t *LivekitStartEgressRequest) MergeLivekitStartEgressRequest4(v LivekitStartEgressRequest4) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitStartEgressRequest) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Outputs != nil {
+		object["outputs"], err = json.Marshal(t.Outputs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'outputs': %w", err)
+		}
+	}
+
+	if t.RoomName != nil {
+		object["roomName"], err = json.Marshal(t.RoomName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'roomName': %w", err)
+		}
+	}
+
+	if t.Storage != nil {
+		object["storage"], err = json.Marshal(t.Storage)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'storage': %w", err)
+		}
+	}
+
+	if t.Webhooks != nil {
+		object["webhooks"], err = json.Marshal(t.Webhooks)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'webhooks': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitStartEgressRequest) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["outputs"]; found {
+		err = json.Unmarshal(raw, &t.Outputs)
+		if err != nil {
+			return fmt.Errorf("error reading 'outputs': %w", err)
+		}
+	}
+
+	if raw, found := object["roomName"]; found {
+		err = json.Unmarshal(raw, &t.RoomName)
+		if err != nil {
+			return fmt.Errorf("error reading 'roomName': %w", err)
+		}
+	}
+
+	if raw, found := object["storage"]; found {
+		err = json.Unmarshal(raw, &t.Storage)
+		if err != nil {
+			return fmt.Errorf("error reading 'storage': %w", err)
+		}
+	}
+
+	if raw, found := object["webhooks"]; found {
+		err = json.Unmarshal(raw, &t.Webhooks)
+		if err != nil {
+			return fmt.Errorf("error reading 'webhooks': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitStorageConfig0 returns the union data inside the LivekitStorageConfig as a LivekitStorageConfig0
+func (t LivekitStorageConfig) AsLivekitStorageConfig0() (LivekitStorageConfig0, error) {
+	var body LivekitStorageConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStorageConfig0 overwrites any union data inside the LivekitStorageConfig as the provided LivekitStorageConfig0
+func (t *LivekitStorageConfig) FromLivekitStorageConfig0(v LivekitStorageConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStorageConfig0 performs a merge with any union data inside the LivekitStorageConfig, using the provided LivekitStorageConfig0
+func (t *LivekitStorageConfig) MergeLivekitStorageConfig0(v LivekitStorageConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStorageConfig1 returns the union data inside the LivekitStorageConfig as a LivekitStorageConfig1
+func (t LivekitStorageConfig) AsLivekitStorageConfig1() (LivekitStorageConfig1, error) {
+	var body LivekitStorageConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStorageConfig1 overwrites any union data inside the LivekitStorageConfig as the provided LivekitStorageConfig1
+func (t *LivekitStorageConfig) FromLivekitStorageConfig1(v LivekitStorageConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStorageConfig1 performs a merge with any union data inside the LivekitStorageConfig, using the provided LivekitStorageConfig1
+func (t *LivekitStorageConfig) MergeLivekitStorageConfig1(v LivekitStorageConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStorageConfig2 returns the union data inside the LivekitStorageConfig as a LivekitStorageConfig2
+func (t LivekitStorageConfig) AsLivekitStorageConfig2() (LivekitStorageConfig2, error) {
+	var body LivekitStorageConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStorageConfig2 overwrites any union data inside the LivekitStorageConfig as the provided LivekitStorageConfig2
+func (t *LivekitStorageConfig) FromLivekitStorageConfig2(v LivekitStorageConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStorageConfig2 performs a merge with any union data inside the LivekitStorageConfig, using the provided LivekitStorageConfig2
+func (t *LivekitStorageConfig) MergeLivekitStorageConfig2(v LivekitStorageConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitStorageConfig3 returns the union data inside the LivekitStorageConfig as a LivekitStorageConfig3
+func (t LivekitStorageConfig) AsLivekitStorageConfig3() (LivekitStorageConfig3, error) {
+	var body LivekitStorageConfig3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitStorageConfig3 overwrites any union data inside the LivekitStorageConfig as the provided LivekitStorageConfig3
+func (t *LivekitStorageConfig) FromLivekitStorageConfig3(v LivekitStorageConfig3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitStorageConfig3 performs a merge with any union data inside the LivekitStorageConfig, using the provided LivekitStorageConfig3
+func (t *LivekitStorageConfig) MergeLivekitStorageConfig3(v LivekitStorageConfig3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitStorageConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *LivekitStorageConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsLivekitTrackEgressConfig0 returns the union data inside the LivekitTrackEgressConfig as a LivekitTrackEgressConfig0
+func (t LivekitTrackEgressConfig) AsLivekitTrackEgressConfig0() (LivekitTrackEgressConfig0, error) {
+	var body LivekitTrackEgressConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitTrackEgressConfig0 overwrites any union data inside the LivekitTrackEgressConfig as the provided LivekitTrackEgressConfig0
+func (t *LivekitTrackEgressConfig) FromLivekitTrackEgressConfig0(v LivekitTrackEgressConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitTrackEgressConfig0 performs a merge with any union data inside the LivekitTrackEgressConfig, using the provided LivekitTrackEgressConfig0
+func (t *LivekitTrackEgressConfig) MergeLivekitTrackEgressConfig0(v LivekitTrackEgressConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitTrackEgressConfig1 returns the union data inside the LivekitTrackEgressConfig as a LivekitTrackEgressConfig1
+func (t LivekitTrackEgressConfig) AsLivekitTrackEgressConfig1() (LivekitTrackEgressConfig1, error) {
+	var body LivekitTrackEgressConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitTrackEgressConfig1 overwrites any union data inside the LivekitTrackEgressConfig as the provided LivekitTrackEgressConfig1
+func (t *LivekitTrackEgressConfig) FromLivekitTrackEgressConfig1(v LivekitTrackEgressConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitTrackEgressConfig1 performs a merge with any union data inside the LivekitTrackEgressConfig, using the provided LivekitTrackEgressConfig1
+func (t *LivekitTrackEgressConfig) MergeLivekitTrackEgressConfig1(v LivekitTrackEgressConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitTrackEgressConfig) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Outputs != nil {
+		object["outputs"], err = json.Marshal(t.Outputs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'outputs': %w", err)
+		}
+	}
+
+	if t.Storage != nil {
+		object["storage"], err = json.Marshal(t.Storage)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'storage': %w", err)
+		}
+	}
+
+	if t.Webhooks != nil {
+		object["webhooks"], err = json.Marshal(t.Webhooks)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'webhooks': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitTrackEgressConfig) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["outputs"]; found {
+		err = json.Unmarshal(raw, &t.Outputs)
+		if err != nil {
+			return fmt.Errorf("error reading 'outputs': %w", err)
+		}
+	}
+
+	if raw, found := object["storage"]; found {
+		err = json.Unmarshal(raw, &t.Storage)
+		if err != nil {
+			return fmt.Errorf("error reading 'storage': %w", err)
+		}
+	}
+
+	if raw, found := object["webhooks"]; found {
+		err = json.Unmarshal(raw, &t.Webhooks)
+		if err != nil {
+			return fmt.Errorf("error reading 'webhooks': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsLivekitVideoSelector0 returns the union data inside the LivekitVideoSelector as a LivekitVideoSelector0
+func (t LivekitVideoSelector) AsLivekitVideoSelector0() (LivekitVideoSelector0, error) {
+	var body LivekitVideoSelector0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitVideoSelector0 overwrites any union data inside the LivekitVideoSelector as the provided LivekitVideoSelector0
+func (t *LivekitVideoSelector) FromLivekitVideoSelector0(v LivekitVideoSelector0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitVideoSelector0 performs a merge with any union data inside the LivekitVideoSelector, using the provided LivekitVideoSelector0
+func (t *LivekitVideoSelector) MergeLivekitVideoSelector0(v LivekitVideoSelector0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLivekitVideoSelector1 returns the union data inside the LivekitVideoSelector as a LivekitVideoSelector1
+func (t LivekitVideoSelector) AsLivekitVideoSelector1() (LivekitVideoSelector1, error) {
+	var body LivekitVideoSelector1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitVideoSelector1 overwrites any union data inside the LivekitVideoSelector as the provided LivekitVideoSelector1
+func (t *LivekitVideoSelector) FromLivekitVideoSelector1(v LivekitVideoSelector1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitVideoSelector1 performs a merge with any union data inside the LivekitVideoSelector, using the provided LivekitVideoSelector1
+func (t *LivekitVideoSelector) MergeLivekitVideoSelector1(v LivekitVideoSelector1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitVideoSelector) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Exclude != nil {
+		object["exclude"], err = json.Marshal(t.Exclude)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'exclude': %w", err)
+		}
+	}
+
+	if t.TrackName != nil {
+		object["trackName"], err = json.Marshal(t.TrackName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'trackName': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitVideoSelector) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["exclude"]; found {
+		err = json.Unmarshal(raw, &t.Exclude)
+		if err != nil {
+			return fmt.Errorf("error reading 'exclude': %w", err)
+		}
+	}
+
+	if raw, found := object["trackName"]; found {
+		err = json.Unmarshal(raw, &t.TrackName)
+		if err != nil {
+			return fmt.Errorf("error reading 'trackName': %w", err)
 		}
 	}
 
@@ -12728,11 +14335,13 @@ type ClientInterface interface {
 	// Removes a user from a project, and deletes the API keys that the user owns in
 	//  the project. Agent keys stay. When `isPrivate` is `false` on the project, the
 	//  API removes the user from the workspace and from every project in it, and
-	//  deletes the keys that the user owns in all of those projects. Send
-	//  `confirmedNumKeys` to confirm the number of keys to delete. A removal that
-	//  deletes the last API key of a project returns `FailedPrecondition` and
-	//  changes nothing. A user who is not a member returns `NotFound`. The response
-	//  has the number of keys that the removal deleted.
+	//  deletes the keys that the user owns in all of those projects. When
+	//  `isPrivate` is `true`, the API sends an email to the user about the
+	//  removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
+	//  A removal that deletes the last API key of a project returns
+	//  `FailedPrecondition` and changes nothing. A user who is not a member
+	//  returns `NotFound`. The response has the number of keys that the removal
+	//  deleted.
 	//
 	// Corresponds with DELETE /v0/projects/{projectId}/members/{userId} (the `ProjectServiceRemoveMember` operationId).
 	ProjectServiceRemoveMember(ctx context.Context, projectId string, userId string, params *ProjectServiceRemoveMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -15479,11 +17088,13 @@ func (c *Client) ProjectServiceListMembers(ctx context.Context, projectId string
 //
 //	the project. Agent keys stay. When `isPrivate` is `false` on the project, the
 //	API removes the user from the workspace and from every project in it, and
-//	deletes the keys that the user owns in all of those projects. Send
-//	`confirmedNumKeys` to confirm the number of keys to delete. A removal that
-//	deletes the last API key of a project returns `FailedPrecondition` and
-//	changes nothing. A user who is not a member returns `NotFound`. The response
-//	has the number of keys that the removal deleted.
+//	deletes the keys that the user owns in all of those projects. When
+//	`isPrivate` is `true`, the API sends an email to the user about the
+//	removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
+//	A removal that deletes the last API key of a project returns
+//	`FailedPrecondition` and changes nothing. A user who is not a member
+//	returns `NotFound`. The response has the number of keys that the removal
+//	deleted.
 //
 // Corresponds with DELETE /v0/projects/{projectId}/members/{userId} (the `ProjectServiceRemoveMember` operationId).
 func (c *Client) ProjectServiceRemoveMember(ctx context.Context, projectId string, userId string, params *ProjectServiceRemoveMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -26641,11 +28252,13 @@ type ClientWithResponsesInterface interface {
 	// Removes a user from a project, and deletes the API keys that the user owns in
 	//  the project. Agent keys stay. When `isPrivate` is `false` on the project, the
 	//  API removes the user from the workspace and from every project in it, and
-	//  deletes the keys that the user owns in all of those projects. Send
-	//  `confirmedNumKeys` to confirm the number of keys to delete. A removal that
-	//  deletes the last API key of a project returns `FailedPrecondition` and
-	//  changes nothing. A user who is not a member returns `NotFound`. The response
-	//  has the number of keys that the removal deleted.
+	//  deletes the keys that the user owns in all of those projects. When
+	//  `isPrivate` is `true`, the API sends an email to the user about the
+	//  removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
+	//  A removal that deletes the last API key of a project returns
+	//  `FailedPrecondition` and changes nothing. A user who is not a member
+	//  returns `NotFound`. The response has the number of keys that the removal
+	//  deleted.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -35318,11 +36931,13 @@ func (c *ClientWithResponses) ProjectServiceListMembersWithResponse(ctx context.
 //
 //	the project. Agent keys stay. When `isPrivate` is `false` on the project, the
 //	API removes the user from the workspace and from every project in it, and
-//	deletes the keys that the user owns in all of those projects. Send
-//	`confirmedNumKeys` to confirm the number of keys to delete. A removal that
-//	deletes the last API key of a project returns `FailedPrecondition` and
-//	changes nothing. A user who is not a member returns `NotFound`. The response
-//	has the number of keys that the removal deleted.
+//	deletes the keys that the user owns in all of those projects. When
+//	`isPrivate` is `true`, the API sends an email to the user about the
+//	removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
+//	A removal that deletes the last API key of a project returns
+//	`FailedPrecondition` and changes nothing. A user who is not a member
+//	returns `NotFound`. The response has the number of keys that the removal
+//	deleted.
 //
 // Returns a wrapper object for the known response body format(s).
 //
