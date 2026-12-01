@@ -39,24 +39,40 @@ func wantPrivateLink() *livekit.PrivateLink {
 }
 
 // CreatePrivateLink sends the fields lk sets, the cloud region only when
-// set, and returns the link.
+// set, and returns the link with its health, or without it when LiveKit
+// couldn't read it.
 func TestCreatePrivateLink(t *testing.T) {
-	c, got := telephonyServer(t, http.StatusOK, `{"privateLink":`+privateLinkJSON+`}`)
+	c, got := telephonyServer(t, http.StatusOK, `{"privateLink":{"link":`+privateLinkJSON+`,"status":{"status":"PRIVATE_LINK_STATUS_PROVISIONING","reason":"just created"}}}`)
 	link, err := c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{
 		Name: "db", Region: "us-east", Port: 5432, Endpoint: "com.amazonaws.vpce.us-east-1.vpce-svc-1",
 	})
 	require.NoError(t, err)
-	assert.True(t, proto.Equal(wantPrivateLink(), link), "got %v", link)
+	assert.True(t, proto.Equal(wantPrivateLink(), link.Link), "got %v", link.Link)
+	assert.True(t, proto.Equal(&livekit.PrivateLinkStatus{Status: livekit.PrivateLinkStatus_PRIVATE_LINK_STATUS_PROVISIONING, Reason: "just created"}, link.Status), "got %v", link.Status)
 	assert.Equal(t, http.MethodPost, got.method)
 	assert.Equal(t, "/v0/projects/p_1/private-links", got.path)
 	assert.JSONEq(t, `{"name":"db","region":"us-east","port":5432,"endpoint":"com.amazonaws.vpce.us-east-1.vpce-svc-1"}`, got.body)
 
-	c, got = telephonyServer(t, http.StatusOK, `{"privateLink":`+privateLinkJSON+`}`)
-	_, err = c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{
+	c, got = telephonyServer(t, http.StatusOK, `{"privateLink":{"link":`+privateLinkJSON+`}}`)
+	link, err = c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{
 		Name: "db", Region: "us-east", Port: 5432, Endpoint: "/subscriptions/s/pls", CloudRegion: proto.String("eastus"),
 	})
 	require.NoError(t, err)
+	assert.True(t, proto.Equal(wantPrivateLink(), link.Link), "got %v", link.Link)
+	assert.Nil(t, link.Status)
 	assert.JSONEq(t, `{"name":"db","region":"us-east","port":5432,"endpoint":"/subscriptions/s/pls","cloudRegion":"eastus"}`, got.body)
+
+	c, _ = telephonyServer(t, http.StatusOK, `{}`)
+	_, err = c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{Name: "db"})
+	require.EqualError(t, err, "unexpected response from server: missing privateLink")
+
+	c, _ = telephonyServer(t, http.StatusOK, `{"privateLink":`+privateLinkJSON+`}`)
+	_, err = c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{Name: "db"})
+	require.EqualError(t, err, "unexpected response from server: missing link")
+
+	c, _ = telephonyServer(t, http.StatusConflict, `{"code":6,"message":"private link already exists"}`)
+	_, err = c.CreatePrivateLink(context.Background(), "p_1", &livekit.CreatePrivateLinkRequest{Name: "db"})
+	require.EqualError(t, err, "private link already exists")
 }
 
 // Each link comes with its health, or without it when LiveKit couldn't
