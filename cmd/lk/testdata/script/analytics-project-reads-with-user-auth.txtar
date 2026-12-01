@@ -14,6 +14,11 @@ respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?agentIds=CA_1&
 exec lk --user-auth analytics insights --project one --agent-id CA_1 --agent-id CA_2 --agent-name self-hosted
 stdout 'support +│ CA_1 +│ production'
 
+# A comma separates values, as in every repeatable lk flag: one --agent-id
+# with two IDs asks for the same agents as the flag repeated.
+exec lk --user-auth analytics insights --project one --agent-id CA_1,CA_2 --agent-name self-hosted
+stdout 'support +│ CA_1 +│ production'
+
 # --quiet keeps the patterns' count off stderr, like the session reads' notes.
 exec lk --user-auth --quiet analytics log-patterns --project one --start 2026-11-20 --min-level info --source agent --agent-id CA_1 --rank last-seen --limit 10
 stdout 'tts failed after <N> retries'
@@ -36,5 +41,6 @@ users:
 -- want-requests --
 GET http://publicapi.test/v0/projects/p_1/logs bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1

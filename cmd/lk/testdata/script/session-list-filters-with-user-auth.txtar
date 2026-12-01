@@ -1,0 +1,23 @@
+# Under --user-auth, session list sends its filters to the Public API. A
+# comma separates values, as in every repeatable lk flag, so
+# `--status active,closed` asks for the same as the flag repeated. The fake
+# answers only this exact query.
+respond GET 'http://publicapi.test/v0/projects/p_1/sessions?filter.range.startTime=2026-11-01T00:00:00Z&filter.range.endTime=2026-11-02T00:00:00Z&filter.statuses=SESSION_STATUS_ACTIVE&filter.statuses=SESSION_STATUS_CLOSED&filter.tags=team&filter.tags=beta&page.pageSize=10' 200 '{"items":[{"sessionId":"RM_1","roomName":"support-room"}],"pageInfo":{"nextCursor":"","hasMore":false}}'
+exec lk --user-auth analytics session list --start 2026-11-01 --end 2026-11-02 --status active,closed --tag team,beta
+stdout 'RM_1'
+
+exec lk --user-auth analytics session list --start 2026-11-01 --end 2026-11-02 --status active --status closed --tag team --tag beta
+stdout 'RM_1'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
