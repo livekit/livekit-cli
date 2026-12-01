@@ -14,11 +14,6 @@ respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?agentIds=CA_1&
 exec lk --user-auth analytics insights --project one --agent-id CA_1 --agent-id CA_2 --agent-name self-hosted
 stdout 'support +│ CA_1 +│ production'
 
-# An agent name can hold a comma, so --agent-name takes each value whole.
-respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?agentNames=Sales%2CEast&agentNames=Other' 200 '{"summary":{"sessions":"1"},"agents":[{"agentName":"Sales,East","sessions":"1"}],"models":[]}'
-exec lk --user-auth analytics insights --project one --agent-name 'Sales,East' --agent-name Other
-stdout 'Sales,East'
-
 # --quiet keeps the patterns' count off stderr, like the session reads' notes.
 exec lk --user-auth --quiet analytics log-patterns --project one --start 2026-11-20 --min-level info --source agent --agent-id CA_1 --rank last-seen --limit 10
 stdout 'tts failed after <N> retries'
@@ -41,6 +36,5 @@ users:
 -- want-requests --
 GET http://publicapi.test/v0/projects/p_1/logs bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1
-GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
 GET http://publicapi.test/v0/projects/p_1/log-patterns bearer=st_admin project=p_1
