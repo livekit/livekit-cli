@@ -1,0 +1,72 @@
+# lk agent eval changes a project's evals and session labels through the
+# Public API as the signed-in user. The changes that make LiveKit judge or
+# label sessions with an LLM ask first: a run that can't ask refuses without
+# --yes and sends nothing.
+respond POST http://publicapi.test/v0/projects/p_1/evals:validate 200 '{"definition":{"pass_threshold":0.75},"violations":[{"path":"criteria","message":"needs at least one criterion"}]}'
+respond POST http://publicapi.test/v0/projects/p_1/evals 200 '{"eval":{"evalId":"EVAL_1","name":"resolved","hasDraft":true},"draft":{"draftEtag":"e1","definition":{"pass_threshold":0.75}}}'
+respond GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1?version.draft=true 200 '{"eval":{"evalId":"EVAL_1","name":"resolved","publishedRevision":0,"hasDraft":true},"draft":{"draftEtag":"e1","definition":{"pass_threshold":0.75}}}'
+respond PUT http://publicapi.test/v0/projects/p_1/evals/EVAL_1/draft 200 '{"draft":{"draftEtag":"e2","definition":{"pass_threshold":0.75}}}'
+respond POST http://publicapi.test/v0/projects/p_1/evals/EVAL_1/draft:publish 200 '{"eval":{"evalId":"EVAL_1","name":"resolved","publishedRevision":1},"revision":{"revision":1,"definition":{"pass_threshold":0.75}}}'
+respond POST http://publicapi.test/v0/projects/p_1/session-labels 200 '{"label":{"labelId":"LBL_1","kind":"SESSION_LABEL_KIND_INTENT","name":"billing","active":true}}'
+respond GET http://publicapi.test/v0/projects/p_1/session-label-settings 200 '{"settings":{"confidenceThreshold":0.7,"minUserTurns":1}}'
+respond PUT http://publicapi.test/v0/projects/p_1/session-label-settings 200 '{"settings":{"confidenceThreshold":0.8,"minUserTurns":1}}'
+
+! exec lk --user-auth agent eval validate --file eval.json
+stdout '^criteria: needs at least one criterion$'
+stderr 'the definition has 1 violation\(s\), so it can''t be published'
+
+exec lk --user-auth agent eval create --name resolved --file eval.json
+stderr 'Created eval EVAL_1 \(resolved\)\. Its draft scores nothing until you publish it: lk agent eval publish EVAL_1'
+
+exec lk --user-auth agent eval save EVAL_1 --file eval.json
+stderr 'Saved the draft of eval EVAL_1'
+
+# The run can't ask, so publish refuses without --yes, after reading the
+# draft to name it, and publishes nothing.
+! exec lk --user-auth agent eval publish EVAL_1 -m first
+stderr 'publishing EVAL_1 makes LiveKit score live sessions with it; re-run with --yes to go ahead'
+
+exec lk --user-auth --yes agent eval publish EVAL_1 -m first
+stderr 'Published eval EVAL_1 as revision 1'
+
+! exec lk --user-auth agent eval label create --kind intent --name billing --description 'Billing questions'
+stderr 're-run with --yes to go ahead'
+
+exec lk --user-auth --yes agent eval label create --kind intent --name billing --description 'Billing questions'
+stderr 'Created the intent label LBL_1 \(billing\)'
+
+# A bad flag fails before any request.
+! exec lk --user-auth agent eval label create --kind intent --name x --description y --rating good
+stderr 'only an outcome has a rating'
+
+exec lk --user-auth agent eval label settings set --confidence-threshold 0.8
+stdout '^Confidence threshold: 0.8$'
+
+requests
+cmp stdout want-requests
+
+-- eval.json --
+{"pass_threshold": 0.75}
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/evals:validate bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
+PUT http://publicapi.test/v0/projects/p_1/evals/EVAL_1/draft bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/evals/EVAL_1/draft:publish bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/session-labels bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/session-label-settings bearer=st_1 project=p_1
+PUT http://publicapi.test/v0/projects/p_1/session-label-settings bearer=st_1 project=p_1
