@@ -117,6 +117,66 @@ func TestTimeRangeOptions(t *testing.T) {
 	}
 }
 
+// TestReadsPastLogSpan checks which ranges start before the 7 days that one
+// read of a project's logs or log patterns covers.
+func TestReadsPastLogSpan(t *testing.T) {
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	analyticsNow = func() time.Time { return now }
+	t.Cleanup(func() { analyticsNow = time.Now })
+
+	day := 24 * time.Hour
+	assert.False(t, readsPastLogSpan(public.TimeRange{}), "the default range")
+	assert.False(t, readsPastLogSpan(public.TimeRange{End: now.Add(-10 * day)}), "a lone end: the default 24 hours before it")
+	assert.False(t, readsPastLogSpan(public.TimeRange{Start: now.Add(-7 * day)}), "exactly 7 days to now")
+	assert.True(t, readsPastLogSpan(public.TimeRange{Start: now.Add(-14 * day)}), "14 days to now")
+	assert.False(t, readsPastLogSpan(public.TimeRange{Start: now.Add(-14 * day), End: now.Add(-8 * day)}), "6 days ending 8 days ago")
+	assert.True(t, readsPastLogSpan(public.TimeRange{Start: now.Add(-14 * day), End: now.Add(-1 * day)}), "13 days ending yesterday")
+}
+
+// TestLogSpanHint checks a logs or log patterns read whose range starts
+// before the 7 days that one read covers says so, pointing at --end, and
+// that --json and a shorter range print no hint.
+func TestLogSpanHint(t *testing.T) {
+	const hint = "Only the 7 days before the end of the range were read — re-run with --end TIME to read older records"
+	for _, tt := range []struct {
+		name  string
+		path  string
+		fetch func(client *public.Client, past, asJSON bool) error
+	}{
+		{"logs", "/v0/projects/p1/logs", func(client *public.Client, past, asJSON bool) error {
+			return fetchProjectLogs(context.Background(), client, "p1", projectLogRead{pastLogSpan: past}, asJSON)
+		}},
+		{"log-patterns", "/v0/projects/p1/log-patterns", func(client *public.Client, past, asJSON bool) error {
+			return fetchLogPatterns(context.Background(), client, "p1", logPatternRead{pastLogSpan: past}, asJSON)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client, _ := projectAPI(t, tt.path, http.StatusOK, `{"items":[]}`)
+			_, stderr := captureOut(t)
+			require.NoError(t, tt.fetch(client, true, false))
+			assert.Contains(t, stderr.String(), hint)
+
+			for _, c := range []struct{ past, asJSON bool }{{false, false}, {true, true}} {
+				_, stderr := captureOut(t)
+				require.NoError(t, tt.fetch(client, c.past, c.asJSON))
+				assert.NotContains(t, stderr.String(), "Only the 7 days")
+			}
+		})
+	}
+
+	// The options set it from the range, but not for a cursor, which reads the
+	// range of the read it came from.
+	opts, err := cmdOptions(t, analyticsProjectLogFlags(), projectLogOptions, "--since", "14d")
+	require.NoError(t, err)
+	assert.True(t, opts.pastLogSpan)
+	opts, err = cmdOptions(t, analyticsProjectLogFlags(), projectLogOptions, "--since", "14d", "--cursor", "c2")
+	require.NoError(t, err)
+	assert.False(t, opts.pastLogSpan)
+	patterns, err := cmdOptions(t, analyticsLogPatternFlags(), logPatternOptions, "--start", "2026-01-01", "--end", "2026-01-20")
+	require.NoError(t, err)
+	assert.True(t, patterns.pastLogSpan)
+}
+
 func TestProjectLogsCommand(t *testing.T) {
 	analyticsCmd := findCommandByName(AnalyticsCommands, "analytics")
 	require.NotNil(t, analyticsCmd)
@@ -215,7 +275,7 @@ func TestFetchProjectLogs(t *testing.T) {
 			body:       `{}`,
 			opts:       projectLogRead{defaultRange: true},
 			wantQuery:  url.Values{},
-			wantStatus: []string{"No log records in the last 24 hours", "--since DURATION"},
+			wantStatus: []string{"No log records in the last 24 hours", "--since DURATION to read up to 7 days back", "--end TIME for older records"},
 		},
 		{
 			name:       "none match",
@@ -423,7 +483,7 @@ func TestFetchLogPatterns(t *testing.T) {
 			body:       `{}`,
 			opts:       logPatternRead{defaultRange: true},
 			wantQuery:  url.Values{},
-			wantStatus: []string{"No agent log patterns at WARN or higher in the last 24 hours", "--min-level trace"},
+			wantStatus: []string{"No agent log patterns at WARN or higher in the last 24 hours", "--min-level trace", "--end TIME for older records"},
 		},
 		{
 			name:       "none at the level",
