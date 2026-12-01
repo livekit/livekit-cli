@@ -557,9 +557,18 @@ func buildTaskExists(projectDir string) (bool, error) {
 func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.SimulationMode) error {
 	pc := simulateProjectConfig
 
-	numSimulations := int32(cmd.Int("num-simulations"))
-	concurrency := int32(cmd.Int("concurrency"))
-	samples := int32(cmd.Int("samples"))
+	numSimulations, err := int32Flag(cmd, "num-simulations")
+	if err != nil {
+		return err
+	}
+	concurrency, err := int32Flag(cmd, "concurrency")
+	if err != nil {
+		return err
+	}
+	samples, err := int32Flag(cmd, "samples")
+	if err != nil {
+		return err
+	}
 	passRate := cmd.Float("pass-rate")
 	liveAgentName := cmd.String("agent-name")
 	deployment := cmd.String("deployment")
@@ -602,7 +611,6 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		projectType agentfs.ProjectType
 		entrypoint  string
 		liveAgent   bool
-		err         error
 	)
 
 	// --agent-name (even empty) means: run against an already-running agent,

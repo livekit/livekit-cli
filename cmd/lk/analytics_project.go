@@ -46,9 +46,9 @@ var analyticsLogsCommand = &cli.Command{
 	Usage: "Print a project's logs from its agents, client SDKs and LiveKit (requires --user-auth)",
 	UsageText: "lk analytics logs [--since DURATION | --start TIME [--end TIME]] [--log-level LEVEL ...] " +
 		"[--source SOURCE ...] [--session-id RM_ID] [--query QUERY] [--sort-order asc|desc] [--limit N]",
-	Description: "Prints the log records that the logs page on the dashboard lists, newest first, one line per record: " +
-		"its time, level, source, session, logger and message. --json prints the records as the API sends them, " +
-		"attributes included. Times print in local time.\n\n" +
+	Description: "Prints the log records that the logs page on the dashboard lists, newest first, or oldest first " +
+		"with --sort-order asc. It prints one line per record: its time, level, source, session, logger and message. " +
+		"--json prints the records as the API sends them, attributes included. Times print in local time.\n\n" +
 		"It reads the 24 hours before --end (default now), unless --since or --start sets the start, " +
 		"and includes --end, to the millisecond. Records are kept for 14 days, and one read returns at most " +
 		"the 7 days before the end of its range. Records from the last few minutes can still arrive.\n\n" +
@@ -107,20 +107,19 @@ func timeRangeFlags(defaultWindow string) []cli.Flag {
 	}
 }
 
-// timeRangeOptions reads --since, --start and --end. --since starts the range
-// that long before now; --start and --end bound it. Whatever they leave unset
-// the server fills in: the end is now, and the start the read's default length
-// before the end.
+// timeRangeOptions reads --since, --start and --end. --since sends both ends,
+// from that long before now to now, so the range is exactly the duration
+// asked for: a cap such as insights' 30 days holds, wherever the server's
+// clock is when it reads. --start and --end bound the range, and whatever they
+// leave unset the server fills in: the end is now, and the start the read's
+// default length before the end.
 func timeRangeOptions(cmd *cli.Command) (public.TimeRange, error) {
-	if since := cmd.String("since"); since != "" {
-		if cmd.IsSet("start") || cmd.IsSet("end") {
-			return public.TimeRange{}, errors.New("--since can't be used with --start or --end")
-		}
-		d, err := parseLookback(since)
+	if cmd.String("since") != "" {
+		start, now, err := sinceWindow(cmd)
 		if err != nil {
 			return public.TimeRange{}, err
 		}
-		return public.TimeRange{Start: analyticsNow().Add(-d)}, nil
+		return public.TimeRange{Start: start, End: now}, nil
 	}
 	var r public.TimeRange
 	var err error
@@ -205,14 +204,46 @@ func projectLogOptions(cmd *cli.Command) (projectLogRead, error) {
 	if err := opts.Validate(); err != nil {
 		return projectLogRead{}, err
 	}
-	return projectLogRead{ProjectLogOptions: opts, defaultRange: usesDefaultWindow(cmd)}, nil
+	return projectLogRead{
+		ProjectLogOptions: opts,
+		defaultRange:      usesDefaultWindow(cmd),
+		pastLogSpan:       opts.Cursor == "" && readsPastLogSpan(opts.Range),
+	}, nil
 }
 
-// projectLogRead is what `analytics logs` reads, and whether it reads the
-// default range, so an empty read can say how to read further back.
+// projectLogRead is what `analytics logs` reads, whether it reads the default
+// range, so an empty read can say how to read further back, and whether its
+// range starts before the 7 days that one read covers.
 type projectLogRead struct {
 	public.ProjectLogOptions
 	defaultRange bool
+	pastLogSpan  bool
+}
+
+// logReadSpan is how much of its range one read of a project's logs or log
+// patterns covers: the 7 days before its end. The server reads a range that
+// starts earlier from that point, without an error.
+const logReadSpan = 7 * 24 * time.Hour
+
+// readsPastLogSpan reports whether r starts more than logReadSpan before its
+// end, now when it has none.
+func readsPastLogSpan(r public.TimeRange) bool {
+	if r.Start.IsZero() {
+		return false
+	}
+	end := r.End
+	if end.IsZero() {
+		end = analyticsNow()
+	}
+	return end.Sub(r.Start) > logReadSpan
+}
+
+// printLogSpanHint says a read of a project's logs or log patterns covered
+// only the 7 days before its end, so a long range doesn't read as one with
+// nothing older.
+func printLogSpanHint() {
+	out.Statusf("Only the 7 days before the end of the range were read — re-run with %s to read older records",
+		util.Accented("--end TIME"))
 }
 
 // fetchProjectLogs reads a project's logs, every page up to opts.Limit
@@ -236,7 +267,13 @@ func fetchProjectLogs(ctx context.Context, client *public.Client, projectID stri
 	if len(page.Records) == 0 {
 		empty = emptyProjectLogsReason(opts)
 	}
-	return render.ProjectLogs(out, asJSON, *page, empty)
+	if err := render.ProjectLogs(out, asJSON, *page, empty); err != nil {
+		return err
+	}
+	if opts.pastLogSpan && !asJSON {
+		printLogSpanHint()
+	}
+	return nil
 }
 
 // emptyProjectLogsReason explains a read with no records. With user data
@@ -249,8 +286,9 @@ func emptyProjectLogsReason(opts projectLogRead) string {
 	case len(opts.Levels) > 0 || len(opts.Sources) > 0 || opts.SessionID != "" || opts.Query != "":
 		return "No log records in the range match the filters"
 	case opts.defaultRange:
-		return fmt.Sprintf("No log records in the last 24 hours — re-run with %s or %s to read further back (records are kept for 14 days)",
-			util.Accented("--since DURATION"), util.Accented("--start TIME"))
+		return fmt.Sprintf("No log records in the last 24 hours — re-run with %s to read up to 7 days back, "+
+			"or %s for older records (records are kept for 14 days)",
+			util.Accented("--since DURATION"), util.Accented("--end TIME"))
 	default:
 		return "No log records in the range"
 	}
@@ -329,17 +367,19 @@ func analyticsLogPatternFlags() []cli.Flag {
 		},
 		&cli.IntFlag{
 			Name:        "limit",
-			Usage:       "Maximum number of patterns to print (default 50, at most 200)",
+			Usage:       "Print at most `N` patterns (1-200, default 50)",
 			HideDefault: true,
 		},
 	)
 }
 
-// logPatternRead is what `analytics log-patterns` reads, and whether it reads
-// the default range, so an empty read can say how to read further back.
+// logPatternRead is what `analytics log-patterns` reads, whether it reads the
+// default range, so an empty read can say how to read further back, and
+// whether its range starts before the 7 days that one read covers.
 type logPatternRead struct {
 	public.LogPatternOptions
 	defaultRange bool
+	pastLogSpan  bool
 }
 
 // logPatternOptions reads the log patterns flags. A bad range, limit, level,
@@ -348,6 +388,11 @@ func logPatternOptions(cmd *cli.Command) (logPatternRead, error) {
 	limit := cmd.Int("limit")
 	if limit < 0 || (limit == 0 && cmd.IsSet("limit")) {
 		return logPatternRead{}, errors.New("limit must be greater than 0")
+	}
+	// Checked before the limit narrows to the API's int32, which would wrap a
+	// large one past this check.
+	if limit > public.MaxLogPatternLimit {
+		return logPatternRead{}, fmt.Errorf("limit must be at most %d", public.MaxLogPatternLimit)
 	}
 	timeRange, err := timeRangeOptions(cmd)
 	if err != nil {
@@ -367,7 +412,11 @@ func logPatternOptions(cmd *cli.Command) (logPatternRead, error) {
 	if err := opts.Validate(); err != nil {
 		return logPatternRead{}, err
 	}
-	return logPatternRead{LogPatternOptions: opts, defaultRange: usesDefaultWindow(cmd)}, nil
+	return logPatternRead{
+		LogPatternOptions: opts,
+		defaultRange:      usesDefaultWindow(cmd),
+		pastLogSpan:       readsPastLogSpan(opts.Range),
+	}, nil
 }
 
 // fetchLogPatterns reads a project's log patterns and prints them, saying why
@@ -381,7 +430,13 @@ func fetchLogPatterns(ctx context.Context, client *public.Client, projectID stri
 	if len(util.Deref(resp.Items)) == 0 {
 		empty = emptyLogPatternsReason(opts)
 	}
-	return render.LogPatterns(out, asJSON, *resp, empty)
+	if err := render.LogPatterns(out, asJSON, *resp, empty); err != nil {
+		return err
+	}
+	if opts.pastLogSpan && !asJSON {
+		printLogSpanHint()
+	}
+	return nil
 }
 
 // emptyLogPatternsReason explains a read with no patterns. With user data
@@ -396,8 +451,9 @@ func emptyLogPatternsReason(opts logPatternRead) string {
 	case opts.MinLevel != "":
 		return fmt.Sprintf("No log patterns at %s or higher in the range", strings.ToUpper(strings.TrimSpace(opts.MinLevel)))
 	case opts.defaultRange:
-		return fmt.Sprintf("No agent log patterns at WARN or higher in the last 24 hours — re-run with %s for every level, or %s to read further back",
-			util.Accented("--min-level trace"), util.Accented("--since DURATION"))
+		return fmt.Sprintf("No agent log patterns at WARN or higher in the last 24 hours — re-run with %s for every level, "+
+			"%s to read up to 7 days back, or %s for older records",
+			util.Accented("--min-level trace"), util.Accented("--since DURATION"), util.Accented("--end TIME"))
 	default:
 		return "No agent log patterns at WARN or higher in the range"
 	}

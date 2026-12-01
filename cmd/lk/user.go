@@ -73,7 +73,11 @@ func listUsers(ctx context.Context, cmd *cli.Command) error {
 	if projectID == "" && workspaceID == "" {
 		return errors.New("one of --project or --workspace is required")
 	}
-	users, nextCursor, err := client.ListUsers(ctx, projectID, workspaceID, int32(cmd.Int("limit")), cmd.String("cursor"))
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
+	users, nextCursor, err := client.ListUsers(ctx, projectID, workspaceID, limit, cmd.String("cursor"))
 	if err != nil {
 		return cloudAPIError(err)
 	}

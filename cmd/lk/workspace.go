@@ -287,11 +287,15 @@ func workspaceCacheEntries(workspaces []oapi.LivekitPublicapiWorkspacesV1Workspa
 }
 
 func listWorkspaces(ctx context.Context, cmd *cli.Command) error {
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, _, _, err := requireCloudClient(cmd)
 	if err != nil {
 		return err
 	}
-	workspaces, nextCursor, err := client.ListWorkspaces(ctx, int32(cmd.Int("limit")), cmd.String("cursor"))
+	workspaces, nextCursor, err := client.ListWorkspaces(ctx, limit, cmd.String("cursor"))
 	if err != nil {
 		return cloudAPIError(err)
 	}
@@ -355,11 +359,15 @@ func deleteWorkspace(ctx context.Context, cmd *cli.Command) error {
 }
 
 func listWorkspaceProjects(ctx context.Context, cmd *cli.Command) error {
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
 	if err != nil {
 		return err
 	}
-	projects, nextCursor, err := client.ListWorkspaceProjects(ctx, wsID, int32(cmd.Int("limit")), cmd.String("cursor"))
+	projects, nextCursor, err := client.ListWorkspaceProjects(ctx, wsID, limit, cmd.String("cursor"))
 	if err != nil {
 		return cloudAPIError(err)
 	}
