@@ -537,7 +537,7 @@ func (a *userAuthAgentAPI) awaitBuild(ctx context.Context, agentID, deployment, 
 		if err != nil {
 			return nil, lostBuildError(tag, err)
 		}
-		status := deploymentStatus(agent.Info, deployment)
+		status := deploymentStatus(agent.Cloud, deployment)
 		if status != "" && status != last {
 			fmt.Fprintf(w, "Status: %s\n", status)
 			last = status
@@ -554,7 +554,7 @@ func (a *userAuthAgentAPI) awaitBuild(ctx context.Context, agentID, deployment, 
 			if err := a.writeBuildLog(ctx, agentID, tag, w); err != nil {
 				out.Warnf("Can't read the build log of version %s (%v): read it later with `lk agent logs --log-type=build`.", tag, err)
 			}
-			return agent.Info, nil
+			return agent.Cloud, nil
 		case versionFailed:
 			return nil, a.buildFailedError(ctx, agentID, tag, w)
 		}

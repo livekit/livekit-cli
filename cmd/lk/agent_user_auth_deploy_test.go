@@ -109,7 +109,7 @@ func (f *fakeBuild) serve(w http.ResponseWriter, r *http.Request) {
 	case "POST /v0/projects/p_1/agents/CA_1:startBuild":
 		_, _ = io.WriteString(w, `{}`)
 	case "GET /v0/projects/p_1/agents/CA_1":
-		fmt.Fprintf(w, `{"agent":{"info":{"agentId":"CA_1","agentDeployments":[`+
+		fmt.Fprintf(w, `{"agent":{"agentId":"CA_1","kind":"AGENT_KIND_CLOUD","cloud":{"agentId":"CA_1","agentDeployments":[`+
 			`{"region":"us-east","deployment":"production","status":%q,"serverRegion":"osbxash1a"},`+
 			`{"region":"us-east","deployment":"staging","status":"Running","serverRegion":"osbxash1b"}]}}}`, at(f.statuses, f.polls))
 	case "GET /v0/projects/p_1/agents/CA_1/versions":
