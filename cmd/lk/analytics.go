@@ -85,9 +85,6 @@ var (
 							Description: legacyAnalyticsHelp,
 							Action:      listAnalyticsSessions,
 							Flags:       append([]cli.Flag{jsonFlag}, analyticsSessionListFlags()...),
-							// A tag can hold a comma, so --tag takes each value
-							// whole; repeat the flag for several tags.
-							DisableSliceFlagSeparator: true,
 						},
 						{
 							Name:        "get",
