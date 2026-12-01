@@ -24,6 +24,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
+	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v2/pkg/public/render"
 )
 
 // TestAnalyticsEvalCommands checks the eval results reads exist under
@@ -139,8 +141,28 @@ func TestFetchEvalSessions(t *testing.T) {
 		assert.Contains(t, stdout.String(), want)
 	}
 	assert.Contains(t, stderr.String(), "More sessions available")
-	// The test server answers only eval-sessions, so the label names fall back to the IDs.
+	// The test server answers only eval-sessions, so the names fall back to the IDs.
 	assert.Contains(t, stderr.String(), "The label names couldn't be read")
+	assert.Contains(t, stderr.String(), "The eval names couldn't be read")
+}
+
+// TestEvalSessionsShowsNames checks the table shows labels and evals by name,
+// cuts a long eval name, and keeps the ID of one with no name.
+func TestEvalSessionsShowsNames(t *testing.T) {
+	sessions := []oapi.LivekitPublicapiObservabilityV1EvalSession{{
+		SessionId: ptrTo("RM_1"), IntentId: ptrTo("LBL_1"), OutcomeId: ptrTo("LBL_2"),
+		Evals: &[]oapi.LivekitPublicapiObservabilityV1EvalSessionResult{{EvalId: ptrTo("EVAL_1")}, {EvalId: ptrTo("EVAL_2")}},
+	}}
+	names := render.EvalSessionNames{
+		Labels: map[string]string{"LBL_1": "billing"},
+		Evals:  map[string]string{"EVAL_1": "Seed · Off-topic handling (all agents, draft pending)"},
+	}
+	stdout, _ := captureOut(t)
+	require.NoError(t, render.EvalSessions(out, false, sessions, names, "", ""))
+	for _, want := range []string{"billing", "LBL_2", "Seed · Off-topic handling (al…", "EVAL_2"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+	assert.NotContains(t, stdout.String(), "LBL_1")
 }
 
 // TestFetchEvalSessionsNeedsAdmin checks a 403 says the read needs a project
@@ -175,13 +197,14 @@ func TestFetchSessionEvals(t *testing.T) {
 }
 
 // TestFetchSessionEvalsWrapsFailure checks a long failure reason and its
-// excerpt wrap under the criterion, the excerpt quoted as written, and a
-// heading with no agent name leaves out "on".
+// excerpt wrap under the criterion, the excerpt quoted as written, a heading
+// with no agent name leaves out "on", and a blank line ends each eval's block.
 func TestFetchSessionEvalsWrapsFailure(t *testing.T) {
 	const body = `{"evals":[{"evalId":"EVAL_1","evalName":"off topic","jobId":"AJ_1","evalRevision":1,"verdict":"EVAL_VERDICT_FAIL",` +
 		`"criteria":[{"criterionId":"declined","kind":"yes_no","verdict":"EVAL_VERDICT_FAIL",` +
 		`"failureReason":"The agent helped the caller with their calendar and schedule instead of declining the off-topic request.",` +
-		`"failureExcerpt":"assistant: <expr label=\"happy\"/> I can help you manage your schedule, answer questions, or just chat."}]}]}`
+		`"failureExcerpt":"assistant: <expr label=\"happy\"/> I can help you manage your schedule, answer questions, or just chat."}]},` +
+		`{"evalId":"EVAL_2","evalName":"latency","jobId":"AJ_1","evalRevision":1,"verdict":"EVAL_VERDICT_PASS"}]}`
 	client, _ := projectAPI(t, "/v0/projects/p1/sessions/RM_1/evals", http.StatusOK, body)
 	stdout, _ := captureOut(t)
 
@@ -193,7 +216,7 @@ func TestFetchSessionEvalsWrapsFailure(t *testing.T) {
 		"  The agent helped the caller with their calendar and schedule instead of\n"+
 		"  declining the off-topic request.\n"+
 		"  > assistant: <expr label=\"happy\"/> I can help you manage your schedule, answer\n"+
-		"  > questions, or just chat.\n")
+		"  > questions, or just chat.\n\nlatency (EVAL_2, revision 1), job AJ_1: PASS\n")
 }
 
 func TestFetchSessionEvalsNotScoredYet(t *testing.T) {
