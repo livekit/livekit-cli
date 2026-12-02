@@ -440,6 +440,11 @@ func simulationAgentCredentials(ctx context.Context, cmd *cli.Command, pc *confi
 // credentials), otherwise the API-key project resolveProject picks. When API-key
 // mode finds none, chooseAgentProject asks the user how to go on.
 func resolveAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (*config.ProjectConfig, error) {
+	// The livekit.toml that picks the project is the agent's, which isn't
+	// the current directory's when the agent is run from elsewhere.
+	if req.dir != "" && req.dir != workingDir {
+		workingDir, lkConfig = req.dir, nil
+	}
 	if userAuthEnabled(cmd) {
 		return loadSessionProject(ctx, cmd)
 	}

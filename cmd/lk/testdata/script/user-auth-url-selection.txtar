@@ -27,7 +27,9 @@ stderr '^Using project \[one\]$'
 
 # An explicit --url that names no project is an error: the user asked for
 # that server, which user auth can't reach.
+# The user's projects are refreshed first, in case it's a new one of theirs.
 env LIVEKIT_URL=
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_1","name":"one","url":"ws://one.test"},{"id":"p_2","name":"two","url":"ws://two.test"}]}'
 ! exec lk --user-auth --url wss://lk.example.com project member list
 stderr '^--url wss://lk.example.com isn''t one of dev@example.com''s LiveKit Cloud projects; pass --project to choose one, or --legacy-auth to use an API key for that server$'
 
@@ -75,3 +77,4 @@ GET http://publicapi.test/v0/projects/p_2/webhooks bearer=st_1 project=p_2
 PATCH http://publicapi.test/v0/projects/p_2/webhooks/WH_1 bearer=st_1 project=p_2
 GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects bearer=st_1

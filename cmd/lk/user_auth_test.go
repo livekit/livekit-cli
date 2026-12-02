@@ -566,3 +566,21 @@ func TestCommandNameLeavesOutArguments(t *testing.T) {
 	require.NoError(t, root.Run(context.Background(), []string{"lk", "analytics", "session", "transcript", "RM_secret123"}))
 	assert.Equal(t, "analytics session transcript", got)
 }
+
+// TestIsLoopbackURL checks which URLs skip the project refresh in
+// resolveProjectRef: only this machine's.
+func TestIsLoopbackURL(t *testing.T) {
+	for url, want := range map[string]bool{
+		"ws://localhost:7880":     true,
+		"http://LOCALHOST":        true,
+		"ws://127.0.0.1:7880":     true,
+		"ws://[::1]:7880":         true,
+		"http://0.0.0.0:7880":     true,
+		"wss://calls.example.org": false,
+		"ws://192.168.1.20:7880":  false,
+		"wss://localhost.example": false,
+		"":                        false,
+	} {
+		assert.Equal(t, want, isLoopbackURL(url), url)
+	}
+}

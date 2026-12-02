@@ -56,18 +56,19 @@ func listUsers(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	// --workspace lists a workspace's users; otherwise, or with --project as
-	// well, the project comes from resolveProjectRef, as for every other
-	// project-scoped command.
+	// --workspace lists a workspace's users; otherwise, or with --project or
+	// --subdomain as well, the project comes from resolveProjectRef, as for
+	// every other project-scoped command.
 	var projectID, workspaceID string
 	if ref := cmd.String("workspace"); ref != "" {
 		if workspaceID, err = resolveWorkspaceRef(ctx, cmd, conf, user, ref); err != nil {
 			return err
 		}
 	}
-	if workspaceID == "" || cmd.String("project") != "" {
+	named := cmd.String("project") != "" || cmd.String("subdomain") != ""
+	if workspaceID == "" || named {
 		if projectID, err = resolveProjectRef(ctx, cmd, conf, user, ""); err != nil {
-			if workspaceID == "" && cmd.String("project") == "" {
+			if workspaceID == "" && !named {
 				// Nothing was named: --workspace is the other way.
 				return fmt.Errorf("%w, or --workspace to list a workspace's users", err)
 			}

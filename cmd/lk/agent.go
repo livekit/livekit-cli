@@ -662,6 +662,11 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 	}); err != nil {
 		return err
 	}
+	// The new agent is in the directory just made (named by the argument, the
+	// project or the prompt), with its own livekit.toml: the current
+	// directory's, if any, is another agent's.
+	workingDir, lkConfig = appName, nil
+
 	// Deploy if requested
 	if shouldDeploy {
 		out.Status("Deploying agent...")

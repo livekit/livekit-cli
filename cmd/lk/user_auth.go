@@ -19,6 +19,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -727,8 +729,19 @@ func resolveProjectRef(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 			// A LiveKit Cloud URL names a project.
 			return namedUserProject(ctx, conf, user, sourceFlag, from+" "+url, ", or --legacy-auth to use an API key for it", match)
 		}
-		// Another URL names a project only if it's one of the user's.
-		if p := match(); p != nil {
+		// Another URL names a project only if it's one of the user's. A
+		// miss refreshes the user's projects, which may be newer than the
+		// cache, except for a loopback URL: that's a local server, never a
+		// project, and is often set in the shell for every command. An
+		// agent run looks its URL up itself (see envCredentialsUsed).
+		p := match()
+		if p == nil && !isLoopbackURL(url) && !envCredentialsUsed {
+			var err error
+			if p, err = findUserProject(ctx, conf, user, match); err != nil {
+				return "", cloudAPIError(err)
+			}
+		}
+		if p != nil {
 			announceUserProject(p, sourceFlag)
 			return p.ProjectId, nil
 		}
@@ -806,6 +819,21 @@ func projectURLSetting(cmd *cli.Command) (url string, fromEnv bool) {
 		return "", false
 	}
 	return root.String("url"), urlEnv.fromEnv
+}
+
+// isLoopbackURL reports whether rawURL's host is this machine: localhost, a
+// loopback address, or the unspecified address a local server listens on.
+func isLoopbackURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
 }
 
 // envURLUsed records that LIVEKIT_URL picked this run's project, and
@@ -906,7 +934,13 @@ func findConfigProject(conf *config.CLIConfig, name string) *config.ProjectConfi
 // project of theirs.
 func userProjectForEntry(user *config.UserConfig, lp *config.ProjectConfig) *config.UserProjectConfig {
 	if lp.ProjectId != "" {
-		return user.FindProject(lp.ProjectId)
+		// By ID alone: FindProject would also take it for a name or alias.
+		for i := range user.Projects {
+			if user.Projects[i].ProjectId == lp.ProjectId {
+				return &user.Projects[i]
+			}
+		}
+		return nil
 	}
 	if lp.URL == "" {
 		return nil
