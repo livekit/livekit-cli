@@ -78,14 +78,14 @@ deploy. To roll back, deploy an earlier version.`,
 			{
 				Name:      "list",
 				Usage:     "List the Agent Builder agents of a project",
-				UsageText: "lk agent builder list [--limit N] [--cursor CURSOR] --project PROJECT --user-auth",
+				UsageText: "lk agent builder list [--limit N] [--cursor CURSOR]",
 				Action:    listAgentBuilderAgents,
 				Flags:     []cli.Flag{limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get an Agent Builder agent, with its configuration in --json",
-				UsageText: "lk agent builder get AGENT_ID --project PROJECT --user-auth",
+				UsageText: "lk agent builder get AGENT_ID",
 				ArgsUsage: "AGENT_ID",
 				Action:    getAgentBuilderAgent,
 				Flags:     []cli.Flag{jsonFlag},
@@ -93,7 +93,7 @@ deploy. To roll back, deploy an earlier version.`,
 			{
 				Name:      "create",
 				Usage:     "Create an Agent Builder agent. It doesn't run until you deploy it",
-				UsageText: "lk agent builder create --name NAME [--config-file FILE] --project PROJECT --user-auth",
+				UsageText: "lk agent builder create --name NAME [--config-file FILE]",
 				Action:    createAgentBuilderAgent,
 				Flags: []cli.Flag{
 					&cli.StringFlag{
@@ -108,7 +108,7 @@ deploy. To roll back, deploy an earlier version.`,
 			{
 				Name:      "update",
 				Usage:     "Replace an Agent Builder agent's configuration, rename it, or both",
-				UsageText: "lk agent builder update AGENT_ID [--config-file FILE] [--name NAME] --project PROJECT --user-auth",
+				UsageText: "lk agent builder update AGENT_ID [--config-file FILE] [--name NAME]",
 				ArgsUsage: "AGENT_ID",
 				Action:    updateAgentBuilderAgent,
 				Flags: []cli.Flag{
@@ -123,7 +123,7 @@ deploy. To roll back, deploy an earlier version.`,
 			{
 				Name:      "deploy",
 				Usage:     "Deploy an Agent Builder agent's current configuration, or an earlier version to roll back",
-				UsageText: "lk agent builder deploy AGENT_ID [--version VERSION_ID] [--wait] --project PROJECT --user-auth",
+				UsageText: "lk agent builder deploy AGENT_ID [--version VERSION_ID] [--wait]",
 				ArgsUsage: "AGENT_ID",
 				Action:    deployAgentBuilderAgent,
 				Flags: []cli.Flag{
@@ -138,7 +138,7 @@ deploy. To roll back, deploy an earlier version.`,
 			{
 				Name:      "download",
 				Usage:     "Download the agent code that LiveKit generates from an Agent Builder agent version",
-				UsageText: "lk agent builder download AGENT_ID [--version VERSION_ID] [--output FILE | --unzip DIR] --project PROJECT --user-auth",
+				UsageText: "lk agent builder download AGENT_ID [--version VERSION_ID] [--output FILE | --unzip DIR]",
 				Description: `Downloads a zip with src/agent.py, pyproject.toml, .env.example, a
 Dockerfile and the project docs, so that you can run and change the agent
 yourself. The code holds every header value of the configuration, so it
@@ -161,7 +161,7 @@ by you.`,
 			{
 				Name:      "delete",
 				Usage:     "Delete an Agent Builder agent, its versions and its deployment",
-				UsageText: "lk agent builder delete AGENT_ID --project PROJECT --user-auth",
+				UsageText: "lk agent builder delete AGENT_ID",
 				ArgsUsage: "AGENT_ID",
 				Action:    deleteAgentBuilderAgent,
 				Flags:     []cli.Flag{jsonFlag},
@@ -169,7 +169,7 @@ by you.`,
 			{
 				Name:      "versions",
 				Usage:     "List the versions of an Agent Builder agent, newest first",
-				UsageText: "lk agent builder versions AGENT_ID [--limit N] [--cursor CURSOR] --project PROJECT --user-auth",
+				UsageText: "lk agent builder versions AGENT_ID [--limit N] [--cursor CURSOR]",
 				ArgsUsage: "AGENT_ID",
 				Action:    listAgentBuilderAgentVersions,
 				Flags:     []cli.Flag{limitFlag, cursorFlag, jsonFlag},
