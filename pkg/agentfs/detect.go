@@ -20,10 +20,30 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 	"github.com/pelletier/go-toml/v2"
 )
+
+type Language string
+
+const (
+	LanguageAuto   Language = ""
+	LanguagePython Language = "python"
+	LanguageNode   Language = "node"
+)
+
+func ParseLanguage(s string) (Language, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case string(LanguagePython):
+		return LanguagePython, nil
+	case string(LanguageNode):
+		return LanguageNode, nil
+	default:
+		return "", fmt.Errorf("unsupported language %q (expected one of: python, node)", s)
+	}
+}
 
 type ProjectType string
 
@@ -75,21 +95,22 @@ func (p ProjectType) DefaultEntrypoint() string {
 	}
 }
 
-func DetectProjectType(dir fs.FS) (ProjectType, error) {
-	// Node.js detection
+func detectNodeProjectType(dir fs.FS) (ProjectType, bool) {
 	if util.FileExists(dir, "package.json") {
-		return ProjectTypeNode, nil
+		return ProjectTypeNode, true
 	}
+	return ProjectTypeUnknown, false
+}
 
-	// Python detection
+func detectPythonProjectType(dir fs.FS) (ProjectType, bool) {
 	if util.FileExists(dir, "uv.lock") {
-		return ProjectTypePythonUV, nil
+		return ProjectTypePythonUV, true
 	}
 	if util.FileExists(dir, "poetry.lock") || util.FileExists(dir, "Pipfile.lock") {
-		return ProjectTypePythonPip, nil // We can treat as pip-compatible
+		return ProjectTypePythonPip, true // We can treat as pip-compatible
 	}
 	if util.FileExists(dir, "requirements.txt") {
-		return ProjectTypePythonPip, nil
+		return ProjectTypePythonPip, true
 	}
 	if util.FileExists(dir, "pyproject.toml") {
 		data, err := fs.ReadFile(dir, "pyproject.toml")
@@ -98,45 +119,92 @@ func DetectProjectType(dir fs.FS) (ProjectType, error) {
 			if err := toml.Unmarshal(data, &doc); err == nil {
 				if tool, ok := doc["tool"].(map[string]any); ok {
 					if _, hasPoetry := tool["poetry"]; hasPoetry {
-						return ProjectTypePythonPip, nil
+						return ProjectTypePythonPip, true
 					}
 					if _, hasPdm := tool["pdm"]; hasPdm {
-						return ProjectTypePythonPip, nil
+						return ProjectTypePythonPip, true
 					}
 					if _, hasHatch := tool["hatch"]; hasHatch {
-						return ProjectTypePythonPip, nil
+						return ProjectTypePythonPip, true
 					}
 					if _, hasUv := tool["uv"]; hasUv {
-						return ProjectTypePythonUV, nil
+						return ProjectTypePythonUV, true
 					}
 				}
 			}
 		}
 		// Default to pip if pyproject.toml is present but not informative
-		return ProjectTypePythonPip, nil
+		return ProjectTypePythonPip, true
 	}
+	return ProjectTypeUnknown, false
+}
 
-	return ProjectTypeUnknown, errors.New("expected package.json, requirements.txt, pyproject.toml, or lock files")
+func DetectProjectType(dir fs.FS) (ProjectType, error) {
+	return DetectProjectTypeForLanguage(dir, LanguageAuto)
+}
+
+func DetectProjectTypeForLanguage(dir fs.FS, lang Language) (ProjectType, error) {
+	switch lang {
+	case LanguageAuto:
+		if pt, ok := detectNodeProjectType(dir); ok {
+			return pt, nil
+		}
+		if pt, ok := detectPythonProjectType(dir); ok {
+			return pt, nil
+		}
+		return ProjectTypeUnknown, errors.New("expected package.json, requirements.txt, pyproject.toml, or lock files")
+	case LanguagePython:
+		if pt, ok := detectPythonProjectType(dir); ok {
+			return pt, nil
+		}
+		return ProjectTypeUnknown, errors.New("no Python project detected (expected pyproject.toml, requirements.txt, uv.lock, poetry.lock, or Pipfile.lock)")
+	case LanguageNode:
+		if pt, ok := detectNodeProjectType(dir); ok {
+			return pt, nil
+		}
+		return ProjectTypeUnknown, errors.New("no Node.js project detected (expected package.json)")
+	default:
+		return ProjectTypeUnknown, fmt.Errorf("unsupported language %q (expected one of: python, node)", lang)
+	}
 }
 
 // DetectProjectRoot walks up from dir to find a directory containing project
 // files (pyproject.toml, requirements.txt, package.json, etc). Returns the
 // absolute path to the project root and the detected project type.
 func DetectProjectRoot(dir string) (string, ProjectType, error) {
+	return DetectProjectRootForLanguage(dir, LanguageAuto)
+}
+
+// DetectProjectRootForLanguage walks up from dir to find a directory containing
+// project files matching lang (or any supported language when lang is LanguageAuto).
+func DetectProjectRootForLanguage(dir string, lang Language) (string, ProjectType, error) {
+	switch lang {
+	case LanguageAuto, LanguagePython, LanguageNode:
+	default:
+		return "", ProjectTypeUnknown, fmt.Errorf("unsupported language %q (expected one of: python, node)", lang)
+	}
+
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", ProjectTypeUnknown, err
 	}
 
 	for {
-		pt, err := DetectProjectType(os.DirFS(absDir))
+		pt, err := DetectProjectTypeForLanguage(os.DirFS(absDir), lang)
 		if err == nil {
 			return absDir, pt, nil
 		}
 
 		parent := filepath.Dir(absDir)
 		if parent == absDir {
-			return "", ProjectTypeUnknown, fmt.Errorf("could not detect project type in %s or any parent directory", dir)
+			switch lang {
+			case LanguagePython:
+				return "", ProjectTypeUnknown, fmt.Errorf("could not detect Python project in %s or any parent directory", dir)
+			case LanguageNode:
+				return "", ProjectTypeUnknown, fmt.Errorf("could not detect Node.js project in %s or any parent directory", dir)
+			default:
+				return "", ProjectTypeUnknown, fmt.Errorf("could not detect project type in %s or any parent directory", dir)
+			}
 		}
 		absDir = parent
 	}

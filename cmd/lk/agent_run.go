@@ -97,11 +97,14 @@ func init() {
 	AgentCommands[0].Commands = append(AgentCommands[0].Commands, startCommand, devCommand)
 }
 
-var agentRunFlags = []cli.Flag{
-	&cli.StringFlag{
-		Name:  "log-level",
-		Usage: "Log `LEVEL`. One of TRACE, DEBUG, INFO, WARN, ERROR, plus CRITICAL for Python and FATAL for Node.js.",
-	},
+func agentRunFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.StringFlag{
+			Name:  "log-level",
+			Usage: "Log `LEVEL`. One of TRACE, DEBUG, INFO, WARN, ERROR, plus CRITICAL for Python and FATAL for Node.js.",
+		},
+		agentLanguageFlag(),
+	}
 }
 
 // agentCredentialsHelp is the part of the run commands' help that says where
@@ -128,7 +131,7 @@ var startCommand = &cli.Command{
 	Usage:       "Run an agent locally in production mode",
 	Description: agentCredentialsHelp,
 	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
-	Flags:       agentRunFlags,
+	Flags:       agentRunFlags(),
 	Action:      runAgentStart,
 	// Leaf command whose positional arg is an entrypoint file. Drop the implicit
 	// `help` subcommand so shell completion returns nothing for the positional,
@@ -141,7 +144,7 @@ var devCommand = &cli.Command{
 	Usage:       "Run an agent locally with hot reload",
 	Description: agentCredentialsHelp,
 	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
-	Flags: append(agentRunFlags,
+	Flags: append(agentRunFlags(),
 		&cli.BoolFlag{
 			Name:  "no-reload",
 			Usage: "Disable auto-reload on file changes.",
@@ -298,7 +301,7 @@ func runAgentStart(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
+	out.Statusf("%s %s agent (%s in %s)", agentLanguageVerb(cmd), projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 
 	credsEnv, err := resolveCredentials(ctx, cmd, projectDir)
 	if err != nil {
@@ -397,7 +400,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
+	out.Statusf("%s %s agent (%s in %s)", agentLanguageVerb(cmd), projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 	if deployment == "" {
 		out.Statusf("Using production deployment %s", util.Warn("(agent will receive production traffic)"))
 	} else {

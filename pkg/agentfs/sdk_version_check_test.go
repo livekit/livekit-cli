@@ -238,6 +238,62 @@ source = { registry = "https://pypi.org/simple" }`,
 	}
 }
 
+func TestCheckSDKVersion_PolyglotProjectWithLanguageOverride(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"package.json": `{"name": "workspace-orchestrator", "private": true, "scripts": {"dev": "pnpm -r dev"}}`,
+		"pyproject.toml": `[project]
+name = "voice-agent"
+version = "0.1.0"
+dependencies = ["livekit-agents>=1.0"]`,
+		"uv.lock": `version = 1
+
+[[package]]
+name = "livekit-agents"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple" }`,
+		"agent.py": "print('hello')\n",
+	}
+	for filename, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
+			t.Fatalf("Failed to create test file %s: %v", filename, err)
+		}
+	}
+
+	settingsMap := map[string]string{
+		"python-min-sdk-version": "1.0.0",
+		"node-min-sdk-version":   "1.0.0",
+	}
+
+	// Auto-detection picks package.json (Node), which fails SDK check because @livekit/agents is absent.
+	autoPT, err := DetectProjectTypeForLanguage(os.DirFS(dir), LanguageAuto)
+	if err != nil {
+		t.Fatalf("DetectProjectTypeForLanguage(auto) unexpected error: %v", err)
+	}
+	if autoPT != ProjectTypeNode {
+		t.Fatalf("Expected auto project type %q, got %q", ProjectTypeNode, autoPT)
+	}
+	err = CheckSDKVersion(dir, autoPT, settingsMap)
+	if err == nil {
+		t.Fatalf("Expected CheckSDKVersion to fail for auto-detected node project")
+	}
+	if !contains(err.Error(), "package @livekit/agents not found") {
+		t.Fatalf("Expected error to contain %q, got: %v", "package @livekit/agents not found", err)
+	}
+
+	// Explicit python language selects python.uv and passes SDK version check against uv.lock.
+	pyPT, err := DetectProjectTypeForLanguage(os.DirFS(dir), LanguagePython)
+	if err != nil {
+		t.Fatalf("DetectProjectTypeForLanguage(python) unexpected error: %v", err)
+	}
+	if pyPT != ProjectTypePythonUV {
+		t.Fatalf("Expected python project type %q, got %q", ProjectTypePythonUV, pyPT)
+	}
+	if err := CheckSDKVersion(dir, pyPT, settingsMap); err != nil {
+		t.Fatalf("Expected CheckSDKVersion to pass for python.uv, got: %v", err)
+	}
+}
+
 func TestIsVersionSatisfied(t *testing.T) {
 	tests := []struct {
 		version    string

@@ -52,6 +52,13 @@ func forwardedArgs(cmd *cli.Command) []string {
 	return fwd
 }
 
+func agentLanguageVerb(cmd *cli.Command) string {
+	if cmd.IsSet("language") {
+		return "Using"
+	}
+	return "Detected"
+}
+
 func detectProject(cmd *cli.Command) (string, agentfs.ProjectType, string, error) {
 	entryArgs, _ := splitForwardedArgs(os.Args, cmd.Args().Slice())
 	var explicit string
@@ -71,9 +78,17 @@ func detectProject(cmd *cli.Command) (string, agentfs.ProjectType, string, error
 		detectFrom = filepath.Dir(absPath)
 	}
 
-	projectDir, projectType, err := agentfs.DetectProjectRoot(detectFrom)
+	lang, err := parseLanguageFlag(cmd)
 	if err != nil {
-		return "", "", "", noAgentError()
+		return "", "", "", err
+	}
+
+	projectDir, projectType, err := agentfs.DetectProjectRootForLanguage(detectFrom, lang)
+	if err != nil {
+		if lang == agentfs.LanguageAuto {
+			return "", "", "", noAgentError()
+		}
+		return "", "", "", err
 	}
 
 	if !projectType.IsPython() && !projectType.IsNode() {
