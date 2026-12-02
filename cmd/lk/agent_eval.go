@@ -32,9 +32,10 @@ import (
 // project's evals, its judge defaults and its session labels; the changes are
 // in agent_eval_writes.go. Evals exist only on LiveKit Cloud,
 // and only the Public API serves them, so every eval command requires
-// --user-auth and calls pkg/public directly. Like the other Public-API-only
-// groups, it is Hidden until a user signs in (see setUserAuthHidden). The
-// results of the evals are under `lk analytics` (analytics_evals.go).
+// --user-auth and calls pkg/public directly. It is unlisted until evals are
+// GA (DEVX-988): help, completion and the docs leave it out even after a user
+// signs in, and it still runs when typed (see setUserAuthHidden). The results
+// of the evals are under `lk analytics` (analytics_evals.go), unlisted too.
 func init() {
 	AgentCommands[0].Commands = append(AgentCommands[0].Commands, agentEvalCommand)
 }
@@ -44,7 +45,7 @@ var agentEvalCommand = &cli.Command{
 	Aliases:  []string{"evals"},
 	Usage:    "Manage the evals that score your agents' sessions on LiveKit Cloud (requires --user-auth)",
 	Hidden:   true,
-	Metadata: userAuthOnly,
+	Metadata: userAuthUnlisted,
 	Description: `An eval is a set of criteria that LiveKit checks on each finished live session
 of a project's agents, to score the session. A rule or a code check decides
 some criteria; an LLM judge answers the questions of the others.
