@@ -304,3 +304,17 @@ func IsAgentBuilderAgent(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && strings.HasPrefix(apiErr.Message, agentBuilderAgent)
 }
+
+// AgentBuilderID returns the ID of the Agent Builder agent that err, an
+// IsAgentBuilderAgent refusal, names in its google.rpc.ResourceInfo detail,
+// or "" when it names none.
+func AgentBuilderID(err error) string {
+	var info struct {
+		ResourceType string `json:"resourceType"`
+		ResourceName string `json:"resourceName"`
+	}
+	if !IsAgentBuilderAgent(err) || !errorDetail(err, "google.rpc.ResourceInfo", &info) || info.ResourceType != "Agent Builder agent" {
+		return ""
+	}
+	return info.ResourceName
+}

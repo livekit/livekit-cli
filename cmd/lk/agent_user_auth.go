@@ -250,7 +250,7 @@ func (a *userAuthAgentAPI) updateSecrets(ctx context.Context, agentID string, se
 	if violations := public.FieldViolations(err); len(violations) > 0 {
 		return secretsError(err, violations, set, remove)
 	}
-	return agentWriteError(err, agentID, projectAdmin)
+	return agentWriteError(err, agentID, projectAdmin, builderSecrets)
 }
 
 // secretsError is err, AgentService's refusal of the secrets in set and
@@ -305,7 +305,7 @@ func secretViolation(v public.FieldViolation, set []*livekit.AgentSecret, remove
 // may call.
 func (a *userAuthAgentAPI) RestartAgent(ctx context.Context, req *livekit.RestartAgentRequest) (*livekit.RestartAgentResponse, error) {
 	if err := a.client.RestartAgent(ctx, a.projectID, req.GetAgentId()); err != nil {
-		return nil, agentWriteError(err, req.GetAgentId(), projectWriter)
+		return nil, agentWriteError(err, req.GetAgentId(), projectWriter, builderRestart)
 	}
 	return &livekit.RestartAgentResponse{Success: true}, nil
 }
@@ -314,7 +314,7 @@ func (a *userAuthAgentAPI) RestartAgent(ctx context.Context, req *livekit.Restar
 // through AgentService, which a WRITE member may call.
 func (a *userAuthAgentAPI) RollbackAgent(ctx context.Context, req *livekit.RollbackAgentRequest) (*livekit.RollbackAgentResponse, error) {
 	if err := a.client.RollbackAgent(ctx, a.projectID, req.GetAgentId(), req.GetVersion()); err != nil {
-		return nil, agentWriteError(err, req.GetAgentId(), projectWriter)
+		return nil, agentWriteError(err, req.GetAgentId(), projectWriter, builderDeployVersion)
 	}
 	return &livekit.RollbackAgentResponse{Success: true}, nil
 }
@@ -328,7 +328,7 @@ func (a *userAuthAgentAPI) PromoteAgent(ctx context.Context, agentID, srcDeploym
 		return bridgeError(a.bridge.PromoteAgent(ctx, agentID, srcDeployment, dstDeployment))
 	}
 	if _, err := a.client.PromoteAgent(ctx, a.projectID, agentID, srcDeployment); err != nil {
-		return agentWriteError(err, agentID, projectWriter)
+		return agentWriteError(err, agentID, projectWriter, builderDeployVersion)
 	}
 	return nil
 }
@@ -337,20 +337,52 @@ func (a *userAuthAgentAPI) PromoteAgent(ctx context.Context, agentID, srcDeploym
 // AgentService, which lets only a project admin delete one.
 func (a *userAuthAgentAPI) DeleteAgent(ctx context.Context, req *livekit.DeleteAgentRequest) (*livekit.DeleteAgentResponse, error) {
 	if err := a.client.DeleteAgent(ctx, a.projectID, req.GetAgentId(), req.GetDeployment()); err != nil {
-		return nil, agentWriteError(err, req.GetAgentId(), projectAdmin)
+		return nil, agentWriteError(err, req.GetAgentId(), projectAdmin, builderDelete)
 	}
 	return &livekit.DeleteAgentResponse{Success: true}, nil
 }
 
 // agentWriteError is agentServiceError, except that AgentService's refusal
-// to restart, roll back, promote or delete an Agent Builder agent, or to
-// change its secrets, says where to do it instead.
-func agentWriteError(err error, agentID, who string) error {
+// of a write to agentID, an Agent Builder agent, reads as builderError words
+// it, with instead.
+func agentWriteError(err error, agentID, who string, instead builderWrite) error {
 	if public.IsAgentBuilderAgent(err) {
-		return fmt.Errorf("agent %s is an Agent Builder agent: manage it in Agent Builder, "+
-			"in the LiveKit Cloud dashboard (%w)", agentID, err)
+		return builderError(err, agentID, instead)
 	}
 	return agentServiceError(err, who)
+}
+
+// builderWrite is what lk says to do instead of a write that AgentService
+// refuses for an Agent Builder agent, given its Agent Builder ID: the lk
+// agent builder command that makes the write, or that there is none.
+type builderWrite func(builderID string) string
+
+func builderDeployVersion(id string) string {
+	return "; deploy one of its versions with `lk agent builder deploy " + id + " --version VERSION_ID`"
+}
+
+func builderDelete(id string) string {
+	return "; delete it with `lk agent builder delete " + id + "`"
+}
+
+func builderSecrets(id string) string {
+	return "; update its secrets with `lk agent builder update-secrets " + id + "`"
+}
+
+func builderRestart(string) string {
+	return ", which the API can't restart"
+}
+
+// builderError is err, AgentService's refusal of a write to agentID, an
+// Agent Builder agent, worded with the Agent Builder agent's ID, which err
+// names, and instead. The Public API's words name its own RPC, which an lk
+// user doesn't call, so they stay in the error that it wraps.
+func builderError(err error, agentID string, instead builderWrite) error {
+	id := public.AgentBuilderID(err)
+	if id == "" {
+		id = "AGENT_ID"
+	}
+	return &rewordedError{msg: fmt.Sprintf("agent %s is Agent Builder agent %s%s", agentID, id, instead(id)), err: err}
 }
 
 // GetClientSettings reads the project's settings for creating and deploying
