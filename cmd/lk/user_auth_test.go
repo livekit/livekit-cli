@@ -183,12 +183,14 @@ func TestMatchProjectRef(t *testing.T) {
 	user := &config.UserConfig{Projects: []config.UserProjectConfig{
 		{ProjectId: "p_a", Name: "Alpha", Alias: "alpha", Subdomain: "alpha-xyz"},
 		{ProjectId: "p_b", Name: "Beta", Alias: "beta", URL: "wss://beta-xyz.livekit.cloud"},
+		{ProjectId: "p_dev", Name: "p_archived"},
 	}}
 	conf := &config.CLIConfig{Projects: []config.ProjectConfig{
 		{Name: "by-id", ProjectId: "p_b"},
 		{Name: "by-url", URL: "wss://alpha-xyz.livekit.cloud"},
 		{Name: "by-url-field", URL: "wss://beta-xyz.livekit.cloud"},
 		{Name: "elsewhere", ProjectId: "p_other"},
+		{Name: "archived", ProjectId: "p_archived"},
 		// A user project's name wins over a CLI config entry's.
 		{Name: "alpha", ProjectId: "p_b"},
 		// A self-hosted server whose first hostname label is a Cloud
@@ -203,6 +205,7 @@ func TestMatchProjectRef(t *testing.T) {
 		"by-url":       "p_a",
 		"by-url-field": "p_b",
 		"elsewhere":    "",
+		"archived":     "",
 		"lab":          "",
 		"nope":         "",
 	}
