@@ -37,6 +37,11 @@ exec lk --user-auth project member list
 stderr '^Using project \[two\]$'
 cd ..
 
+# The webhook delivery --url must not shadow the global LIVEKIT_URL.
+env LIVEKIT_URL=ws://two.test
+respond PATCH http://publicapi.test/v0/projects/p_2/webhooks/wh_1 200 '{"webhook":{"id":"wh_1","name":"new"}}'
+exec lk --user-auth project webhook update wh_1 --name new
+
 requests
 cmp stdout want-requests
 
@@ -80,3 +85,4 @@ GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_3/members bearer=st_1 project=p_3
 GET http://publicapi.test/v0/projects/p_2/members bearer=st_1 project=p_2
 GET http://publicapi.test/v0/projects/p_2/members bearer=st_1 project=p_2
+PATCH http://publicapi.test/v0/projects/p_2/webhooks/wh_1 bearer=st_1 project=p_2
