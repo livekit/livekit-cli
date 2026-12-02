@@ -255,13 +255,20 @@ func (a *userAuthAgentAPI) updateSecrets(ctx context.Context, agentID string, se
 
 // secretsError is err, AgentService's refusal of the secrets in set and
 // remove, with a line for each of its violations that names the secret by
-// name, not by its index in the request.
+// name, not by its index in the request. Violations that read the same, such
+// as one for each copy of a secret named twice, get one line.
 func secretsError(err error, violations []public.FieldViolation, set []*livekit.AgentSecret, remove []string) error {
 	var b strings.Builder
 	b.WriteString("invalid secrets:")
+	seen := make(map[string]bool, len(violations))
 	for _, v := range violations {
+		line := secretViolation(v, set, remove)
+		if seen[line] {
+			continue
+		}
+		seen[line] = true
 		b.WriteString("\n  ")
-		b.WriteString(secretViolation(v, set, remove))
+		b.WriteString(line)
 	}
 	return &rewordedError{msg: b.String(), err: err}
 }
