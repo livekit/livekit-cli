@@ -1,0 +1,59 @@
+# user list picks its project like every other project-scoped command:
+# here from livekit.toml, over the default project. --workspace alone lists
+# the workspace's users without a project.
+respond GET http://publicapi.test/v0/users?projectId=p_2 200 '{"items":[{"id":"u_two","email":"two@example.com"}]}'
+respond GET http://publicapi.test/v0/users?workspaceId=w_1 200 '{"items":[{"id":"u_ws","email":"ws@example.com"}]}'
+
+cd agent
+exec lk --user-auth user list
+stdout 'two@example.com'
+stderr '^Using project \[two\]$'
+
+exec lk --user-auth user list --workspace w_1
+stdout 'ws@example.com'
+! stderr 'Using project'
+cd ..
+
+# project delete deletes only a project named on the command line, now
+# including by --subdomain. With none named it doesn't infer one from
+# livekit.toml or the default project: non-interactive, it asks for --project.
+respond DELETE http://publicapi.test/v0/projects/p_2 200 '{}'
+exec lk --user-auth --yes --subdomain two project delete
+stderr '^Deleted project p_2$'
+
+cd agent
+! exec lk --user-auth --yes project delete
+stderr '^multiple projects available; set --project in non-interactive mode$'
+cd ..
+
+requests
+cmp stdout want-requests
+
+-- agent/livekit.toml --
+[project]
+subdomain = "two"
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+    workspaces:
+      - workspace_id: w_1
+        name: ws
+        alias: ws
+-- want-requests --
+GET http://publicapi.test/v0/users bearer=st_1
+GET http://publicapi.test/v0/users bearer=st_1
+DELETE http://publicapi.test/v0/projects/p_2 bearer=st_1 project=p_2
