@@ -272,11 +272,9 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 "secrets", "versions", "rollback", and the rest manage it.`,
 			Commands: []*cli.Command{
 				{
-					Name:  "init",
-					Usage: "Create a new agent project from a template",
-					Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-						return createAgentClientWithOpts(ctx, cmd, confirmProject)
-					},
+					Name:   "init",
+					Usage:  "Create a new agent project from a template",
+					Before: createInitAgentClient,
 					Action: initAgent,
 					Flags: []cli.Flag{
 						&cli.StringFlag{
@@ -547,20 +545,39 @@ func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, 
 	return createAgentClientWithOpts(ctx, cmd)
 }
 
+// createAgentClientWithOpts is the Before of the commands whose argument is
+// an existing agent's directory. The directory comes first: resolving the
+// project reads (and caches, see requireConfig) the livekit.toml in it, which
+// must be that agent's rather than the current directory's.
 func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
-	var err error
-
-	// The working directory comes first: resolving the project reads (and
-	// caches, see requireConfig) the livekit.toml in it, which must be the
-	// requested agent's rather than the current directory's.
 	if cmd.NArg() > 0 {
 		workingDir = cmd.Args().First()
 	}
-
 	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
 		return ctx, err
 	}
+	return createAgentClientForDir(ctx)
+}
 
+// createInitAgentClient is the Before of `agent init`, whose argument names
+// the directory it creates. The project comes from the current directory, as
+// for an agent made there; then the new agent's directory becomes the working
+// directory, without the current directory's livekit.toml, which belongs to
+// another agent.
+func createInitAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if _, err := requireProjectForSDK(ctx, cmd, confirmProject); err != nil {
+		return ctx, err
+	}
+	if cmd.NArg() > 0 {
+		workingDir = cmd.Args().First()
+		lkConfig = nil
+	}
+	return createAgentClientForDir(ctx)
+}
+
+// createAgentClientForDir creates agentsClient for the resolved project,
+// once it's checked against the livekit.toml in workingDir, if any.
+func createAgentClientForDir(ctx context.Context) (context.Context, error) {
 	// If a project has been manually selected that conflicts with the agent's config,
 	// or if the config file is malformed, this is an error. If the config does not exist,
 	// we assume it gets created later.
@@ -1276,9 +1293,11 @@ func updateAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if resp.Success {
+		// The agent's config is unchanged, so there's nothing to save: saving
+		// it to the current directory would overwrite another agent's when
+		// the agent's directory was given.
 		out.Statusf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID))
-		err = lkConfig.SaveTOMLFile("", tomlFilename)
-		return err
+		return nil
 	}
 
 	return fmt.Errorf("failed to update agent: %s", resp.Message)
