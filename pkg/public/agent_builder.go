@@ -26,6 +26,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/livekit/protocol/livekit"
+
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 )
 
@@ -149,6 +151,31 @@ func (c *Client) DeployAgentBuilderAgent(ctx context.Context, projectID, agentBu
 // DeleteAgentBuilderAgent deletes an Agent Builder agent, its versions and its deployment.
 func (c *Client) DeleteAgentBuilderAgent(ctx context.Context, projectID, agentBuilderAgentID string) error {
 	resp, err := c.gen.AgentBuilderServiceDeleteAgentWithResponse(ctx, projectID, agentBuilderAgentID)
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// UpdateAgentBuilderAgentSecrets sets the secrets in set and removes the
+// secrets named in remove, on an Agent Builder agent. The agent's other
+// secrets keep their values. The update makes no version and doesn't deploy,
+// but it restarts the agent. An Agent Builder agent reads only environment
+// secrets, so the API refuses a file secret.
+func (c *Client) UpdateAgentBuilderAgentSecrets(ctx context.Context, projectID, agentBuilderAgentID string, set []*livekit.AgentSecret, remove []string) error {
+	body := oapi.AgentBuilderServiceUpdateAgentSecretsJSONRequestBody{}
+	if len(set) > 0 {
+		values := make([]oapi.LivekitPublicapiAgentsV1AgentSecretValue, len(set))
+		for i, secret := range set {
+			kind := oapi.LivekitAgentSecretKind(secret.GetKind().String())
+			values[i] = oapi.LivekitPublicapiAgentsV1AgentSecretValue{Name: &secret.Name, Value: &secret.Value, Kind: &kind}
+		}
+		body.Set = &values
+	}
+	if len(remove) > 0 {
+		body.Remove = &remove
+	}
+	resp, err := c.gen.AgentBuilderServiceUpdateAgentSecretsWithResponse(ctx, projectID, agentBuilderAgentID, body)
 	if err != nil {
 		return err
 	}

@@ -468,6 +468,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsUpdateResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsDeleteResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+:deploy$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsDeployResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/secrets$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/versions$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentVersionsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/code-url$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsGetCodeURLResponse) }},
 	// The signed URL of an Agent Builder agent's code answers a zip, not JSON.

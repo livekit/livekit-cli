@@ -28,9 +28,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/urfave/cli/v3"
+
+	lkproto "github.com/livekit/protocol/livekit"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
@@ -157,6 +160,30 @@ by you.`,
 						Usage: "Unpack the zip into `DIR`, which must be empty or not exist, instead of writing it",
 					},
 				},
+			},
+			{
+				Name:      "update-secrets",
+				Usage:     "Set or remove an Agent Builder agent's secrets (restarts the agent)",
+				UsageText: "lk agent builder update-secrets AGENT_ID [--secrets KEY=VALUE ...] [--secrets-file FILE] [--remove NAME ...]",
+				Description: `Sets the secrets that you pass and removes the ones that --remove names.
+The agent's other secrets keep their values. The agent reads its secrets
+as environment variables. The update makes no version and doesn't
+deploy, but the agent restarts to read them.`,
+				ArgsUsage: "AGENT_ID",
+				Action:    updateAgentBuilderAgentSecrets,
+				Flags: []cli.Flag{
+					secretsFlag,
+					secretsFileFlag,
+					ignoreEmptySecretsFlag,
+					&cli.StringSliceFlag{
+						Name:  "remove",
+						Usage: "`NAME` of a secret to remove. Repeat the flag for each secret",
+					},
+					jsonFlag,
+				},
+				// Secrets may hold commas, so each --secrets value is taken
+				// whole, as in lk agent update-secrets.
+				DisableSliceFlagSeparator: true,
 			},
 			{
 				Name:      "delete",
@@ -343,6 +370,32 @@ func deleteAgentBuilderAgent(ctx context.Context, cmd *cli.Command) error {
 		return cloudOnlyAPIError(err)
 	}
 	return util.RenderAction(out, cmd.Bool("json"), "agentId", id, "deleted", fmt.Sprintf("Deleted Agent Builder agent %s", util.Accented(id)))
+}
+
+func updateAgentBuilderAgentSecrets(ctx context.Context, cmd *cli.Command) error {
+	id, err := requireArg(cmd, "Agent Builder agent ID")
+	if err != nil {
+		return err
+	}
+	set, err := requireSecrets(ctx, cmd, false, true)
+	if err != nil {
+		return err
+	}
+	// requireSecrets returns them in map order; send them by name.
+	slices.SortFunc(set, func(a, b *lkproto.AgentSecret) int { return cmp.Compare(a.Name, b.Name) })
+	remove := cmd.StringSlice("remove")
+	if len(set) == 0 && len(remove) == 0 {
+		return errors.New("nothing to update: pass --secrets, --secrets-file or --remove")
+	}
+	client, projectID, err := builderProject(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	if err := client.UpdateAgentBuilderAgentSecrets(ctx, projectID, id, set, remove); err != nil {
+		return cloudOnlyAPIError(err)
+	}
+	return util.RenderAction(out, cmd.Bool("json"), "agentId", id, "secretsUpdated",
+		fmt.Sprintf("Updated the secrets of Agent Builder agent %s. It restarts to read them", util.Accented(id)))
 }
 
 func listAgentBuilderAgentVersions(ctx context.Context, cmd *cli.Command) error {

@@ -25,6 +25,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/livekit/protocol/livekit"
 )
 
 // recordingServer answers every request with status and body, and records
@@ -204,4 +206,25 @@ func TestDownloadAgentBuilderAgentCodeErrors(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "secret")
 	assert.Contains(t, err.Error(), "download agent code: ")
+}
+
+func TestUpdateAgentBuilderAgentSecretsBody(t *testing.T) {
+	c, req, body := recordingServer(t, http.StatusOK, `{}`)
+	err := c.UpdateAgentBuilderAgentSecrets(context.Background(), "p_1", "AB_1", []*livekit.AgentSecret{
+		{Name: "API_TOKEN", Value: []byte("t0k"), Kind: livekit.AgentSecretKind_AGENT_SECRET_KIND_ENVIRONMENT},
+	}, []string{"OLD"})
+	require.NoError(t, err)
+	assert.Equal(t, http.MethodPatch, req.Method)
+	assert.Equal(t, "/v0/projects/p_1/agent-builder/agents/AB_1/secrets", req.URL.Path)
+	// The value travels base64-encoded, as protojson writes bytes.
+	assert.JSONEq(t, `{"set":[{"name":"API_TOKEN","value":"dDBr","kind":"AGENT_SECRET_KIND_ENVIRONMENT"}],"remove":["OLD"]}`, *body)
+
+	c, _, body = recordingServer(t, http.StatusOK, `{}`)
+	require.NoError(t, c.UpdateAgentBuilderAgentSecrets(context.Background(), "p_1", "AB_1", nil, []string{"OLD"}))
+	assert.JSONEq(t, `{"remove":["OLD"]}`, *body, "no set without secrets to set")
+
+	c, _, _ = recordingServer(t, http.StatusBadRequest, `{"code":3,"message":"secrets are invalid; this error's details name each field that is wrong",`+
+		`"details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"set[0].kind","description":"must be AGENT_SECRET_KIND_ENVIRONMENT"}]}]}`)
+	err = c.UpdateAgentBuilderAgentSecrets(context.Background(), "p_1", "AB_1", []*livekit.AgentSecret{{Name: "f", Value: []byte("x"), Kind: livekit.AgentSecretKind_AGENT_SECRET_KIND_FILE}}, nil)
+	assert.Equal(t, []FieldViolation{{Field: "set[0].kind", Description: "must be AGENT_SECRET_KIND_ENVIRONMENT"}}, FieldViolations(err))
 }
