@@ -427,6 +427,19 @@ func TestIsAgentBuilderAgent(t *testing.T) {
 	assert.False(t, IsAgentBuilderAgent(&APIError{Status: http.StatusNotFound, Message: "agent not found"}))
 }
 
+// AgentService's refusal of a write to an Agent Builder agent names the
+// Agent Builder agent in a ResourceInfo detail.
+func TestAgentBuilderID(t *testing.T) {
+	c, _ := telephonyServer(t, http.StatusBadRequest,
+		`{"code":9,"message":"agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent","details":[`+
+			`{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}`)
+	err := c.DeleteAgent(context.Background(), "p_1", "CA_1", "")
+	assert.Equal(t, "AB_1", AgentBuilderID(err))
+
+	assert.Empty(t, AgentBuilderID(&APIError{Status: http.StatusBadRequest, Message: "agent is an Agent Builder agent, which the API can't restart"}))
+	assert.Empty(t, AgentBuilderID(&APIError{Status: http.StatusNotFound, Message: "agent not found"}))
+}
+
 func TestPromoteAgentMissingVersion(t *testing.T) {
 	c, _ := telephonyServer(t, http.StatusOK, `{}`)
 	_, err := c.PromoteAgent(context.Background(), "p_1", "CA_1", "staging")

@@ -1,7 +1,7 @@
 # Under --user-auth, AgentService's refusals of an agent write read as lk's
 # own: a member whose role is too low hears which role the command needs, not
 # that they lack access to the project; invalid secrets get a line each, by
-# name; and an Agent Builder agent points at Agent Builder.
+# name; and an Agent Builder agent points at lk agent builder.
 env LK_AGENTS_URL=http://agents.test
 
 # A READ member can't restart; a WRITE member can't delete or change secrets.
@@ -30,27 +30,37 @@ respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"c
 ! exec lk --user-auth agent update-secrets --id CA_1 --secrets 1KEY=support
 cmp stderr want-invalid-secrets
 
-# An Agent Builder agent: AgentService refuses every write, and lk says to
-# manage it in Agent Builder, with the Public API's words.
+# An Agent Builder agent: AgentService refuses every write, with the
+# Agent Builder agent's ID in a detail, and lk names the lk agent builder
+# command that makes the write instead, or says that the API can't make it.
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 400 '{"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
 ! exec lk --user-auth agent rollback --id CA_1 --version v1
-stderr '^unable to rollback agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService\.DeployAgent\)$'
+stderr '^unable to rollback agent: agent CA_1 is Agent Builder agent AB_1; deploy one of its versions with `lk agent builder deploy AB_1 --version VERSION_ID`$'
+! stderr AgentBuilderService
 
-respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart 400 '{"code":9,"message":"agent is an Agent Builder agent; manage it in Agent Builder","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:promote 400 '{"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+! exec lk --user-auth agent promote --id CA_1 --deployment staging
+stderr 'agent CA_1 is Agent Builder agent AB_1; deploy one of its versions with `lk agent builder deploy AB_1 --version VERSION_ID`$'
+
+respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart 400 '{"code":9,"message":"agent is an Agent Builder agent, which the API can''t restart","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
 ! exec lk --user-auth agent restart --id CA_1
-stderr '^unable to restart agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+stderr '^unable to restart agent: agent CA_1 is Agent Builder agent AB_1, which the API can''t restart$'
 
-respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"code":9,"message":"agent is an Agent Builder agent; manage it in Agent Builder","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"code":9,"message":"agent is an Agent Builder agent; update its secrets with AgentBuilderService.UpdateAgentSecrets","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
 ! exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t
-stderr '^unable to update agent secrets: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+stderr '^unable to update agent secrets: agent CA_1 is Agent Builder agent AB_1; update its secrets with `lk agent builder update-secrets AB_1`$'
 
 # update changes the secrets, or, with none, restarts the agent.
 cd agent
 ! exec lk --user-auth agent update --secrets API_TOKEN=s3cr3t
-stderr '^unable to update agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+stderr '^unable to update agent: agent CA_1 is Agent Builder agent AB_1; update its secrets with `lk agent builder update-secrets AB_1`$'
 ! exec lk --user-auth agent update
-stderr '^unable to update agent: agent CA_1 is an Agent Builder agent: manage it in Agent Builder, in the LiveKit Cloud dashboard \(agent is an Agent Builder agent; manage it in Agent Builder\)$'
+stderr '^unable to update agent: agent CA_1 is Agent Builder agent AB_1, which the API can''t restart$'
 cd ..
+
+respond DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 400 '{"code":9,"message":"agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent","details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}'
+! exec lk --user-auth agent delete --id CA_1 --yes
+stderr 'agent CA_1 is Agent Builder agent AB_1; delete it with `lk agent builder delete AB_1`$'
 
 # Any other refusal is as the Public API words it.
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 404 '{"code":5,"message":"version not found"}'
@@ -90,8 +100,10 @@ PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 proj
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/agents/CA_1:promote bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
+DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1

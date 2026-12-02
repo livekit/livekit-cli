@@ -345,20 +345,45 @@ func TestSecretsError(t *testing.T) {
 	require.ErrorIs(t, err, refusal)
 }
 
-// A write to an Agent Builder agent points at Agent Builder. Other errors
-// read as agentServiceError words them.
+// A write to an Agent Builder agent points at the lk agent builder command
+// that makes it. Other errors read as agentServiceError words them.
 func TestAgentWriteError(t *testing.T) {
-	builder := &public.APIError{Status: http.StatusBadRequest, Message: "agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent"}
-	err := agentWriteError(builder, "CA_1", projectAdmin)
-	require.EqualError(t, err, "agent CA_1 is an Agent Builder agent: manage it in Agent Builder, "+
-		"in the LiveKit Cloud dashboard (agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent)")
+	// The Public API names the Agent Builder agent in a ResourceInfo detail.
+	err := agentWriteError(builderRefusal(t, "agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent", "AB_1"), "CA_1", projectAdmin, builderDelete)
+	require.EqualError(t, err, "agent CA_1 is Agent Builder agent AB_1; delete it with `lk agent builder delete AB_1`")
+	require.True(t, public.IsAgentBuilderAgent(err))
+
+	// Without the detail, lk names no ID.
+	builder := &public.APIError{Status: http.StatusBadRequest, Code: 9, Message: "agent is an Agent Builder agent; delete it with AgentBuilderService.DeleteAgent"}
+	err = agentWriteError(builder, "CA_1", projectAdmin, builderDelete)
+	require.EqualError(t, err, "agent CA_1 is Agent Builder agent AGENT_ID; delete it with `lk agent builder delete AGENT_ID`")
 	require.ErrorIs(t, err, builder)
 
 	lacksRole := &public.APIError{Status: http.StatusForbidden, Message: "this needs WRITE on the project"}
-	require.EqualError(t, agentWriteError(lacksRole, "CA_1", projectWriter),
+	require.EqualError(t, agentWriteError(lacksRole, "CA_1", projectWriter, builderRestart),
 		"signed in, this command needs write access to the project. "+
 			"A project API key also works: pass --legacy-auth")
 
 	failed := &public.APIError{Status: http.StatusBadRequest, Message: "version is not available: its build failed or did not finish"}
-	require.Equal(t, failed, agentWriteError(failed, "CA_1", projectWriter))
+	require.Equal(t, failed, agentWriteError(failed, "CA_1", projectWriter, builderDeployVersion))
+}
+
+// builderRefusal is AgentService's refusal, with msg, of a write to an
+// Agent Builder agent, which names the Agent Builder agent id, as the
+// Public API sends it.
+func builderRefusal(t *testing.T, msg, id string) error {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"code": 9, "message": msg, "details": []any{map[string]any{
+		"@type": "type.googleapis.com/google.rpc.ResourceInfo", "resourceType": "Agent Builder agent", "resourceName": id,
+	}}})
+	require.NoError(t, err)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := public.New(srv.URL, "st_1")
+	require.NoError(t, err)
+	return c.DeleteAgent(context.Background(), "p_1", "CA_1", "")
 }
