@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
@@ -68,7 +69,7 @@ func listUsers(ctx context.Context, cmd *cli.Command) error {
 	named := cmd.String("project") != "" || cmd.String("subdomain") != ""
 	if workspaceID == "" || named {
 		if projectID, err = resolveProjectRef(ctx, cmd, conf, user, ""); err != nil {
-			if workspaceID == "" && !named {
+			if errors.Is(err, errSetProject) {
 				// Nothing was named: --workspace is the other way.
 				return fmt.Errorf("%w, or --workspace to list a workspace's users", err)
 			}

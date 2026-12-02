@@ -11,6 +11,13 @@ stderr '^reading livekit.toml: invalid configuration file: livekit.toml: toml: '
 cd ../no-subdomain
 ! exec lk --user-auth project webhook create https://example.com/hook --name hook
 stderr '^livekit.toml names no project: set subdomain under \[project\], or pass --project$'
+# user list's --workspace hint is for when nothing names a project, not for
+# these errors.
+! exec lk --user-auth --yes user list
+stderr '^livekit.toml names no project: set subdomain under \[project\], or pass --project$'
+cd ../syntax
+! exec lk --user-auth --yes user list
+! stderr 'workspace'
 requests
 ! stdout .
 

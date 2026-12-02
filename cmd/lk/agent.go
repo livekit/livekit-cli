@@ -730,6 +730,14 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 
 	if configExists && lkConfig.Agent != nil {
 		out.Statusf("Using agent configuration [%s]", util.Accented(tomlFilename))
+		// The agent is created in the project chosen above, so that's the
+		// project its livekit.toml must name once it holds the new agent's
+		// ID. They differ when a template brought its own livekit.toml, or
+		// another project was selected above.
+		if sub := subdomainMatches[1]; lkConfig.Project.Subdomain != sub {
+			out.Statusf("Setting the project in [%s] to [%s], was [%s]", util.Accented(tomlFilename), util.Accented(sub), lkConfig.Project.Subdomain)
+			lkConfig.Project.Subdomain = sub
+		}
 	} else {
 		lkConfig = config.NewLiveKitTOML(subdomainMatches[1]).WithDefaultAgent()
 	}

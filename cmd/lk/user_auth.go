@@ -999,6 +999,10 @@ func userProjectCloud(user *config.UserConfig, p *config.UserProjectConfig) stri
 	return "cloud.livekit.io"
 }
 
+// errSetProject is pickUserProject's error when nothing names a project and
+// it can't ask.
+var errSetProject = errors.New("multiple projects available; set --project in non-interactive mode")
+
 // pickUserProject resolves a project id interactively when none was supplied,
 // mirroring selectProject (the API-key picker): it chooses from the signed-in
 // user's projects, refreshing the cache when it's empty. In non-interactive mode
@@ -1019,7 +1023,7 @@ func pickUserProject(ctx context.Context, cmd *cli.Command, conf *config.CLIConf
 		if len(entries) == 1 {
 			return entries[0].ProjectId, nil
 		}
-		return "", errors.New("multiple projects available; set --project in non-interactive mode")
+		return "", errSetProject
 	}
 
 	selected := entries[0].ProjectId
