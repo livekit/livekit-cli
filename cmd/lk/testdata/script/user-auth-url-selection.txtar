@@ -31,6 +31,16 @@ env LIVEKIT_URL=
 ! exec lk --user-auth --url wss://lk.example.com project member list
 stderr '^--url wss://lk.example.com isn''t one of dev@example.com''s LiveKit Cloud projects; pass --project to choose one, or --legacy-auth to use an API key for that server$'
 
+# It's still an error when it equals LIVEKIT_URL, before or after the
+# subcommand: the user passed it, so it isn't ambient.
+env LIVEKIT_URL=ws://localhost:7880
+! exec lk --user-auth --url ws://localhost:7880 project member list
+stderr '^--url ws://localhost:7880 isn''t one of dev@example.com''s LiveKit Cloud projects'
+! stderr 'Using project'
+! exec lk --user-auth project member list --url ws://localhost:7880
+stderr '^--url ws://localhost:7880 isn''t one of dev@example.com''s LiveKit Cloud projects'
+! stderr 'Using project'
+
 # project delete with nothing named shows the picker, so a LIVEKIT_URL is
 # ignored, and says so.
 env LIVEKIT_URL=ws://two.test

@@ -174,10 +174,11 @@ var (
 	openFlag    = util.OpenFlag
 	globalFlags = []cli.Flag{
 		&cli.StringFlag{
-			Name:    "url",
-			Usage:   "`URL` to LiveKit instance",
-			Sources: cli.EnvVars("LIVEKIT_URL"),
-			Value:   "http://localhost:7880",
+			Name:      "url",
+			Usage:     "`URL` to LiveKit instance",
+			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{urlEnv}},
+			Value:     "http://localhost:7880",
+			Validator: urlEnv.set,
 		},
 		&cli.StringFlag{
 			Name:    "api-key",
@@ -635,3 +636,33 @@ func confirmAction(ctx context.Context, yes bool, title, description, refusal st
 	}
 	return nil
 }
+
+// urlEnv is the global --url flag's LIVEKIT_URL source. It records whether
+// the flag's value came from LIVEKIT_URL or the command line, which their
+// values can't tell apart when they're equal: urfave/cli sets the flag from
+// LIVEKIT_URL by looking it up and then setting it, and from the command line
+// by setting it alone (later, when --url follows the subcommand), and runs
+// the flag's Validator on every set.
+var urlEnv = &urlEnvSource{ValueSource: cli.EnvVar("LIVEKIT_URL")}
+
+type urlEnvSource struct {
+	cli.ValueSource
+	looked  bool // a lookup found LIVEKIT_URL, and its set is next
+	fromEnv bool // the flag's last set came from LIVEKIT_URL
+}
+
+func (s *urlEnvSource) Lookup() (string, bool) {
+	v, ok := s.ValueSource.Lookup()
+	s.looked = ok
+	return v, ok
+}
+
+// set is the flag's Validator: it runs on each set, last one winning.
+func (s *urlEnvSource) set(string) error {
+	s.fromEnv, s.looked = s.looked, false
+	return nil
+}
+
+// IsFromEnv and Key keep LIVEKIT_URL in the flag's help and EnvKeys.
+func (s *urlEnvSource) IsFromEnv() bool { return true }
+func (s *urlEnvSource) Key() string     { return "LIVEKIT_URL" }

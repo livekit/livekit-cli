@@ -795,17 +795,17 @@ func namedUserProject(ctx context.Context, conf *config.CLIConfig, user *config.
 }
 
 // projectURLSetting returns the server URL set with the global --url or
-// LIVEKIT_URL, if any, and whether LIVEKIT_URL set it. It reads the root
-// command, since a subcommand's own --url (such as a webhook's delivery URL)
-// would otherwise shadow the global one. The flag's localhost default isn't a
+// LIVEKIT_URL, if any, and whether LIVEKIT_URL set it (urlEnv tracks that,
+// since an explicit --url can equal LIVEKIT_URL). It reads the root command,
+// since a subcommand's own --url (such as a webhook's delivery URL) would
+// otherwise shadow the global one. The flag's localhost default isn't a
 // setting.
 func projectURLSetting(cmd *cli.Command) (url string, fromEnv bool) {
 	root := cmd.Root()
 	if !root.IsSet("url") {
 		return "", false
 	}
-	url = root.String("url")
-	return url, url != "" && url == os.Getenv("LIVEKIT_URL")
+	return root.String("url"), urlEnv.fromEnv
 }
 
 // envURLUsed records that LIVEKIT_URL picked this run's project, and
