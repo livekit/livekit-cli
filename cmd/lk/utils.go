@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"strings"
@@ -324,7 +323,8 @@ func parseKeyValuePairs(c *cli.Command, flag string) (map[string]string, error) 
 	result := make(map[string]string, len(pairs))
 
 	for i, pair := range pairs {
-		m, err := godotenv.Unmarshal(pair)
+		hidden, restore := hideDollarSigns(pair)
+		m, err := godotenv.Unmarshal(hidden)
 		if err != nil {
 			// The pair, and godotenv's error, which quotes it, may hold a
 			// secret: name only the flag, the pair's position and its key.
@@ -334,9 +334,38 @@ func parseKeyValuePairs(c *cli.Command, flag string) (map[string]string, error) 
 			}
 			return nil, fmt.Errorf("%s isn't a KEY=VALUE pair that lk can read; check its quotes and its key", where)
 		}
-		maps.Copy(result, m)
+		for k, v := range m {
+			result[restore(k)] = restore(v)
+		}
 	}
 	return result, nil
+}
+
+// hideDollarSigns replaces each $ in pair that no backslash escapes with a
+// rune that pair doesn't hold, and returns restore, which puts them back.
+// godotenv expands $NAME and ${NAME} from the variables parsed before it,
+// and a pair has none, so expansion could only erase part of a value, such
+// as a password with a $ in it. An escaped \$ stays for godotenv, which
+// reads it as $, as before.
+func hideDollarSigns(pair string) (string, func(string) string) {
+	if !strings.Contains(pair, "$") {
+		return pair, func(s string) string { return s }
+	}
+	placeholder := '\uE000' // the first private-use rune
+	for strings.ContainsRune(pair, placeholder) {
+		placeholder++
+	}
+	var b strings.Builder
+	var prev rune
+	for _, r := range pair {
+		if r == '$' && prev != '\\' {
+			b.WriteRune(placeholder)
+		} else {
+			b.WriteRune(r)
+		}
+		prev = r
+	}
+	return b.String(), func(s string) string { return strings.ReplaceAll(s, string(placeholder), "$") }
 }
 
 type loadParams struct {

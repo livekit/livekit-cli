@@ -384,3 +384,28 @@ func TestParseKeyValuePairsErrorHidesValue(t *testing.T) {
 	require.EqualError(t, err, "--secrets 1 isn't a KEY=VALUE pair that lk can read; check its quotes and its key",
 		"without an =, the whole pair could be the value")
 }
+
+// A value keeps its dollar signs. godotenv expands $NAME from the pair
+// itself, where nothing is defined, so expansion could only erase part of
+// a value. The rest of dotenv's syntax still applies.
+func TestParseKeyValuePairsKeepsDollarSigns(t *testing.T) {
+	got, err := parsePairs(t,
+		`DB_PASSWORD=rotated$SUFFIX`,
+		`BRACED=a${B}c`,
+		`QUOTED="x$Y"`,
+		`SINGLE='x$Y'`,
+		`ESCAPED=\$Z`,
+		`TRAILING=cost$`,
+		`COMMENT=v #note`,
+	)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"DB_PASSWORD": "rotated$SUFFIX",
+		"BRACED":      "a${B}c",
+		"QUOTED":      "x$Y",
+		"SINGLE":      "x$Y",
+		"ESCAPED":     "$Z",
+		"TRAILING":    "cost$",
+		"COMMENT":     "v",
+	}, got)
+}
