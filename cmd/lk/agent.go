@@ -550,12 +550,15 @@ func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, 
 func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
 	var err error
 
-	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
-		return ctx, err
-	}
-
+	// The working directory comes first: resolving the project reads (and
+	// caches, see requireConfig) the livekit.toml in it, which must be the
+	// requested agent's rather than the current directory's.
 	if cmd.NArg() > 0 {
 		workingDir = cmd.Args().First()
+	}
+
+	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
+		return ctx, err
 	}
 
 	// If a project has been manually selected that conflicts with the agent's config,

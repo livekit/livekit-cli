@@ -279,3 +279,44 @@ func TestCLIConfigRemoveUser(t *testing.T) {
 	assert.Equal(t, []UserConfig{bob}, c.Users)
 	assert.Equal(t, "bob@livekit.io", c.DefaultUser)
 }
+
+// TestLoadTOMLFileInvalid checks that a livekit.toml that can't be decoded is
+// ErrInvalidConfig rather than a panic (a syntax error) or a half-decoded
+// config (a type error), and that an empty one loads with no project
+// subdomain.
+func TestLoadTOMLFileInvalid(t *testing.T) {
+	load := func(t *testing.T, content string) (*LiveKitTOML, bool, error) {
+		t.Helper()
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, LiveKitTOMLFile), []byte(content), 0o600))
+		return LoadTOMLFile(dir, LiveKitTOMLFile)
+	}
+
+	for name, content := range map[string]string{
+		"syntax error": "[project\nsubdomain = ",
+		"type error":   "[project]\nsubdomain = 42\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, exists, err := load(t, content)
+			assert.True(t, exists)
+			assert.Nil(t, c)
+			assert.ErrorIs(t, err, ErrInvalidConfig)
+		})
+	}
+
+	t.Run("empty", func(t *testing.T) {
+		c, exists, err := load(t, "")
+		require.NoError(t, err)
+		assert.True(t, exists)
+		require.NotNil(t, c)
+		require.NotNil(t, c.Project)
+		assert.Empty(t, c.Project.Subdomain)
+	})
+
+	t.Run("missing", func(t *testing.T) {
+		c, exists, err := LoadTOMLFile(t.TempDir(), LiveKitTOMLFile)
+		assert.False(t, exists)
+		assert.Nil(t, c)
+		assert.ErrorIs(t, err, os.ErrNotExist)
+	})
+}

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -720,10 +721,17 @@ func resolveProjectRef(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 		}
 	}
 
-	if _, err := requireConfig(workingDir, tomlFilename); errors.Is(err, config.ErrInvalidConfig) {
-		return "", err
-	}
-	if lkConfig != nil && lkConfig.Project.Subdomain != "" {
+	// A livekit.toml that's there must name a project: one that can't be read,
+	// or names none, is an error rather than a reason to act on the default
+	// project.
+	if exists, err := requireConfig(workingDir, tomlFilename); exists {
+		path := filepath.Join(workingDir, tomlFilename)
+		if err != nil {
+			return "", fmt.Errorf("reading %s: %w", path, err)
+		}
+		if lkConfig == nil || lkConfig.Project == nil || lkConfig.Project.Subdomain == "" {
+			return "", fmt.Errorf("%s names no project: set subdomain under [project], or pass --project", path)
+		}
 		sub := lkConfig.Project.Subdomain
 		return namedUserProject(ctx, conf, user, sourceTOML, fmt.Sprintf("%s (subdomain %s)", tomlFilename, sub), func() *config.UserProjectConfig {
 			return findUserProjectBySubdomain(user, sub)
@@ -853,17 +861,19 @@ func findConfigProject(conf *config.CLIConfig, name string) *config.ProjectConfi
 }
 
 // userProjectForEntry returns the user's project that API-key project entry
-// lp is for: matched by its project id, else by the subdomain of its URL. It
-// returns nil when the user has no access to that project, rather than a
-// same-named project of theirs.
+// lp is for: matched by its project id, else by its URL (see
+// findUserProjectByURL), so an entry for a self-hosted server never maps to a
+// LiveKit Cloud project that shares its first hostname label. It returns nil
+// when the user has no access to that project, rather than a same-named
+// project of theirs.
 func userProjectForEntry(user *config.UserConfig, lp *config.ProjectConfig) *config.UserProjectConfig {
 	if lp.ProjectId != "" {
 		return user.FindProject(lp.ProjectId)
 	}
-	if sub := util.ExtractSubdomain(lp.URL); sub != "" {
-		return findUserProjectBySubdomain(user, sub)
+	if lp.URL == "" {
+		return nil
 	}
-	return nil
+	return findUserProjectByURL(user, lp.URL)
 }
 
 // findUserProjectBySubdomain returns the user's cached project whose

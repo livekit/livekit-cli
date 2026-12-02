@@ -58,6 +58,11 @@ func TestMatchDefaultProject(t *testing.T) {
 			config.CLIConfig{DefaultProject: "Alpha", Projects: []config.ProjectConfig{{Name: "Alpha", ProjectId: "p_other"}}},
 			"",
 		},
+		{
+			"self-hosted entry sharing a cloud project's first label",
+			config.CLIConfig{DefaultProject: "lab", Projects: []config.ProjectConfig{{Name: "lab", URL: "wss://alpha-xyz.example.net"}}},
+			"",
+		},
 		{"bare project id", config.CLIConfig{DefaultProject: "p_b"}, "p_b"},
 		{"bare alias", config.CLIConfig{DefaultProject: "alpha"}, "p_a"},
 		{"unknown ref", config.CLIConfig{DefaultProject: "nope"}, ""},
@@ -176,6 +181,9 @@ func TestMatchProjectRef(t *testing.T) {
 		{Name: "elsewhere", ProjectId: "p_other"},
 		// A user project's name wins over a CLI config entry's.
 		{Name: "alpha", ProjectId: "p_b"},
+		// A self-hosted server whose first hostname label is a Cloud
+		// project's subdomain is a different server.
+		{Name: "lab", URL: "wss://alpha-xyz.example.net"},
 	}}
 	cases := map[string]string{
 		"p_a":          "p_a",
@@ -185,6 +193,7 @@ func TestMatchProjectRef(t *testing.T) {
 		"by-url":       "p_a",
 		"by-url-field": "p_b",
 		"elsewhere":    "",
+		"lab":          "",
 		"nope":         "",
 	}
 	for ref, wantID := range cases {
