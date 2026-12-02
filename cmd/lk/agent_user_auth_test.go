@@ -345,6 +345,26 @@ func TestSecretsError(t *testing.T) {
 	require.ErrorIs(t, err, refusal)
 }
 
+// Violations that read the same, such as one for each copy of a secret set
+// twice, or one the API sends twice, print once, in the order the API sent
+// them.
+func TestSecretsErrorPrintsEachLineOnce(t *testing.T) {
+	set := []*livekit.AgentSecret{{Name: "1KEY"}, {Name: "1KEY"}, {Name: "OK"}}
+	refusal := &public.APIError{Status: http.StatusBadRequest, Message: "secrets are invalid"}
+	err := secretsError(refusal, []public.FieldViolation{
+		{Field: "set[0].name", Description: "must not start with a digit"},
+		{Field: "set[2].value", Description: "is required"},
+		{Field: "set[1].name", Description: "must not start with a digit"},
+		{Field: "set[2].value", Description: "is required"},
+		{Field: "agent_id", Description: "is required"},
+		{Field: "agent_id", Description: "is required"},
+	}, set, nil)
+	require.EqualError(t, err, "invalid secrets:\n"+
+		"  secret 1KEY: name must not start with a digit\n"+
+		"  secret OK: value is required\n"+
+		"  agent_id: is required")
+}
+
 // A write to an Agent Builder agent points at the lk agent builder command
 // that makes it. Other errors read as agentServiceError words them.
 func TestAgentWriteError(t *testing.T) {
