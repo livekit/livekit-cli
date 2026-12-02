@@ -28,8 +28,9 @@ import (
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 )
 
-// init appends `lk agent eval` to `lk agent`. It reads a project's evals, its
-// judge defaults and its session labels. Evals exist only on LiveKit Cloud,
+// init appends `lk agent eval` to `lk agent`. It reads and changes a
+// project's evals, its judge defaults and its session labels; the changes are
+// in agent_eval_writes.go. Evals exist only on LiveKit Cloud,
 // and only the Public API serves them, so every eval command requires
 // --user-auth and calls pkg/public directly. Like the other Public-API-only
 // groups, it is Hidden until a user signs in (see setUserAuthHidden). The
@@ -41,7 +42,7 @@ func init() {
 var agentEvalCommand = &cli.Command{
 	Name:     "eval",
 	Aliases:  []string{"evals"},
-	Usage:    "Read the evals that score your agents' sessions on LiveKit Cloud (requires --user-auth)",
+	Usage:    "Manage the evals that score your agents' sessions on LiveKit Cloud (requires --user-auth)",
 	Hidden:   true,
 	Metadata: userAuthOnly,
 	Description: `An eval is a set of criteria that LiveKit checks on each finished live session
@@ -58,8 +59,9 @@ only on the sessions with a label.
 EVAL_ID is the EVAL_ ID that list prints. The results of the evals are under
 lk analytics: evals, eval-sessions, labels and session evals.
 
-Reading evals and labels requires the READ role on the project.`,
-	Commands: []*cli.Command{
+Reading evals and labels, and validate, require the READ role on the project;
+changing them requires the WRITE role.`,
+	Commands: append([]*cli.Command{
 		{
 			Name:      "list",
 			Usage:     "List the evals of a project",
@@ -125,13 +127,14 @@ Reading evals and labels requires the READ role on the project.`,
 			Usage: "Print the project's judge defaults and the judge models a definition can name",
 			Description: "Each eval uses the judge defaults for the judge settings that its definition doesn't set. " +
 				"A revision keeps the defaults it was published with. --json prints the API's response.",
-			Action: projectRead(noReadOptions, fetchEvalDefaults),
-			Flags:  []cli.Flag{jsonFlag},
+			Action:   projectRead(noReadOptions, fetchEvalDefaults),
+			Flags:    []cli.Flag{jsonFlag},
+			Commands: []*cli.Command{evalDefaultsSetCommand},
 		},
 		{
 			Name:  "label",
-			Usage: "Read the session labels of a project",
-			Commands: []*cli.Command{
+			Usage: "Manage the session labels of a project",
+			Commands: append([]*cli.Command{
 				{
 					Name:      "list",
 					Usage:     "List the session labels of a project",
@@ -158,18 +161,19 @@ Reading evals and labels requires the READ role on the project.`,
 					Description: "--json prints the settings as the API sends them.",
 					Action:      projectRead(noReadOptions, fetchSessionLabelSettings),
 					Flags:       []cli.Flag{jsonFlag},
+					Commands:    []*cli.Command{labelSettingsSetCommand},
 				},
-			},
+			}, labelWriteCommands...),
 		},
-	},
+	}, evalWriteCommands...),
 }
 
 // noReadOptions is the options reader of a read that takes no flags of its
 // own.
 func noReadOptions(*cli.Command) (struct{}, error) { return struct{}{}, nil }
 
-// evalAction builds the action of a command about one eval of a project,
-// named by its EVAL_ID argument.
+// evalAction builds the action of a command that reads or changes one eval
+// of a project, named by its EVAL_ID argument.
 func evalAction[O any](
 	readOptions func(*cli.Command) (O, error),
 	run func(ctx context.Context, client *public.Client, projectID, evalID string, opts O, asJSON bool) error,

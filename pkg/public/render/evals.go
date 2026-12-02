@@ -813,3 +813,24 @@ func judgeAnswers(judges *[]oapi.LivekitPublicapiObservabilityV1EvalJudgeAnswer)
 	}
 	return strings.Join(answers, ", ")
 }
+
+// EvalValidation prints a definition's violations, one line each as
+// "path: what is wrong", or on stderr that the definition can be published.
+// --json prints the API's response, with the definition the project's judge
+// defaults complete.
+func EvalValidation(p *util.Printer, asJSON bool, v public.EvalValidation) error {
+	if asJSON {
+		if v.Violations == nil {
+			v.Violations = []oapi.LivekitPublicapiEvalsV1EvalViolation{}
+		}
+		return util.PrintJSONTo(p.ResultWriter(), v)
+	}
+	if len(v.Violations) == 0 {
+		p.Status("The definition is valid, and can be published")
+		return nil
+	}
+	for _, violation := range v.Violations {
+		p.Result(oneLine(util.Deref(violation.Path)) + ": " + oneLine(util.Deref(violation.Message)))
+	}
+	return nil
+}
