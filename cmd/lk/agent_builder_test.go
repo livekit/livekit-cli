@@ -352,3 +352,38 @@ func TestWritePrivateFile(t *testing.T) {
 		assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm(), "an overwritten file is made private too")
 	}
 }
+
+// The unpack stops at maxUnpackedAgentCode, however small the zip, and
+// removes what it wrote.
+func TestUnzipAgentBuilderAgentCodeIsBounded(t *testing.T) {
+	defer func(old int64) { maxUnpackedAgentCode = old }(maxUnpackedAgentCode)
+	maxUnpackedAgentCode = 1 << 20
+
+	zipped := func(sizes ...int) []byte {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for i, size := range sizes {
+			w, err := zw.Create(fmt.Sprintf("f%d", i))
+			require.NoError(t, err)
+			_, err = w.Write(make([]byte, size))
+			require.NoError(t, err)
+		}
+		require.NoError(t, zw.Close())
+		return buf.Bytes()
+	}
+
+	dir := filepath.Join(t.TempDir(), "code")
+	n, err := unzipAgentBuilderAgentCode(zipped(1<<19, 1<<19), dir)
+	require.NoError(t, err, "exactly the limit")
+	assert.Equal(t, 2, n)
+
+	for name, sizes := range map[string][]int{"one file": {1<<20 + 1}, "all files together": {1 << 19, 1<<19 + 1}} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "code")
+			_, err := unzipAgentBuilderAgentCode(zipped(sizes...), dir)
+			require.EqualError(t, err, "unpack agent code: the agent code is larger than 1 MiB unpacked")
+			_, statErr := os.Stat(dir)
+			assert.ErrorIs(t, statErr, fs.ErrNotExist)
+		})
+	}
+}

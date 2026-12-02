@@ -712,7 +712,7 @@ func unzipAgentBuilderAgentCode(data []byte, dir string) (_ int, err error) {
 	if err != nil {
 		return 0, fmt.Errorf("the agent code isn't a zip: %w", err)
 	}
-	u := &unpack{}
+	u := &unpack{left: maxUnpackedAgentCode}
 	defer func() {
 		if err != nil {
 			u.undo()
@@ -745,9 +745,18 @@ func unzipAgentBuilderAgentCode(data []byte, dir string) (_ int, err error) {
 	return files, u.root.Close()
 }
 
+// maxUnpackedAgentCode is the most that unzipAgentBuilderAgentCode writes,
+// in all files together. The zips hold a few source files and the project
+// docs, and the download is at most 100 MiB, but a zip can unpack to far more
+// than its size. Tests lower it.
+var maxUnpackedAgentCode int64 = 256 << 20
+
 // unpack records what an unpack made, so that undo removes that and nothing
 // else.
 type unpack struct {
+	// left is how many more bytes the files may hold, of
+	// maxUnpackedAgentCode.
+	left int64
 	root *os.Root
 	// outside are the directories it made up to and including the unpack
 	// directory, deepest first.
@@ -806,10 +815,15 @@ func (u *unpack) writeFile(name string, entry *zip.File) error {
 		return err
 	}
 	u.inside = append(u.inside, name)
-	if _, err := io.Copy(dst, src); err != nil {
+	n, err := io.Copy(dst, io.LimitReader(src, u.left+1))
+	if err == nil && n > u.left {
+		err = fmt.Errorf("the agent code is larger than %d MiB unpacked", maxUnpackedAgentCode>>20)
+	}
+	if err != nil {
 		dst.Close()
 		return err
 	}
+	u.left -= n
 	return dst.Close()
 }
 
