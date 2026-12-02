@@ -295,8 +295,10 @@ func TestUserAuthDeployAgentBuildFailed(t *testing.T) {
 func TestUserAuthDeployAgentTimeout(t *testing.T) {
 	f := &fakeBuild{t: t, statuses: []string{"Building"}, versions: []string{""}}
 	a := f.start()
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
+	// The deadline passes once the build has started and been polled twice,
+	// however long the steps before it take.
+	ctx := newExpiringContext()
+	a.client = expireAfterPolls(t, f, ctx, 2)
 
 	err := a.DeployAgentV2(ctx, "CA_1", agentSource, nil, nil, "", agentExcludes, io.Discard)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -320,6 +322,48 @@ func TestUserAuthDeployAgentCanceledBeforeBuild(t *testing.T) {
 		"but the secrets this deploy sent are set, and the agent's status may show Building (context canceled)")
 	require.False(t, errors.Is(err, context.Canceled), "lk would say the build continues")
 	require.NotContains(t, f.requests, "POST /v0/projects/p_1/agents/CA_1:startBuild")
+}
+
+// expiringContext is a context that ends as one whose deadline passed when
+// expire is called, rather than at a time.
+type expiringContext struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+}
+
+func newExpiringContext() *expiringContext {
+	return &expiringContext{Context: context.Background(), done: make(chan struct{})}
+}
+
+func (c *expiringContext) Done() <-chan struct{} { return c.done }
+
+func (c *expiringContext) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+func (c *expiringContext) expire() { c.once.Do(func() { close(c.done) }) }
+
+// expireAfterPolls serves f, and expires ctx once f has answered polls
+// version polls.
+func expireAfterPolls(t *testing.T, f *fakeBuild, ctx *expiringContext, polls int) *public.Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.serve(w, r)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.polls >= polls {
+			ctx.expire()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	client, err := public.New(srv.URL, "st_1")
+	require.NoError(t, err)
+	return client
 }
 
 // cancelAfterUpload serves f, and calls cancel once f has the upload.
@@ -410,11 +454,12 @@ func TestUserAuthDeployAgentBuildEndsWithoutVersion(t *testing.T) {
 
 	// A deployment that never shows a build, such as one that still runs
 	// the version before, isn't one whose build ended.
+	// Five polls a millisecond apart outlast buildEndGrace.
 	f = &fakeBuild{t: t, statuses: []string{"Running"}, versions: []string{""}}
 	a = f.start()
 	buildEndGrace = time.Millisecond
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
+	ctx := newExpiringContext()
+	a.client = expireAfterPolls(t, f, ctx, 5)
 	err = a.DeployAgentV2(ctx, "CA_1", agentSource, nil, nil, "", agentExcludes, io.Discard)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
