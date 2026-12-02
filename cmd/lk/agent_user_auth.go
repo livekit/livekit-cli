@@ -372,6 +372,10 @@ func agentWriteError(err error, agentID, who string, instead builderWrite) error
 // agent builder command that makes the write, or that there is none.
 type builderWrite func(builderID string) string
 
+func builderDeploy(id string) string {
+	return "; deploy it with `lk agent builder deploy " + id + "`"
+}
+
 func builderDeployVersion(id string) string {
 	return "; deploy one of its versions with `lk agent builder deploy " + id + " --version VERSION_ID`"
 }
@@ -691,13 +695,13 @@ func serverRegions(info *livekit.AgentInfo, deployment string) []string {
 // agentServiceError words it for a WRITE member, except for refusals of
 // secrets: invalid ones get a line each, by name, and a member below admin
 // hears that a writer may deploy without secrets. A deploy of agentID, an
-// Agent Builder agent, points at Agent Builder.
+// Agent Builder agent, points at lk agent builder deploy.
 func deployError(err error, agentID string, secrets []*livekit.AgentSecret) error {
 	if violations := public.FieldViolations(err); len(violations) > 0 {
 		return secretsError(err, violations, secrets, nil)
 	}
 	if agentID != "" && public.IsAgentBuilderAgent(err) {
-		return fmt.Errorf("agent %s is an Agent Builder agent: deploy it in Agent Builder, in the LiveKit Cloud dashboard (%w)", agentID, err)
+		return builderError(err, agentID, builderDeploy)
 	}
 	var refused *public.APIError
 	if len(secrets) > 0 && errors.As(err, &refused) && public.IsPermissionDenied(refused) && strings.HasPrefix(refused.Message, lacksRolePrefix) {
