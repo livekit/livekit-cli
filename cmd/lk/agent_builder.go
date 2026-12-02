@@ -246,11 +246,15 @@ func warnHiddenHeaderValues(configs ...json.RawMessage) {
 }
 
 func listAgentBuilderAgents(ctx context.Context, cmd *cli.Command) error {
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, projectID, err := builderProject(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	agents, next, err := client.ListAgentBuilderAgents(ctx, projectID, int32(cmd.Int("limit")), cmd.String("cursor"))
+	agents, next, err := client.ListAgentBuilderAgents(ctx, projectID, limit, cmd.String("cursor"))
 	if err != nil {
 		return cloudOnlyAPIError(err)
 	}
@@ -346,11 +350,15 @@ func listAgentBuilderAgentVersions(ctx context.Context, cmd *cli.Command) error 
 	if err != nil {
 		return err
 	}
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, projectID, err := builderProject(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	versions, next, err := client.ListAgentBuilderAgentVersions(ctx, projectID, id, int32(cmd.Int("limit")), cmd.String("cursor"))
+	versions, next, err := client.ListAgentBuilderAgentVersions(ctx, projectID, id, limit, cmd.String("cursor"))
 	if err != nil {
 		return cloudOnlyAPIError(err)
 	}

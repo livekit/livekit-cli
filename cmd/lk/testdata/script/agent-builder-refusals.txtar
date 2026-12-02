@@ -24,6 +24,13 @@ stderr '^nothing to update: pass --config-file, --name or both$'
 ! exec lk --user-auth agent builder get
 stderr '^Agent Builder agent ID is required$'
 
+# A --limit that doesn't fit the API's page size is refused before any
+# request, rather than wrapping to another value.
+! exec lk --user-auth agent builder list --limit 4294967346
+stderr '^limit must be at most 2147483647$'
+! exec lk --user-auth agent builder versions ab_1 --limit 2147483648
+stderr '^limit must be at most 2147483647$'
+
 requests
 ! stdout .
 
