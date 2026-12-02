@@ -14,7 +14,7 @@ stderr '^--subdomain other-xyz names a project that isn''t one of dev@example.co
 
 env LIVEKIT_URL=wss://other-xyz.livekit.cloud
 ! exec lk --user-auth project member list
-stderr '^LIVEKIT_URL wss://other-xyz.livekit.cloud names a project that isn''t one of dev@example.com''s; pass --project to choose one$'
+stderr '^LIVEKIT_URL wss://other-xyz.livekit.cloud names a project that isn''t one of dev@example.com''s; pass --project to choose one, or --legacy-auth to use an API key for it$'
 
 # A LiveKit Cloud URL of one of the user's projects picks it by subdomain,
 # and isn't reported as ignored.

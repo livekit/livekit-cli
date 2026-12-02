@@ -14,6 +14,11 @@ stdout 'ws@example.com'
 ! stderr 'Using project'
 cd ..
 
+# With nothing naming a project, non-interactive, the error points at
+# --workspace too.
+! exec lk --user-auth --yes user list
+stderr '^multiple projects available; set --project in non-interactive mode, or --workspace to list a workspace''s users$'
+
 # project delete deletes only a project named on the command line, now
 # including by --subdomain. With none named it doesn't infer one from
 # livekit.toml or the default project: non-interactive, it asks for --project.

@@ -64,6 +64,12 @@ type authDecision struct {
 // equivalents) don't switch modes, since most users have those set in their
 // shell and would otherwise be silently put on the API-key path.
 func resolveAuthMode(cmd *cli.Command) authDecision {
+	return decideAuthMode(cmd, userAuthIsDefault)
+}
+
+// decideAuthMode is resolveAuthMode with userAuthDefault as the default
+// mode, so tests cover both the current default and 3.0's.
+func decideAuthMode(cmd *cli.Command, userAuthDefault bool) authDecision {
 	switch {
 	case cmd.Bool("legacy-auth"):
 		return authDecision{explicit: true, reason: "--legacy-auth"}
@@ -73,7 +79,7 @@ func resolveAuthMode(cmd *cli.Command) authDecision {
 	if on, err := legacyAuthFromEnv(); on && err == nil {
 		return authDecision{explicit: true, reason: legacyAuthEnv}
 	}
-	return authDecision{userAuth: userAuthIsDefault, reason: "default"}
+	return authDecision{userAuth: userAuthDefault, reason: "default"}
 }
 
 // legacyAuthFromEnv reads legacyAuthEnv: unset or empty is false, otherwise it
@@ -398,16 +404,18 @@ var userAnnounced bool
 
 // envCredentialsUsed is set by commands that hand LIVEKIT_* credentials from
 // the environment to what they run (agent runs, see resolveCredentials), so
-// announceUser doesn't call them ignored.
+// announceUser and ignoreEnvURL don't call them ignored. In those commands
+// --url is where the agent connects, not a project selector, so
+// resolveProjectRef doesn't require it to name one.
 var envCredentialsUsed bool
 
 // announceUser surfaces which signed-in user a command acts as — the user-auth
 // counterpart of the "Using project" breadcrumb (stderr, suppressed by --quiet).
 // The API is named when it isn't the default, e.g. for a staging sign-in. It
-// also names the LIVEKIT_* credentials in the environment that the command
-// ignores, since they don't switch modes (see resolveAuthMode): the key and
-// secret, and LIVEKIT_URL unless it names a project (see namesUserProject),
-// which it then picks.
+// also names the API key and secret in the environment, which the command
+// ignores, since they don't switch modes (see resolveAuthMode). LIVEKIT_URL
+// can pick the project, so resolveProjectRef says when it's ignored (see
+// ignoreEnvURL).
 func announceUser(user *config.UserConfig) {
 	if userAnnounced || user == nil {
 		return
@@ -422,16 +430,10 @@ func announceUser(user *config.UserConfig) {
 		return
 	}
 	var ignored []string
-	for _, name := range []string{"LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"} {
-		v := os.Getenv(name)
-		if v == "" {
-			continue
+	for _, name := range []string{"LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"} {
+		if os.Getenv(name) != "" {
+			ignored = append(ignored, name)
 		}
-		if name == "LIVEKIT_URL" && namesUserProject(user, v) {
-			// It picks the project (see resolveProjectRef).
-			continue
-		}
-		ignored = append(ignored, name)
 	}
 	if len(ignored) > 0 {
 		out.Statusf("Ignoring %s from environment (--user-auth uses your session)", strings.Join(ignored, ", "))
@@ -674,8 +676,10 @@ func pickUserWorkspace(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 //     projects, else the name of a project in the CLI config
 //  2. --subdomain
 //  3. --url or LIVEKIT_URL, when it's one of the user's projects or a LiveKit
-//     Cloud project URL (another URL, such as a local server or a tunnel,
-//     names no project and is skipped)
+//     Cloud project URL. Another URL, such as a local server or a tunnel,
+//     names no project: from LIVEKIT_URL it's skipped, but from --url it's an
+//     error, since the user asked for that server (except where --url only
+//     says where an agent connects; see envCredentialsUsed)
 //  4. livekit.toml in the working directory
 //  5. the default project (see defaultUserProject)
 //  6. the picker (see pickUserProject)
@@ -693,6 +697,7 @@ func resolveProjectRef(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 		ref = cmd.String("project")
 	}
 	if ref != "" {
+		ignoreEnvURL()
 		p, _ := findUserProject(ctx, conf, user, func() *config.UserProjectConfig {
 			return matchProjectRef(conf, user, ref)
 		})
@@ -703,21 +708,37 @@ func resolveProjectRef(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 	}
 
 	if sub := cmd.String("subdomain"); sub != "" {
-		return namedUserProject(ctx, conf, user, sourceSubdomain, "--subdomain "+sub, func() *config.UserProjectConfig {
+		ignoreEnvURL()
+		return namedUserProject(ctx, conf, user, sourceSubdomain, "--subdomain "+sub, "", func() *config.UserProjectConfig {
 			return findUserProjectBySubdomain(user, sub)
 		})
 	}
 
-	if url, from := projectURLSetting(cmd); url != "" {
+	if url, fromEnv := projectURLSetting(cmd); url != "" {
+		from := "--url"
+		if fromEnv {
+			from = "LIVEKIT_URL"
+			envURLUsed = true
+		} else {
+			ignoreEnvURL()
+		}
 		match := func() *config.UserProjectConfig { return findUserProjectByURL(user, url) }
 		if _, sub := cloudProject(url); sub != "" {
 			// A LiveKit Cloud URL names a project.
-			return namedUserProject(ctx, conf, user, sourceFlag, from+" "+url, match)
+			return namedUserProject(ctx, conf, user, sourceFlag, from+" "+url, ", or --legacy-auth to use an API key for it", match)
 		}
 		// Another URL names a project only if it's one of the user's.
 		if p := match(); p != nil {
 			announceUserProject(p, sourceFlag)
 			return p.ProjectId, nil
+		}
+		switch {
+		case fromEnv:
+			// Ambient, and often a local server: not this command's target.
+			envURLUsed = false
+			ignoreEnvURL()
+		case !envCredentialsUsed:
+			return "", fmt.Errorf("--url %s isn't one of %s's LiveKit Cloud projects; pass --project to choose one, or --legacy-auth to use an API key for that server", url, userLabel(user))
 		}
 	}
 
@@ -733,7 +754,7 @@ func resolveProjectRef(ctx context.Context, cmd *cli.Command, conf *config.CLICo
 			return "", fmt.Errorf("%s names no project: set subdomain under [project], or pass --project", path)
 		}
 		sub := lkConfig.Project.Subdomain
-		return namedUserProject(ctx, conf, user, sourceTOML, fmt.Sprintf("%s (subdomain %s)", tomlFilename, sub), func() *config.UserProjectConfig {
+		return namedUserProject(ctx, conf, user, sourceTOML, fmt.Sprintf("%s (subdomain %s)", tomlFilename, sub), "", func() *config.UserProjectConfig {
 			return findUserProjectBySubdomain(user, sub)
 		})
 	}
@@ -759,31 +780,48 @@ func findUserProject(ctx context.Context, conf *config.CLIConfig, user *config.U
 
 // namedUserProject is a step of resolveProjectRef that names a project, as
 // what (e.g. "--subdomain foo"): the user's project that match finds,
-// announced as coming from source, or an error when the user has none.
-func namedUserProject(ctx context.Context, conf *config.CLIConfig, user *config.UserConfig, source projectSource, what string, match func() *config.UserProjectConfig) (string, error) {
+// announced as coming from source, or an error when the user has none, which
+// ends with alt, another way forward, if any.
+func namedUserProject(ctx context.Context, conf *config.CLIConfig, user *config.UserConfig, source projectSource, what, alt string, match func() *config.UserProjectConfig) (string, error) {
 	p, err := findUserProject(ctx, conf, user, match)
 	if err != nil {
 		return "", cloudAPIError(err)
 	}
 	if p == nil {
-		return "", fmt.Errorf("%s names a project that isn't one of %s's; pass --project to choose one", what, userLabel(user))
+		return "", fmt.Errorf("%s names a project that isn't one of %s's; pass --project to choose one%s", what, userLabel(user), alt)
 	}
 	announceUserProject(p, source)
 	return p.ProjectId, nil
 }
 
-// projectURLSetting returns the server URL set with --url or LIVEKIT_URL, if
-// any, and which of the two set it. The flag's localhost default isn't a
+// projectURLSetting returns the server URL set with the global --url or
+// LIVEKIT_URL, if any, and whether LIVEKIT_URL set it. It reads the root
+// command, since a subcommand's own --url (such as a webhook's delivery URL)
+// would otherwise shadow the global one. The flag's localhost default isn't a
 // setting.
-func projectURLSetting(cmd *cli.Command) (url, from string) {
-	if !cmd.IsSet("url") {
-		return "", ""
+func projectURLSetting(cmd *cli.Command) (url string, fromEnv bool) {
+	root := cmd.Root()
+	if !root.IsSet("url") {
+		return "", false
 	}
-	url = cmd.String("url")
-	if url == os.Getenv("LIVEKIT_URL") {
-		return url, "LIVEKIT_URL"
+	url = root.String("url")
+	return url, url != "" && url == os.Getenv("LIVEKIT_URL")
+}
+
+// envURLUsed records that LIVEKIT_URL picked this run's project, and
+// envURLIgnored that ignoreEnvURL has said it was ignored.
+var envURLUsed, envURLIgnored bool
+
+// ignoreEnvURL says, once per run, that LIVEKIT_URL is set but doesn't pick
+// the project: resolveProjectRef calls it where an earlier step wins, and
+// where LIVEKIT_URL names no project. Agent runs pass it on to the agent, so
+// it isn't ignored there.
+func ignoreEnvURL() {
+	if envURLIgnored || envURLUsed || envCredentialsUsed || os.Getenv("LIVEKIT_URL") == "" {
+		return
 	}
-	return url, "--url"
+	envURLIgnored = true
+	out.Status("Ignoring LIVEKIT_URL from environment")
 }
 
 // announceUserProject prints the "Using project" breadcrumb for one of the
@@ -888,28 +926,43 @@ func findUserProjectBySubdomain(user *config.UserConfig, sub string) *config.Use
 	return nil
 }
 
-// namesUserProject reports whether resolveProjectRef takes url to name a
-// project: one of the user's, or any LiveKit Cloud project.
-func namesUserProject(user *config.UserConfig, url string) bool {
-	if _, sub := cloudProject(url); sub != "" {
-		return true
-	}
-	return findUserProjectByURL(user, url) != nil
-}
-
 // findUserProjectByURL returns the user's cached project at url, or nil: the
 // one whose URL it is, else, for a LiveKit Cloud URL, the one with its
-// subdomain.
+// subdomain in the same Cloud (production or staging; see userProjectCloud),
+// so a staging URL never picks a production project of the same subdomain.
 func findUserProjectByURL(user *config.UserConfig, url string) *config.UserProjectConfig {
 	for i := range user.Projects {
 		if p := &user.Projects[i]; p.URL != "" && sameProjectURL(p.URL, url) {
 			return p
 		}
 	}
-	if _, sub := cloudProject(url); sub != "" {
-		return findUserProjectBySubdomain(user, sub)
+	cloud, sub := cloudProject(url)
+	if sub == "" {
+		return nil
+	}
+	for i := range user.Projects {
+		p := &user.Projects[i]
+		if userProjectCloud(user, p) != cloud {
+			continue
+		}
+		if strings.EqualFold(p.Subdomain, sub) || (p.URL != "" && strings.EqualFold(util.ExtractSubdomain(p.URL), sub)) {
+			return p
+		}
 	}
 	return nil
+}
+
+// userProjectCloud returns the console host of the LiveKit Cloud that one of
+// the user's projects is in (see cloudProject): from its URL when that's a
+// Cloud URL, else from the API the user signed in to.
+func userProjectCloud(user *config.UserConfig, p *config.UserProjectConfig) string {
+	if cloud, _ := cloudProject(p.URL); cloud != "" {
+		return cloud
+	}
+	if strings.Contains(cmp.Or(user.APIURL, public.DefaultBaseURL), ".staging.") {
+		return "cloud.staging.livekit.io"
+	}
+	return "cloud.livekit.io"
 }
 
 // pickUserProject resolves a project id interactively when none was supplied,

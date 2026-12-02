@@ -1,0 +1,67 @@
+# Under --user-auth, how --url and LIVEKIT_URL take part in picking the
+# project.
+
+# A command with its own --url (a webhook's delivery URL) still sees the
+# global LIVEKIT_URL, so webhook list and webhook update pick the same
+# project.
+env LIVEKIT_URL=ws://two.test
+respond GET http://publicapi.test/v0/projects/p_2/webhooks 200 '{"items":[]}'
+respond PATCH http://publicapi.test/v0/projects/p_2/webhooks/WH_1 200 '{"webhook":{"id":"WH_1","name":"renamed"}}'
+exec lk --user-auth project webhook list
+stderr '^Using project \[two\]$'
+exec lk --user-auth project webhook update WH_1 --name renamed
+stderr '^Using project \[two\]$'
+! stderr 'Ignoring LIVEKIT_URL'
+
+# When an earlier step picks the project, LIVEKIT_URL is reported as ignored.
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk --user-auth --project one project member list
+stderr '^Ignoring LIVEKIT_URL from environment$'
+
+# A LIVEKIT_URL that names no project (a local server) is ignored, and says
+# so: the default project is used.
+env LIVEKIT_URL=ws://localhost:7880
+exec lk --user-auth project member list
+stderr '^Ignoring LIVEKIT_URL from environment$'
+stderr '^Using project \[one\]$'
+
+# An explicit --url that names no project is an error: the user asked for
+# that server, which user auth can't reach.
+env LIVEKIT_URL=
+! exec lk --user-auth --url wss://lk.example.com project member list
+stderr '^--url wss://lk.example.com isn''t one of dev@example.com''s LiveKit Cloud projects; pass --project to choose one, or --legacy-auth to use an API key for that server$'
+
+# project delete with nothing named shows the picker, so a LIVEKIT_URL is
+# ignored, and says so.
+env LIVEKIT_URL=ws://two.test
+! exec lk --user-auth --yes project delete
+stderr '^Ignoring LIVEKIT_URL from environment$'
+stderr '^multiple projects available; set --project in non-interactive mode$'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+        url: ws://two.test
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_2/webhooks bearer=st_1 project=p_2
+PATCH http://publicapi.test/v0/projects/p_2/webhooks/WH_1 bearer=st_1 project=p_2
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1

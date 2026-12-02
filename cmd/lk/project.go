@@ -485,6 +485,7 @@ func deleteUserProject(ctx context.Context, cmd *cli.Command) error {
 	if ref := cmp.Or(cmd.Args().First(), cmd.String("project")); ref != "" || cmd.String("subdomain") != "" {
 		id, err = resolveProjectRef(ctx, cmd, conf, user, ref)
 	} else {
+		ignoreEnvURL()
 		id, err = pickUserProject(ctx, cmd, conf, user)
 	}
 	if err != nil {

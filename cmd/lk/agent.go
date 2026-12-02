@@ -541,19 +541,15 @@ func noAgentError() error {
 		"To get started, see: https://docs.livekit.io/agents/quickstart")
 }
 
-func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	return createAgentClientWithOpts(ctx, cmd)
-}
-
-// createAgentClientWithOpts is the Before of the commands whose argument is
-// an existing agent's directory. The directory comes first: resolving the
+// createAgentClient is the Before of the commands whose argument is an
+// existing agent's directory. The directory comes first: resolving the
 // project reads (and caches, see requireConfig) the livekit.toml in it, which
 // must be that agent's rather than the current directory's.
-func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
+func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	if cmd.NArg() > 0 {
 		workingDir = cmd.Args().First()
 	}
-	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
+	if _, err := requireProjectForSDK(ctx, cmd); err != nil {
 		return ctx, err
 	}
 	return createAgentClientForDir(ctx)

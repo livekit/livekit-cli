@@ -97,12 +97,9 @@ func LoadTOMLFile(dir string, tomlFileName string) (*LiveKitTOML, bool, error) {
 		configExists = true
 
 		if _, err = toml.DecodeFile(tomlFile, &config); err != nil {
-			// A syntax error leaves config nil, and a type error leaves it
+			// A syntax error leaves config empty, and a type error leaves it
 			// partly decoded: neither is a config to act on.
 			return nil, configExists, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, tomlFile, err)
-		}
-		if config == nil {
-			config = &LiveKitTOML{}
 		}
 		if config.Project == nil {
 			// Attempt to decode old agent config
