@@ -227,11 +227,13 @@ func TestMatchProjectRef(t *testing.T) {
 // that another URL names none.
 func TestFindUserProjectByURL(t *testing.T) {
 	user := &config.UserConfig{Projects: []config.UserProjectConfig{
-		{ProjectId: "p_a", Subdomain: "alpha-xyz"},
+		{ProjectId: "p_a", Subdomain: "alpha-xyz", URL: "wss://alpha-xyz.livekit.cloud"},
 		{ProjectId: "p_b", URL: "wss://beta.example.com/"},
+		{ProjectId: "p_c", Subdomain: "gamma-xyz"},
 	}}
 	cases := map[string]string{
 		"wss://alpha-xyz.livekit.cloud": "p_a",
+		"wss://gamma-xyz.livekit.cloud": "p_c",
 		// A staging URL isn't a production project of the same subdomain.
 		"https://alpha-xyz.staging.livekit.cloud": "",
 		"wss://beta.example.com":                  "p_b",
