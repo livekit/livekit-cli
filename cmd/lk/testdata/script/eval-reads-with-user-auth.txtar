@@ -1,0 +1,71 @@
+# lk agent eval reads a project's evals and session labels, and lk analytics
+# reads their results, all through the Public API as the signed-in user. A
+# respond URL with a query answers only that query, so each run below checks
+# the query its flags send. Without --user-auth the commands refuse before
+# sending anything.
+respond GET http://publicapi.test/v0/projects/p_1/evals 200 '{"items":[{"evalId":"EVAL_1","name":"resolved","active":true,"publishedRevision":2,"hasDraft":true,"usesJudge":true}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1?version.draft=true 200 '{"eval":{"evalId":"EVAL_1","name":"resolved","active":true,"publishedRevision":2,"hasDraft":true},"draft":{"draftEtag":"e1","baseRevision":2,"definition":{"pass_threshold":0.75,"criteria":[{"id":"resolved","type":"yes_no","question":"Was the issue resolved?"}]}}}'
+respond GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1/diff?from.revision=2&to.draft=true 200 '{"changes":[{"path":"pass_threshold","kind":"EVAL_FIELD_CHANGE_KIND_CHANGED","oldValue":0.7,"newValue":0.75}]}'
+respond GET http://publicapi.test/v0/projects/p_1/session-labels?kind=SESSION_LABEL_KIND_OUTCOME 200 '{"items":[{"labelId":"LBL_1","kind":"SESSION_LABEL_KIND_OUTCOME","name":"refund given","rating":"SESSION_LABEL_RATING_GOOD","active":true,"description":"The agent gave a refund"}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/eval-results?evalIds=EVAL_1&outcomeIds= 200 '{"summary":{"sessions":"4","pass":"3","fail":"1","judgedSessions":"4","failedSessions":"1"},"evals":[{"evalId":"EVAL_1","name":"resolved","pass":"3","fail":"1"}]}'
+respond GET http://publicapi.test/v0/projects/p_1/eval-sessions?evalId=EVAL_1&verdict=EVAL_VERDICT_FAIL 200 '{"items":[{"sessionId":"RM_1","jobId":"AJ_1","agentName":"support","outcomeId":"LBL_1","evals":[{"evalId":"EVAL_1","verdict":"EVAL_VERDICT_FAIL","score":0.25,"failedCriterionIds":["resolved"]}]}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/session-labels?showDeleted=true 200 '{"items":[{"labelId":"LBL_1","kind":"SESSION_LABEL_KIND_OUTCOME","name":"refund given","active":true}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/evals?showDeleted=true 200 '{"items":[{"evalId":"EVAL_1","name":"resolved","active":true}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/sessions/RM_1/evals 200 '{"evals":[{"evalId":"EVAL_1","evalName":"resolved","jobId":"AJ_1","agentName":"support","evalRevision":2,"verdict":"EVAL_VERDICT_FAIL","score":0.25,"criteria":[{"criterionId":"resolved","kind":"yes_no","verdict":"EVAL_VERDICT_FAIL","answer":"no","pointsPossible":1,"pointsEarned":0,"failureReason":"The agent never confirmed the refund."}]}]}'
+
+exec lk --user-auth agent eval list
+stdout 'EVAL_1 +│ resolved +│ 2 +│ yes'
+
+exec lk --user-auth agent eval get EVAL_1 --draft
+stdout '^Version: +draft, based on revision 2$'
+stdout '"pass_threshold": 0.75'
+
+exec lk --user-auth agent eval diff EVAL_1 --from 2 --to draft
+stdout '^~ pass_threshold: 0.7 -> 0.75$'
+
+exec lk --user-auth agent eval label list --kind outcome
+stdout 'LBL_1 +│ outcome +│ refund given +│ good'
+
+exec lk --user-auth analytics evals --eval-id EVAL_1 --outcome-id unlabeled
+stdout 'EVAL_1 +│ resolved +│ 3 +│ 1 .*75.0%'
+
+exec lk --user-auth analytics eval-sessions --eval-id EVAL_1 --verdict fail
+stdout 'RM_1 .*│ refund given +│ resolved +│ fail +│ 0.25 +│ failed: resolved'
+
+exec lk --user-auth analytics session evals RM_1
+stdout '^resolved \(EVAL_1, revision 2\) on support, job AJ_1: FAIL 0.25$'
+stdout '^resolved failed:$'
+stdout '^  The agent never confirmed the refund.$'
+
+# A bad flag fails before any request.
+! exec lk --user-auth analytics eval-sessions --verdict passed
+stderr 'invalid verdict "passed"'
+
+! exec lk agent eval list
+stderr 'only available under --user-auth'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1/diff bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/session-labels bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/eval-results bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/eval-sessions bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/session-labels bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions/RM_1/evals bearer=st_1 project=p_1

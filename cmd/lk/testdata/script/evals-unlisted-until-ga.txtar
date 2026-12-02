@@ -1,0 +1,36 @@
+# The eval commands are unlisted until evals are GA (DEVX-988): help leaves
+# them out even for a signed-in user, and they still run when typed.
+respond GET http://publicapi.test/v0/projects/p_1/evals 200 '{"items":[{"evalId":"EVAL_1","name":"resolved","active":true,"publishedRevision":2}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/eval-results 200 '{"summary":{"sessions":"4","pass":"3","fail":"1"},"evals":[{"evalId":"EVAL_1","name":"resolved","pass":"3","fail":"1"}]}'
+
+exec lk agent --help
+stdout 'simulate'
+! stdout 'eval'
+
+exec lk analytics --help
+stdout 'session'
+! stdout 'eval'
+! stdout 'labels'
+
+exec lk analytics session --help
+stdout 'transcript'
+! stdout 'eval'
+
+exec lk --user-auth agent eval list
+stdout 'EVAL_1 +│ resolved'
+
+exec lk --user-auth analytics evals
+stdout 'EVAL_1 +│ resolved'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one

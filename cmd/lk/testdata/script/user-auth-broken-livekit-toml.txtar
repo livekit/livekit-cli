@@ -1,0 +1,61 @@
+# Under --user-auth, a livekit.toml that can't be read or names no project is
+# an error, with no request sent: lk doesn't act on the default project
+# instead. --project still wins over it.
+cd syntax
+! exec lk --user-auth project webhook create https://example.com/hook --name hook
+! stdout .
+stderr '^reading livekit.toml: invalid configuration file: livekit.toml: toml: '
+cd ../type
+! exec lk --user-auth project webhook create https://example.com/hook --name hook
+stderr '^reading livekit.toml: invalid configuration file: livekit.toml: toml: '
+cd ../no-subdomain
+! exec lk --user-auth project webhook create https://example.com/hook --name hook
+stderr '^livekit.toml names no project: set subdomain under \[project\], or pass --project$'
+# user list's --workspace hint is for when nothing names a project, not for
+# these errors.
+! exec lk --user-auth --yes user list
+stderr '^livekit.toml names no project: set subdomain under \[project\], or pass --project$'
+cd ../syntax
+! exec lk --user-auth --yes user list
+! stderr 'workspace'
+requests
+! stdout .
+
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk --user-auth --project one project member list
+
+# With API keys, a syntax error is the same error, not a crash.
+cd ../syntax
+! exec lk room list
+stderr '^invalid configuration file: livekit.toml: toml: '
+! stderr panic
+
+-- syntax/livekit.toml --
+[project
+subdomain =
+-- type/livekit.toml --
+[project]
+subdomain = 42
+-- no-subdomain/livekit.toml --
+[agent]
+id = "CA_1"
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
