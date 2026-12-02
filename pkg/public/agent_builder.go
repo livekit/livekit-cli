@@ -28,7 +28,7 @@ import (
 
 	"github.com/livekit/protocol/livekit"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // HiddenHeaderValue is what the Public API sends in place of each header value

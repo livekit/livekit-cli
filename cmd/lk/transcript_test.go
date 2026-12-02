@@ -24,8 +24,8 @@ import (
 
 	agent "github.com/livekit/protocol/livekit/agent"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 func TestChatItemsToTurnEventsPairsToolCalls(t *testing.T) {

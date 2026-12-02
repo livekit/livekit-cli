@@ -30,8 +30,8 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/urfave/cli/v3"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // banner.json on main is the list of notices shown to installed CLIs. Editing that

@@ -29,10 +29,10 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // userAuthGate refuses a command that only works with an API key when the

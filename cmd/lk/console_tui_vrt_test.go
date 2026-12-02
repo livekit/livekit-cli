@@ -17,7 +17,7 @@ package main
 import (
 	"testing"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
 )
 
 // A zero-value pipeline is all the view needs: it reads the FFT bands, the mute

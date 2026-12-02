@@ -30,9 +30,9 @@ import (
 	"github.com/pkg/browser"
 	"github.com/urfave/cli/v3"
 
-	authutil "github.com/livekit/livekit-cli/v2/pkg/auth"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	authutil "github.com/livekit/livekit-cli/v3/pkg/auth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 )
 

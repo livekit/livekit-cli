@@ -25,8 +25,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // legacyAuthEnv selects API-key auth for every command run with it set, as

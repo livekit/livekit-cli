@@ -24,8 +24,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"

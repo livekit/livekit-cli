@@ -23,7 +23,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // The summarization model cites the conversation turns behind a finding with a

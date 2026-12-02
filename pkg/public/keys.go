@@ -17,7 +17,7 @@ package public
 import (
 	"context"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // KeyFilter narrows ListKeys. The zero value lists every key except agent keys.

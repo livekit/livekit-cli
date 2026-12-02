@@ -29,9 +29,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
-	"github.com/livekit/livekit-cli/v2/pkg/portaudio"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/portaudio"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 func init() {
