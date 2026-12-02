@@ -323,12 +323,18 @@ func parseKeyValuePairs(c *cli.Command, flag string) (map[string]string, error) 
 
 	result := make(map[string]string, len(pairs))
 
-	for _, pair := range pairs {
-		if m, err := godotenv.Unmarshal(pair); err != nil {
-			return nil, fmt.Errorf("invalid key-value pair: %s: %w", pair, err)
-		} else {
-			maps.Copy(result, m)
+	for i, pair := range pairs {
+		m, err := godotenv.Unmarshal(pair)
+		if err != nil {
+			// The pair, and godotenv's error, which quotes it, may hold a
+			// secret: name only the flag, the pair's position and its key.
+			where := fmt.Sprintf("--%s %d", flag, i+1)
+			if key, _, ok := strings.Cut(pair, "="); ok {
+				where += fmt.Sprintf(" (%s)", strings.TrimSpace(key))
+			}
+			return nil, fmt.Errorf("%s isn't a KEY=VALUE pair that lk can read; check its quotes and its key", where)
 		}
+		maps.Copy(result, m)
 	}
 	return result, nil
 }
