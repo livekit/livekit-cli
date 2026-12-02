@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 )
 
 func TestFindEntrypointDefaults(t *testing.T) {

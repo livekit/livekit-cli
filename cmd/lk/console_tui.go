@@ -28,8 +28,8 @@ import (
 
 	agent "github.com/livekit/protocol/livekit/agent"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // Console-specific styles (tagStyle, greenStyle, redStyle, dimStyle, boldStyle, cyanStyle

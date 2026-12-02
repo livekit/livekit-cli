@@ -29,7 +29,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
 )
 

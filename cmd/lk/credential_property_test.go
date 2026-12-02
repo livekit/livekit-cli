@@ -33,7 +33,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"pgregory.net/rapid"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 )
 
 // TestCredentialResolution runs lk with any mix of auth-mode flags,

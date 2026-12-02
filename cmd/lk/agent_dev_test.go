@@ -23,7 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/livekit/livekit-cli/v2/pkg/ipc"
+	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 )
 
 // writeMsg is a test helper that frames and sends a dev message.

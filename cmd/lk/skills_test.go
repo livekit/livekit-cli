@@ -30,7 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/skills"
+	"github.com/livekit/livekit-cli/v3/pkg/skills"
 )
 
 // skillsArchive builds a GitHub-style tarball of the named skills.

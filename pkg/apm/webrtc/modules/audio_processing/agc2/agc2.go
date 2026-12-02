@@ -8,5 +8,5 @@ package agc2
 import "C"
 
 import (
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/modules/audio_processing/agc2/rnn_vad"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/modules/audio_processing/agc2/rnn_vad"
 )

@@ -34,8 +34,8 @@ import (
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 var (

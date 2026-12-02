@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 )
 
 // authModeTestFlags returns fresh copies of the global flags resolveAuthMode reads,

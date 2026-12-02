@@ -29,11 +29,11 @@ import (
 	"strings"
 	"time"
 
-	authutil "github.com/livekit/livekit-cli/v2/pkg/auth"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	authutil "github.com/livekit/livekit-cli/v3/pkg/auth"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 	"github.com/urfave/cli/v3"
 )

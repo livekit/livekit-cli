@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // ParseRole resolves the --role flag to the role the API takes. It accepts

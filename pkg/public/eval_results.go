@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // This file reads the eval results of a project: the counts that the evals

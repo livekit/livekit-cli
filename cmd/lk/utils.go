@@ -33,10 +33,10 @@ import (
 	"github.com/livekit/protocol/utils/interceptors"
 	"github.com/livekit/server-sdk-go/v2/signalling"
 
-	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/bootstrap"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 const (

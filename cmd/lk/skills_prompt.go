@@ -24,9 +24,9 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/skills"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/skills"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // skillsPromptOptOutEnv hides the first-run skills offer for good, for

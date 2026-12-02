@@ -19,7 +19,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // GetAgentEmbed returns the web widget settings of the project's cloud agent

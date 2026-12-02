@@ -26,7 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
 )

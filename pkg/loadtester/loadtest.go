@@ -28,7 +28,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/syncmap"
 	"golang.org/x/time/rate"

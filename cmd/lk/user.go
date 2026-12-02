@@ -21,7 +21,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 )
 
 // UserCommands are the Public-API-only user commands. The group runs only as a signed-in user.

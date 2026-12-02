@@ -30,7 +30,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // DefaultBaseURL is the base URL of the LiveKit Public API. Override it (e.g. to

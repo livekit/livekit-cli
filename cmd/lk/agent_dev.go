@@ -9,7 +9,7 @@ import (
 
 	agent "github.com/livekit/protocol/livekit/agent"
 
-	"github.com/livekit/livekit-cli/v2/pkg/ipc"
+	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 )
 
 // devServer owns the dev-mode IPC channel between Go and the agent (Python)
