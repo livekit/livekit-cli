@@ -338,7 +338,7 @@ func cancelAfterUpload(t *testing.T, f *fakeBuild, cancel context.CancelFunc) *p
 
 // A member below admin who sends secrets hears that a writer may deploy
 // without them. Invalid secrets get a line each, by name. A deploy of an
-// Agent Builder agent points at Agent Builder.
+// Agent Builder agent points at lk agent builder deploy.
 func TestUserAuthDeployAgentRefusals(t *testing.T) {
 	secrets := []*livekit.AgentSecret{{Name: "1KEY", Value: []byte("v"), Kind: livekit.AgentSecretKind_AGENT_SECRET_KIND_ENVIRONMENT}}
 	for name, tc := range map[string]struct {
@@ -363,9 +363,9 @@ func TestUserAuthDeployAgentRefusals(t *testing.T) {
 			want:    "invalid secrets:\n  secret 1KEY: name must have only letters, digits and _, and must not start with a digit",
 		},
 		"an Agent Builder agent": {
-			refusal: `400 {"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent"}`,
-			want: "agent CA_1 is an Agent Builder agent: deploy it in Agent Builder, in the LiveKit Cloud dashboard " +
-				"(agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent)",
+			refusal: `400 {"code":9,"message":"agent is an Agent Builder agent; deploy one of its versions with AgentBuilderService.DeployAgent",` +
+				`"details":[{"@type":"type.googleapis.com/google.rpc.ResourceInfo","resourceType":"Agent Builder agent","resourceName":"AB_1"}]}`,
+			want: "agent CA_1 is Agent Builder agent AB_1; deploy it with `lk agent builder deploy AB_1`",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
