@@ -1,20 +1,26 @@
 # lk agent embed get and lk agent embed update read and change an agent's
 # web widget settings through the Public API's AgentService. The settings are
-# rows of the Public API's own database, so the commands exist only under
-# --user-auth: no API key reaches them, and none of their refusals names one.
+# rows of the Public API's own database, so the commands run only as a
+# signed-in user: no API key reaches them, and none of their refusals names one.
 env LK_AGENTS_URL=http://agents.test
 env TZ=UTC
 
 # With an API key, even of a configured project, lk refuses before any
 # request.
-! exec lk agent embed get --id CA_1
-stderr '^this command is only available under --user-auth \(user-based auth\)$'
+! exec lk --legacy-auth agent embed get --id CA_1
+stderr '^this command isn''t available with an API key; re-run without --legacy-auth$'
+env LIVEKIT_LEGACY_AUTH=1
 ! exec lk agent embed update --id CA_1 --enabled=false
-stderr '^this command is only available under --user-auth \(user-based auth\)$'
+stderr '^this command isn''t available with an API key; unset LIVEKIT_LEGACY_AUTH, or pass --user-auth$'
+env LIVEKIT_LEGACY_AUTH=
 
-# With no subcommand, the group prints its help.
-exec lk --user-auth agent embed
-stdout '^   lk agent embed - Manage an agent''s web widget settings \(requires --user-auth\)$'
+# The group is listed in the help of lk agent, and with no subcommand it
+# prints its own.
+exec lk agent --help
+stdout '^ +embed +Manage an agent''s web widget settings$'
+
+exec lk agent embed
+stdout '^   lk agent embed - Manage an agent''s web widget settings$'
 stdout '^   get +Get an agent''s web widget settings, with the script tag that loads the widget$'
 stdout '^   update +Change an agent''s web widget settings$'
 

@@ -26,7 +26,7 @@ exec lk --user-auth --project one project member list
 
 # With API keys, a syntax error is the same error, not a crash.
 cd ../syntax
-! exec lk room list
+! exec lk --legacy-auth room list
 stderr '^invalid configuration file: livekit.toml: toml: '
 ! stderr panic
 

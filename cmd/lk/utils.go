@@ -86,21 +86,22 @@ var (
 	// userAuthFlag and legacyAuthFlag select the auth mode and are
 	// mutually exclusive (enforced via the root command's MutuallyExclusiveFlags,
 	// see main.go), so they aren't listed in globalFlags directly.
-	userAuthFlag = userAuthOnlyFlag(&cli.BoolFlag{
+	userAuthFlag = &cli.BoolFlag{
 		Name:    "user-auth",
 		Aliases: []string{"experimental-auth"},
-		Usage:   "BETA: use user-based (session) auth against the LiveKit Cloud API instead of API-key auth. Most commands are not yet supported under this mode.",
-		Hidden:  true,
-	})
-	// legacyAuthFlag is visible ahead of 3.0, which makes signing in the
-	// default, so scripts and CI can pin API-key auth before they upgrade.
-	// LIVEKIT_LEGACY_AUTH does the same; resolveAuthMode reads it itself
-	// rather than as this flag's Source, so that an explicit --user-auth wins
-	// over it instead of tripping the flags' mutual exclusion.
+		Usage:   "Run as the signed-in user. That is the default, so this only overrides what would select an API key instead, such as " + legacyAuthEnv + ".",
+		// Hidden: it's the default, and was the opt-in before LiveKit CLI 3,
+		// whose scripts still pass it.
+		Hidden: true,
+	}
+	// LIVEKIT_LEGACY_AUTH does the same as legacyAuthFlag; resolveAuthMode
+	// reads it itself rather than as this flag's Source, so that an explicit
+	// --user-auth wins over it instead of tripping the flags' mutual
+	// exclusion.
 	legacyAuthFlag = &cli.BoolFlag{
 		Name: "legacy-auth",
-		Usage: "Use API-key authentication, not a signed-in user. API keys are the default until LiveKit CLI 3.0, " +
-			"which makes signing in the default; pass this flag, or set " + legacyAuthEnv + "=1, to keep using API keys.",
+		Usage: "Use an API key (--api-key and --api-secret, their LIVEKIT_* environment variables, or a project saved in the CLI config), " +
+			"not the signed-in user. " + legacyAuthEnv + "=1 does the same for every command. lk uses an API key only when asked to, also for a self-hosted server.",
 	}
 	templateFlag = &cli.StringFlag{
 		Name:        "template",
@@ -153,7 +154,7 @@ var (
 	}
 	experimentalFlag = &cli.BoolFlag{
 		Name:  "experimental",
-		Usage: "Use the deprecated API-key analytics (not needed with --user-auth)",
+		Usage: "Use the deprecated API-key analytics (only with an API key; a signed-in user doesn't need it)",
 		// Whether it's required depends on the auth mode, so a command checks
 		// for it (see requireExperimentalUnlessUserAuth). The Validator
 		// rejects an explicit --experimental=false.
@@ -176,19 +177,21 @@ var (
 		&cli.StringFlag{
 			Name:      "url",
 			Usage:     "`URL` to LiveKit instance",
-			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{urlEnv}},
+			Sources:   urlEnv.chain(),
 			Value:     "http://localhost:7880",
 			Validator: urlEnv.set,
 		},
 		&cli.StringFlag{
-			Name:    "api-key",
-			Usage:   "Your `KEY`",
-			Sources: cli.EnvVars("LIVEKIT_API_KEY"),
+			Name:      "api-key",
+			Usage:     "Your `KEY`",
+			Sources:   apiKeyEnv.chain(),
+			Validator: apiKeyEnv.set,
 		},
 		&cli.StringFlag{
-			Name:    "api-secret",
-			Usage:   "Your `SECRET`",
-			Sources: cli.EnvVars("LIVEKIT_API_SECRET"),
+			Name:      "api-secret",
+			Usage:     "Your `SECRET`",
+			Sources:   apiSecretEnv.chain(),
+			Validator: apiSecretEnv.set,
 		},
 		&cli.BoolFlag{
 			Name:  "dev",
@@ -225,20 +228,18 @@ var (
 			Usage:   "Assume yes for confirmations; fail or use default for other prompts (use in CI/non-interactive)",
 		},
 		quietFlag,
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "user",
-			Usage:  "Signed-in `USER` (id or email) to act as with --user-auth; defaults to the default user",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
+		&cli.StringFlag{
+			Name:  "user",
+			Usage: "Signed-in `USER` (id or email) to act as; defaults to the default user",
+		},
+		&cli.StringFlag{
 			Name:        "public-api-url",
 			Aliases:     []string{"experimental-api-url"},
-			Usage:       "Base `URL` of the LiveKit Cloud API used with --user-auth",
+			Usage:       "Base `URL` of the LiveKit Cloud API that a signed-in user's commands call",
 			Value:       public.DefaultBaseURL,
 			Destination: &publicAPIURL,
 			Sources:     cli.EnvVars("LIVEKIT_API_URL"),
-			Hidden:      true,
-		}),
+		},
 		&cli.StringFlag{
 			Name:        "server-url",
 			Value:       cloudAPIServerURL,
@@ -702,33 +703,3 @@ func confirmAction(ctx context.Context, yes bool, title, description, refusal st
 	}
 	return nil
 }
-
-// urlEnv is the global --url flag's LIVEKIT_URL source. It records whether
-// the flag's value came from LIVEKIT_URL or the command line, which their
-// values can't tell apart when they're equal: urfave/cli sets the flag from
-// LIVEKIT_URL by looking it up and then setting it, and from the command line
-// by setting it alone (later, when --url follows the subcommand), and runs
-// the flag's Validator on every set.
-var urlEnv = &urlEnvSource{ValueSource: cli.EnvVar("LIVEKIT_URL")}
-
-type urlEnvSource struct {
-	cli.ValueSource
-	looked  bool // a lookup found LIVEKIT_URL, and its set is next
-	fromEnv bool // the flag's last set came from LIVEKIT_URL
-}
-
-func (s *urlEnvSource) Lookup() (string, bool) {
-	v, ok := s.ValueSource.Lookup()
-	s.looked = ok
-	return v, ok
-}
-
-// set is the flag's Validator: it runs on each set, last one winning.
-func (s *urlEnvSource) set(string) error {
-	s.fromEnv, s.looked = s.looked, false
-	return nil
-}
-
-// IsFromEnv and Key keep LIVEKIT_URL in the flag's help and EnvKeys.
-func (s *urlEnvSource) IsFromEnv() bool { return true }
-func (s *urlEnvSource) Key() string     { return "LIVEKIT_URL" }

@@ -43,7 +43,7 @@ const logQueryHelp = "--query takes a search in the syntax of the logs search bo
 // analyticsLogsCommand reads a project's logs.
 var analyticsLogsCommand = &cli.Command{
 	Name:  "logs",
-	Usage: "Print a project's logs from its agents, client SDKs and LiveKit (requires --user-auth)",
+	Usage: "Print a project's logs from its agents, client SDKs and LiveKit",
 	UsageText: "lk analytics logs [--since DURATION | --start TIME [--end TIME]] [--log-level LEVEL ...] " +
 		"[--source SOURCE ...] [--session-id RM_ID] [--query QUERY] [--sort-order asc|desc] [--limit N]",
 	Description: "Prints the log records that the logs page on the dashboard lists, newest first, or oldest first " +
@@ -60,7 +60,7 @@ var analyticsLogsCommand = &cli.Command{
 
 // projectRead builds the action of a command that reads a project's data,
 // which only the Public API serves. Like sessionRead's, the action refuses to
-// run without --user-auth before checking anything else, then reads the
+// run with an API key before checking anything else, then reads the
 // command's options, so a bad flag fails before the project lookup, and hands
 // fetch a client signed in as the user and the selected project.
 func projectRead[O any](
@@ -311,7 +311,7 @@ func projectReadError(err error, what string, access sessionReadAccess) error {
 // analyticsLogPatternsCommand reads a project's log patterns.
 var analyticsLogPatternsCommand = &cli.Command{
 	Name:  "log-patterns",
-	Usage: "Print a project's log patterns: its log records grouped by message, with counts (requires --user-auth)",
+	Usage: "Print a project's log patterns: its log records grouped by message, with counts",
 	UsageText: "lk analytics log-patterns [--since DURATION | --start TIME [--end TIME]] [--min-level LEVEL] [--source SOURCE ...] " +
 		"[--agent-name NAME] [--agent-id CA_ID] [--session-id RM_ID] [--query QUERY] [--rank RANK] [--limit N]",
 	Description: "Prints the log patterns that the logs page on the dashboard groups a project's log records into. " +
@@ -462,7 +462,7 @@ func emptyLogPatternsReason(opts logPatternRead) string {
 // analyticsInsightsCommand reads a project's agent insights.
 var analyticsInsightsCommand = &cli.Command{
 	Name:      "insights",
-	Usage:     "Print the agent insights of a project: totals, latencies, agents and models (requires --user-auth)",
+	Usage:     "Print the agent insights of a project: totals, latencies, agents and models",
 	UsageText: "lk analytics insights [--since DURATION | --start TIME [--end TIME]] [--agent-id CA_ID ...] [--agent-name NAME ...]",
 	Description: "Prints the data that the agent dashboards of LiveKit Cloud show, from the turns, model requests and tool calls " +
 		"that the project's agents recorded: their totals; the latencies that have measurements, such as end-to-end " +

@@ -121,10 +121,10 @@ var simulateCommand = &cli.Command{
 
 // loadSimulateProject resolves the project for the subcommands that talk to
 // the agent simulation service directly. It is attached per subcommand, not
-// on `simulate`, so the --user-auth-only `get` never hits it, and `list` and
+// on `simulate`, so the signed-in-only `get` never hits it, and `list` and
 // `cancel` use it only in API-key mode.
 //
-// Under --user-auth it loads a session project: newSimulationClient swaps the
+// As a signed-in user, it loads a session project: newSimulationClient swaps the
 // SDK's placeholder-signed token on each simulation call for one the Public
 // API creates (ProjectService.CreateToken, with the agent.simulationAdmin
 // grant). The agent that text and audio start locally can't use a session
@@ -235,16 +235,14 @@ var simulateExportCommand = &cli.Command{
 	},
 }
 
-// simulateGetCommand is Public-API-only: Hidden, and requires
-// --user-auth (user-based auth). `list` (simulate_list.go) and `cancel`
+// simulateGetCommand is Public-API-only: it runs only as a signed-in user. `list` (simulate_list.go) and `cancel`
 // are dual-mode.
 var (
 	simulateGetCommand = &cli.Command{
 		Name:      "get",
-		Usage:     "Get a simulation run by ID (requires --user-auth)",
-		UsageText: "lk agent simulate get RUN_ID --project PROJECT --user-auth",
+		Usage:     "Get a simulation run by ID",
+		UsageText: "lk agent simulate get RUN_ID --project PROJECT",
 		ArgsUsage: "RUN_ID",
-		Hidden:    true,
 		Metadata:  userAuthOnly,
 		Action:    cloudGetSimulationRun,
 		Flags:     []cli.Flag{jsonFlag},
@@ -1012,15 +1010,16 @@ func simulateCommandHint(subcommand, runID string) string {
 	if simulateProjectConfig != nil && simulateProjectConfig.Name != "" {
 		hint += " --project " + simulateProjectConfig.Name
 	}
-	if isSessionProject(simulateProjectConfig) {
-		hint += " --user-auth"
-	}
 	projectAPI := ""
 	if simulateProjectConfig != nil {
 		projectAPI = cloudAPIURL(simulateProjectConfig.URL)
 	}
 	if projectAPI == "" {
 		projectAPI = cloudAPIServerURL
+	}
+	// A mode chosen by flag isn't in effect when the printed command runs.
+	if authFlagUsed != "" {
+		hint += " " + authFlagUsed
 	}
 	if serverURL != projectAPI {
 		hint += " --server-url " + serverURL

@@ -51,9 +51,11 @@ import (
 //     inline or --dev key only to the inline URL's host (lk's default URL,
 //     which the fake also serves, when none is given), and a token minted
 //     for one project never goes to another project's server;
-//   - under --user-auth, every request to a project server carries a minted
+//   - as a signed-in user, every request to a project server carries a minted
 //     token, and session tokens only go to the Public API; in API-key mode,
-//     neither a session nor the Public API is used;
+//     neither a session nor the Public API is used. Which of the two modes a
+//     case runs in is credentialCase.resolveMode's, a second telling of
+//     resolveAuthMode's rules;
 //   - when no user can act (no unexpired session, a --user with no unexpired
 //     session, or a Public API nobody is signed in to), or the command can't
 //     run in this mode, lk fails without naming a project.
@@ -199,7 +201,7 @@ func TestCredentialResolution(t *testing.T) {
 			case c.userAuth && strings.Contains(line, " bearer=") && !strings.HasPrefix(target, publicAPI+"/"):
 				t.Fatalf("a session token went to a server it wasn't signed in to: %s", line)
 			case c.userAuth && !strings.HasPrefix(target, publicAPI+"/") && !strings.Contains(line, " apikey="+mintKey("")):
-				t.Fatalf("under --user-auth, a project server got a request without a token minted by the Public API: %s", line)
+				t.Fatalf("as a signed-in user, a project server got a request without a token minted by the Public API: %s", line)
 			case !c.userAuth && (strings.Contains(line, " bearer=") || strings.Contains(target, "publicapi.test") || strings.Contains(target, "other.test")):
 				t.Fatalf("API-key mode used a session or the Public API: %s", line)
 			}
@@ -244,12 +246,17 @@ func mintedFor(line string) (string, bool) {
 // credentialCase is one way of invoking lk. The values come from small fixed
 // sets, so that cases collide on the same project and user names.
 type credentialCase struct {
-	command              credentialCommand
-	userAuth, legacyAuth bool
-	userAuthFlag         string // --user-auth, or its old name --experimental-auth
-	project              string // --project, or ""
-	subdomain            string // --subdomain, or ""
-	dev                  bool   // --dev
+	command credentialCommand
+	// userAuth is the mode lk is to run in: as a signed-in user, or with an
+	// API key (see resolveMode).
+	userAuth     bool
+	legacyAuth   bool   // --legacy-auth
+	userAuthFlag string // --user-auth, or its old name --experimental-auth, or ""
+	legacyEnv    string // LIVEKIT_LEGACY_AUTH, or ""
+	savedLegacy  bool   // auth_mode: legacy in the CLI config
+	project      string // --project, or ""
+	subdomain    string // --subdomain, or ""
+	dev          bool   // --dev
 	// Where each inline credential (URL, API key, API secret) comes from: "",
 	// "flag", "env", or "both", where the flag wins.
 	urlFrom, keyFrom, secretFrom string
@@ -276,7 +283,7 @@ type credentialCommand struct {
 	// instead.
 	fallback bool
 	// publicAPI is set for a command that calls the Public API directly with
-	// the session (and only runs under --user-auth), instead of using a
+	// the session (and only runs as a signed-in user), instead of using a
 	// session-minted token against the project's server.
 	publicAPI bool
 }
@@ -298,10 +305,10 @@ const publicAPI = "http://publicapi.test"
 func drawCredentialCase(t *rapid.T) credentialCase {
 	// rapid draws earlier entries of SampledFrom more often, and a repeated
 	// entry more often still, so each list puts the values that need the
-	// most draws to line up first: user auth (which also needs a usable
-	// session), then API-key mode; both mode flags at once is a one-line
+	// most draws to line up first: no mode flag, where the rest of the case
+	// decides the mode, then each flag; both mode flags at once is a one-line
 	// refusal, so it's last.
-	mode := rapid.SampledFrom([]string{"user", "user", "api-key", "legacy", "user", "api-key", "legacy", "both"}).Draw(t, "auth mode")
+	mode := rapid.SampledFrom([]string{"default", "default", "user", "legacy", "default", "user", "legacy", "both"}).Draw(t, "auth mode")
 	userAuthFlag := ""
 	if mode == "user" || mode == "both" {
 		userAuthFlag = rapid.SampledFrom([]string{"--user-auth", "--user-auth", "--experimental-auth"}).Draw(t, "user-auth spelling")
@@ -311,9 +318,10 @@ func drawCredentialCase(t *rapid.T) credentialCase {
 	sometimes := rapid.SampledFrom([]bool{false, false, false, true})
 	c := credentialCase{
 		command:        rapid.SampledFrom(credentialCommands).Draw(t, "command"),
-		userAuth:       userAuthFlag != "",
 		userAuthFlag:   userAuthFlag,
 		legacyAuth:     mode == "legacy" || mode == "both",
+		legacyEnv:      rapid.SampledFrom([]string{"", "", "", "", "1", "0", "true"}).Draw(t, "LIVEKIT_LEGACY_AUTH"),
+		savedLegacy:    rapid.SampledFrom([]bool{false, false, false, false, true}).Draw(t, "auth_mode: legacy"),
 		project:        rapid.SampledFrom(projects).Draw(t, "--project"),
 		subdomain:      rapid.SampledFrom([]string{"", "", "", "one", "gone"}).Draw(t, "--subdomain"),
 		dev:            sometimes.Draw(t, "--dev"),
@@ -344,7 +352,31 @@ func drawCredentialCase(t *rapid.T) credentialCase {
 	if rapid.SampledFrom([]bool{false, false, true}).Draw(t, "--dev with nothing ahead of it") {
 		c.dev, c.project, c.subdomain, c.keyFrom, c.secretFrom = true, "", "", "", ""
 	}
+	c.userAuth = c.resolveMode()
 	return c
+}
+
+// resolveMode says whether lk is to run the case as a signed-in user (true)
+// or with an API key, by resolveAuthMode's rules. Both mode flags at once is
+// a usage error, whatever this returns. Nothing about who is signed in, or
+// which keys and servers are saved or exported, is read here: none of it
+// chooses the mode.
+func (c credentialCase) resolveMode() bool {
+	switch {
+	case c.legacyAuth:
+		return false
+	case c.userAuthFlag != "":
+		return true
+	case c.legacyEnv == "1" || c.legacyEnv == "true":
+		return false
+	case c.dev:
+		return false
+	case fromFlag(c.keyFrom) || fromFlag(c.secretFrom):
+		return false
+	case c.savedLegacy:
+		return false
+	}
+	return true
 }
 
 func fromFlag(source string) bool { return source == "flag" || source == "both" }
@@ -352,7 +384,7 @@ func fromEnv(source string) bool  { return source == "env" || source == "both" }
 
 func (c credentialCase) args() []string {
 	var args []string
-	if c.userAuth {
+	if c.userAuthFlag != "" {
 		args = append(args, c.userAuthFlag)
 	}
 	if c.legacyAuth {
@@ -399,6 +431,9 @@ func (c credentialCase) env() []string {
 	if c.apiURLEnv != "" {
 		env = append(env, "LIVEKIT_API_URL="+c.apiURLEnv)
 	}
+	if c.legacyEnv != "" {
+		env = append(env, legacyAuthEnv+"="+c.legacyEnv)
+	}
 	return env
 }
 
@@ -407,6 +442,9 @@ var projectIDs = map[string]string{"one": "p_1", "two": "p_2"}
 
 func (c credentialCase) writeConfig(home string) error {
 	conf := config.CLIConfig{DefaultProject: c.defaultProject, DefaultUser: c.defaultUser}
+	if c.savedLegacy {
+		conf.AuthMode = config.AuthModeLegacy
+	}
 	for _, name := range c.apiKeyProjects {
 		conf.Projects = append(conf.Projects, config.ProjectConfig{
 			Name: name, ProjectId: projectIDs[name], URL: "ws://" + name + ".test",
@@ -538,15 +576,15 @@ func requestProject(line string) (string, bool) {
 	return strings.TrimSuffix(host, ".test"), true
 }
 
-// mustFail is set when lk can't act: both mode flags at once, --dev under
-// --user-auth, a Public API command outside --user-auth, --dev with an inline
-// key or secret outside --user-auth, or, under --user-auth, no user who can
+// mustFail is set when lk can't act: both mode flags at once, --dev with
+// --user-auth, a Public API command with an API key, --dev with an inline
+// key or secret and an API key, or, as a signed-in user, no user who can
 // act (no unexpired session, a --user with no unexpired session, or a Public
 // API URL nobody is signed in to). Every drawn user is signed in to publicAPI.
 func (c credentialCase) mustFail() bool {
 	_, key, secret := c.inlineCredentials()
 	switch {
-	case c.userAuth && (c.legacyAuth || c.dev):
+	case c.userAuthFlag != "" && (c.legacyAuth || c.dev):
 		return true
 	case !c.userAuth:
 		return c.command.publicAPI || c.dev && (key != "" || secret != "")

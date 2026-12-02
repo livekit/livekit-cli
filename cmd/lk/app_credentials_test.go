@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
+	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
 )
@@ -109,8 +110,12 @@ To supply one, do one of:
 	// No project at all, with a signed-in user API-key mode didn't use.
 	err = missingKeyError(nil, keyRequest{purpose: "to run the agent with"}, "no LiveKit project is configured",
 		&config.UserConfig{Email: "dev@example.com"})
-	assert.ErrorContains(t, err, "run `lk cloud auth` in a terminal")
-	assert.ErrorContains(t, err, "re-run with --user-auth to use your signed-in account (dev@example.com)")
+	assert.ErrorContains(t, err, "re-run without --legacy-auth (or LIVEKIT_LEGACY_AUTH) to use your signed-in account (dev@example.com)")
+	assert.NotContains(t, err.Error(), "lk cloud auth", "somebody is signed in already")
+
+	// And with nobody signed in.
+	err = missingKeyError(nil, keyRequest{purpose: "to run the agent with"}, "no LiveKit project is configured", nil)
+	assert.ErrorContains(t, err, "lk cloud auth")
 	assert.NotContains(t, err.Error(), ".env.local", "no directory, no env file advice")
 }
 
@@ -129,7 +134,7 @@ func TestEnsureProjectAPIKeyReusesEnvFile(t *testing.T) {
 	writeEnvFile(t, dir, ".env.local", "LIVEKIT_URL=wss://p.livekit.cloud/\nLIVEKIT_API_KEY=APIk\nLIVEKIT_API_SECRET=s\n")
 	project = session
 	runWithProjectFlag(t, nil, func(ctx context.Context, cmd *cli.Command) error {
-		require.NoError(t, ensureProjectAPIKey(ctx, cmd, dir, appEnvFiles("")...))
+		require.NoError(t, ensureProjectAPIKey(ctx, cmd, dir, false, appEnvFiles("")...))
 		return nil
 	})
 	assert.Equal(t, "APIk", project.APIKey)
@@ -141,7 +146,7 @@ func TestEnsureProjectAPIKeyReusesEnvFile(t *testing.T) {
 	real := &config.ProjectConfig{Name: "p", URL: "wss://p.livekit.cloud", APIKey: "APIreal", APISecret: "real"}
 	project = real
 	runWithProjectFlag(t, nil, func(ctx context.Context, cmd *cli.Command) error {
-		require.NoError(t, ensureProjectAPIKey(ctx, cmd, dir, appEnvFiles("")...))
+		require.NoError(t, ensureProjectAPIKey(ctx, cmd, dir, false, appEnvFiles("")...))
 		return nil
 	})
 	assert.Same(t, real, project)
@@ -212,4 +217,50 @@ func TestResolveOptionalCredentials(t *testing.T) {
 	env, err := run(resolveOptionalCredentials)
 	require.NoError(t, err)
 	assert.Empty(t, env)
+}
+
+// Token mode came to the Python and Node.js agents SDKs in different
+// versions: each agent is checked against its own SDK's. A version that
+// can't be read or parsed isn't known to have it.
+func TestSDKRunsTokenMode(t *testing.T) {
+	prev := installedSDKVersion
+	t.Cleanup(func() { installedSDKVersion = prev })
+
+	for _, tc := range []struct {
+		projectType agentfs.ProjectType
+		installed   string
+		supported   bool
+		version     string
+	}{
+		{agentfs.ProjectTypePythonUV, "1.9.1", true, "1.9.1"},
+		{agentfs.ProjectTypePythonPip, "1.20.1", true, "1.20.1"},
+		// Compared as versions, not as text.
+		{agentfs.ProjectTypePythonUV, "1.10.0", true, "1.10.0"},
+		{agentfs.ProjectTypePythonUV, "1.9.0", false, "1.9.0"},
+		{agentfs.ProjectTypeNode, "1.11.1", true, "1.11.1"},
+		{agentfs.ProjectTypeNode, "1.12.0", true, "1.12.0"},
+		{agentfs.ProjectTypeNode, "1.11.0", false, "1.11.0"},
+		// A Python version that has token mode is older than Node.js's first.
+		{agentfs.ProjectTypeNode, "1.9.1", false, "1.9.1"},
+		{agentfs.ProjectTypeNode, "", false, ""},
+		{agentfs.ProjectTypePythonUV, "", false, ""},
+		{agentfs.ProjectTypePythonUV, "not a version", false, ""},
+	} {
+		installedSDKVersion = func(dir, entrypoint string, projectType agentfs.ProjectType) string {
+			require.Equal(t, "agent", dir)
+			require.Equal(t, "src/main.ts", entrypoint)
+			require.Equal(t, tc.projectType, projectType)
+			return tc.installed
+		}
+		supported, version := sdkRunsTokenMode(agentSDK{dir: "agent", entrypoint: "src/main.ts", projectType: tc.projectType})
+		require.Equal(t, tc.supported, supported, "%s %q", tc.projectType, tc.installed)
+		require.Equal(t, tc.version, version, "%s %q", tc.projectType, tc.installed)
+	}
+
+	pkg, minVersion := tokenModeMinSDK(agentfs.ProjectTypeNode)
+	require.Equal(t, "@livekit/agents", pkg)
+	require.Equal(t, "1.11.1", minVersion)
+	pkg, minVersion = tokenModeMinSDK(agentfs.ProjectTypePythonPip)
+	require.Equal(t, "livekit-agents", pkg)
+	require.Equal(t, "1.9.1", minVersion)
 }

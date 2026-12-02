@@ -93,7 +93,25 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// The tests must not read the CLI config, or act as the user signed in,
+	// on the machine that runs them: how a command authenticates depends on
+	// both. A script's lk (this binary, run under that name) has the script's
+	// own home directory and environment.
+	if name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); name != "lk" {
+		home, err := os.MkdirTemp("", "lk-test-home")
+		if err != nil {
+			panic(err)
+		}
+		// testscript.Main exits the process, so the (near-empty) directory
+		// is left for the system to clear.
+		os.Setenv("HOME", home)
+		os.Setenv("USERPROFILE", home) // the home directory on Windows
+		for _, name := range []string{legacyAuthEnv, "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"} {
+			os.Unsetenv(name)
+		}
+	}
 	testscript.Main(m, map[string]func(){"lk": func() {
+		openBrowser = func(string) error { return nil }
 		// Even a local template reads the HTTPS template index. Let the
 		// script's fake Cloud serve that one URL over its HTTP proxy.
 		http.DefaultClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -531,6 +549,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/webhooks/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1UpdateWebhookResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/members$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListMembersResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/members/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1RemoveMemberResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/workspaces$`), func() any { return new(oapi.LivekitPublicapiWorkspacesV1ListWorkspacesResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/workspaces/[^/]+$`), func() any { return new(oapi.LivekitPublicapiWorkspacesV1GetWorkspaceResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/workspaces/[^/]+/members/[^/]+$`), func() any { return new(oapi.LivekitPublicapiWorkspacesV1DeleteMemberResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions$`), func() any { return new(oapi.LivekitPublicapiAnalyticsV1SessionsListResponse) }},

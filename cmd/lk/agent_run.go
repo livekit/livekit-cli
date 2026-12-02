@@ -109,9 +109,11 @@ var agentRunFlags = []cli.Flag{
 const agentCredentialsHelp = `Credentials: the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
 LIVEKIT_API_SECRET from --url/--api-key/--api-secret or the LIVEKIT_*
 environment variables, else from its .env.local (or .env), else from the
-project's key in the CLI config. With --user-auth and no key yet, lk creates
-one if your role allows (Admin); otherwise it asks you to enter one. A key
-lk creates or you enter is saved to the CLI config, not to the agent's files;
+project's key in the CLI config. When you're signed in and there's no key
+yet, lk creates one if your role allows (Admin). Otherwise "lk agent dev"
+runs the agent with a token from your sign-in, which needs a recent agents
+SDK, and the other commands ask you to enter a key. A key lk
+creates or you enter is saved to the CLI config, not to the agent's files;
 to run the agent without lk, write it there with "lk app env --write".
 Without a terminal, lk stops before the agent starts and lists the ways to
 supply a key.`
@@ -151,6 +153,13 @@ var devCommand = &cli.Command{
 			Sources: cli.EnvVars(agentDeploymentEnv),
 			Usage:   "Deployment `NAME` to register the agent under. Defaults to a random dev- ID so dev traffic is isolated from production; pass production to explicitly serve production traffic. Overrides any value in the agent's .env file.",
 		},
+		// Hidden while only recent SDKs have token mode (see the credentials
+		// chain in app_credentials.go, where it's the last resort).
+		&cli.BoolFlag{
+			Name:   "token-mode",
+			Usage:  "Run the agent with a token from your sign-in in place of an API key, even when a key is available. Signed-in users only; needs a recent agents SDK.",
+			Hidden: true,
+		},
 	),
 	Action: runAgentDev,
 	// See startCommand: hide `help` so filenames complete for the entrypoint arg.
@@ -162,6 +171,9 @@ type agentCredentials struct {
 	url       string
 	apiKey    string
 	apiSecret string
+	// token is a worker token, for an agent that runs in token mode with no
+	// API key (see workerTokenCredentials).
+	token string
 }
 
 // complete reports whether every field is populated, meaning no project lookup
@@ -185,6 +197,13 @@ func (c agentCredentials) env() []string {
 	}
 	if c.apiSecret != "" {
 		env = append(env, "LIVEKIT_API_SECRET="+c.apiSecret)
+	}
+	if c.token != "" {
+		// The agent runs in token mode only without a key, and treats an
+		// empty one as none. Setting them empty also keeps its dotenv loader,
+		// which leaves variables that are already set alone, from loading a
+		// key (another project's, say) from its env file.
+		env = append(env, "LIVEKIT_TOKEN="+c.token, "LIVEKIT_API_KEY=", "LIVEKIT_API_SECRET=")
 	}
 	return env
 }
@@ -350,12 +369,12 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
-	credsEnv, err := resolveCredentials(ctx, cmd, projectDir)
+	creds, err := resolveDevAgentCredentials(ctx, cmd, agentSDK{dir: projectDir, entrypoint: entrypoint, projectType: projectType})
 	if err != nil {
 		return err
 	}
 	deployment := resolveDevDeployment(cmd)
-	env := append(credsEnv, agentDeploymentEnv+"="+deployment)
+	env := append(creds.env(), agentDeploymentEnv+"="+deployment)
 	if projectType.IsPython() {
 		cliArgs = append(cliArgs, "--dev")
 		if cmd.String("log-level") == "" {

@@ -33,8 +33,7 @@ import (
 // ingress, dispatch, phone-number, replay, cloud agents, agent simulate), join rooms (room
 // join, perf load tests, the egress layout demo) or print tokens (token create)
 // load their project with loadProjectForSDK or requireProjectForSDK. With an
-// API key these behave like loadProjectDetails/requireProject. Under
-// --user-auth they load a session project instead: the user's project
+// API key these behave like loadProjectDetails/requireProject. As a signed-in user, they load a session project instead: the user's project
 // with placeholder credentials. Its SDK clients (via withDefaultClientOpts, or
 // tokenauth's Transport for cloudagents) swap each request's token for one
 // fetched from the Public API (ProjectService.CreateToken) with the same grants,
@@ -116,6 +115,11 @@ func loadSessionProjectRef(ctx context.Context, cmd *cli.Command, ref string) (*
 		APISecret: tokenauth.PlaceholderAPISecret,
 	}, nil
 }
+
+// maxSessionTokenTTL is the longest a token that the Public API creates for a
+// signed-in user can last. The API caps a longer request at it without
+// saying so, so commands that take a lifetime refuse one over it.
+const maxSessionTokenTTL = 24 * time.Hour
 
 // publicAPITokenSource fetches tokens from the Public API as the signed-in user.
 type publicAPITokenSource struct {

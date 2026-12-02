@@ -66,7 +66,7 @@ func TestSIPWaitTimeout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := sipWaitTimeout(tc.flag, tc.set, tc.userAuth)
 			if tc.wantErr {
-				require.EqualError(t, err, "under --user-auth, --wait waits at most 1m15s for an answer: set --timeout to 1m15s or less")
+				require.EqualError(t, err, "as a signed-in user, --wait waits at most 1m15s for an answer: set --timeout to 1m15s or less")
 				return
 			}
 			require.NoError(t, err)
@@ -168,7 +168,7 @@ func TestPublicSIPListByIDs(t *testing.T) {
 	}, paths)
 
 	paths = nil
-	const both = "under --user-auth, a SIP list takes IDs or a filter, not both"
+	const both = "as a signed-in user, a SIP list takes IDs or a filter, not both"
 	_, err = p.ListSIPInboundTrunk(ctx, &livekit.ListSIPInboundTrunkRequest{TrunkIds: []string{"ST_1"}, Numbers: []string{"+15550100"}})
 	require.EqualError(t, err, both)
 	_, err = p.ListSIPOutboundTrunk(ctx, &livekit.ListSIPOutboundTrunkRequest{TrunkIds: []string{"ST_1"}, Numbers: []string{"+15550100"}})

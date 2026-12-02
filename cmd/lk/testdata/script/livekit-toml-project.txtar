@@ -11,6 +11,7 @@ cmp stdout want-requests
 [project]
 subdomain = "one"
 -- home/.livekit/cli-config.yaml --
+auth_mode: legacy
 default_project: two
 projects:
   - name: one

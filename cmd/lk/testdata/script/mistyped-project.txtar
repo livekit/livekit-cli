@@ -2,6 +2,8 @@
 # project is an error listing the configured ones. lk never falls back to the
 # only project: the fake would answer that project's server, so lk can only
 # fail by refusing.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 respond POST http://one.test/twirp/livekit.RoomService/ListRooms 200 ''
 
 ! exec lk --project onee room list

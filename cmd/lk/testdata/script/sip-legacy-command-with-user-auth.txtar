@@ -1,9 +1,9 @@
-# The hidden legacy SIP commands have no Public API RPC. Under --user-auth
+# The hidden legacy SIP commands have no Public API RPC. For a signed-in user
 # each one points to the command that replaces it, and calls nothing.
 ! exec lk --user-auth list-sip-trunk
-stderr 'list-sip-trunk is not supported with --user-auth; use lk sip inbound list and lk sip outbound list'
+stderr '^list-sip-trunk isn''t available to a signed-in user; use lk sip inbound list and lk sip outbound list, or pass --legacy-auth to run it with an API key$'
 ! exec lk --user-auth delete-sip-dispatch-rule --id SDR_1
-stderr 'delete-sip-dispatch-rule is not supported with --user-auth; use lk sip dispatch delete'
+stderr '^delete-sip-dispatch-rule isn''t available to a signed-in user; use lk sip dispatch delete, or pass --legacy-auth to run it with an API key$'
 
 requests
 ! stdout .

@@ -37,8 +37,7 @@ import (
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 )
 
-// startupConfig is the CLI config as loaded once at startup, before the
-// command tree is finalized (it decides whether the user-auth beta is visible).
+// startupConfig is the CLI config as loaded once at startup.
 var startupConfig *config.CLIConfig
 
 func main() {
@@ -58,7 +57,7 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		Flags:                         globalFlags,
 		// --user-auth and --legacy-auth pick opposite auth modes; you may
 		// pass at most one. (These flags are registered via this group, not
-		// globalFlags.)
+		// globalFlags.) See resolveAuthMode.
 		MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{
 			{
 				Flags: [][]cli.Flag{
@@ -148,6 +147,10 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	completing := os.Args[len(os.Args)-1] == "--generate-shell-completion"
 	_ = app.Walk(func(c *cli.Command) error {
 		c.OnUsageError = onUsageError
+		// Before Run gives a command with no action the one that prints help.
+		if c.Action == nil && len(c.Commands) > 0 {
+			helpOnlyGroups[c] = true
+		}
 		if completing {
 			c.Before = nil
 		}
@@ -155,10 +158,8 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	})
 
 	// Before Run, so help and shell completion (which can be served before
-	// the root Before) see the same tree. Categorize after, since it skips
-	// Hidden agent subcommands.
+	// the root Before) see the same tree.
 	startupConfig, _ = config.LoadOrCreate()
-	setUserAuthHidden(app, !hasSignedInUser(startupConfig))
 	categorizeAgentCommands()
 
 	// Register cleanup hook for SIGINT, SIGTERM, SIGQUIT
@@ -277,8 +278,13 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 
 	showBanner(ctx, cmd)
 
-	// Nudge users still on API-key auth toward the new account-based flow.
-	maybeShowUpgradeNotice(cmd, conf)
+	// Signing in is the default: a machine that has only API keys from
+	// before is asked, once, which it wants.
+	runContext = ctx
+	authFlagUsed = explicitAuthFlag(cmd)
+	if err := offerToKeepAPIKeys(ctx, cmd); err != nil {
+		return nil, err
+	}
 
 	// Offer LiveKit's coding agent skills once, before any sign-in, so API-key
 	// and self-hosted users get it too. Cancelling the prompt cancels the command.
@@ -295,9 +301,6 @@ func generateFishCompletion(ctx context.Context, cmd *cli.Command) error {
 	// urfave skips a hidden command's own line but still emits its subcommands
 	// and flags, so hidden groups (e.g. `lk workspace`) would leak into
 	// completion. The process exits after this, so pruning in place is safe.
-	// The user-auth beta stays out of the shipped script even when whoever
-	// generates it is signed in.
-	setUserAuthHidden(cmd.Root(), true)
 	pruneHiddenCommands(cmd.Root())
 	fishScript, err := cmd.Root().ToFishCompletion()
 	if err != nil {

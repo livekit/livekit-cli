@@ -1,6 +1,8 @@
 # With an API key, the cloud agent commands call cloud agents through
 # server-sdk-go, signed with the key, and never the Public API. LK_AGENTS_URL
 # points the SDK at the fake cloud, which serves only plain HTTP.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 env LK_AGENTS_URL=http://agents.test
 respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 ''
 exec lk agent list

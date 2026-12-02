@@ -15,6 +15,7 @@ requests
 cmp stdout want-requests
 
 -- home/.livekit/cli-config.yaml --
+auth_mode: legacy
 default_project: one
 projects:
   - name: one

@@ -30,7 +30,7 @@ import (
 )
 
 // WorkspaceCommands are the Public-API-only workspace commands. The whole group
-// is Hidden and requires --user-auth (user-based auth). Workspaces aren't
+// runs only as a signed-in user. Workspaces aren't
 // generally available yet, so the group stays out of help even after sign-in
 // (userAuthUnlisted). Top-level
 // commands take the workspace as a positional (id, name, or alias, resolved
@@ -39,21 +39,21 @@ import (
 var WorkspaceCommands = []*cli.Command{
 	{
 		Name:     "workspace",
-		Usage:    "Manage LiveKit Cloud workspaces (requires --user-auth)",
+		Usage:    "Manage LiveKit Cloud workspaces",
 		Hidden:   true,
 		Metadata: userAuthUnlisted,
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
 				Usage:     "List accessible workspaces",
-				UsageText: "lk workspace list --user-auth",
+				UsageText: "lk workspace list",
 				Action:    listWorkspaces,
 				Flags:     []cli.Flag{limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace by id, name, or alias",
-				UsageText: "lk workspace get [WORKSPACE] --user-auth",
+				UsageText: "lk workspace get [WORKSPACE]",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    getWorkspace,
 				Flags:     []cli.Flag{jsonFlag},
@@ -61,7 +61,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "create",
 				Usage:     "Create a workspace",
-				UsageText: "lk workspace create NAME [--organization ORG_ID] --user-auth",
+				UsageText: "lk workspace create NAME [--organization ORG_ID]",
 				ArgsUsage: "NAME",
 				Action:    createWorkspace,
 				Flags: []cli.Flag{
@@ -72,7 +72,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "update",
 				Usage:     "Rename a workspace",
-				UsageText: "lk workspace update [WORKSPACE] --name NEW_NAME --user-auth",
+				UsageText: "lk workspace update [WORKSPACE] --name NEW_NAME",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    updateWorkspace,
 				Flags: []cli.Flag{
@@ -83,7 +83,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "delete",
 				Usage:     "Delete a workspace",
-				UsageText: "lk workspace delete [WORKSPACE] --user-auth",
+				UsageText: "lk workspace delete [WORKSPACE]",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    deleteWorkspace,
 				Flags:     []cli.Flag{jsonFlag},
@@ -103,14 +103,14 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List projects in a workspace",
-				UsageText: "lk workspace project list --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace project list --workspace WORKSPACE",
 				Action:    listWorkspaceProjects,
 				Flags:     []cli.Flag{workspaceFlag, limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a project in a workspace",
-				UsageText: "lk workspace project get PROJECT_ID --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace project get PROJECT_ID --workspace WORKSPACE",
 				ArgsUsage: "PROJECT_ID",
 				Action:    getWorkspaceProject,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -118,7 +118,7 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "create",
 				Usage:     "Create a project in a workspace",
-				UsageText: "lk workspace project create NAME --workspace WORKSPACE [--private] ... --user-auth",
+				UsageText: "lk workspace project create NAME --workspace WORKSPACE [--private] ...",
 				ArgsUsage: "NAME",
 				Action:    createWorkspaceProject,
 				Flags:     append([]cli.Flag{workspaceFlag}, append(projectSettingsFlags(true), jsonFlag)...),
@@ -126,7 +126,7 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "update",
 				Usage:     "Rename a project in a workspace or change its settings",
-				UsageText: "lk workspace project update PROJECT_ID --workspace WORKSPACE [--name NAME] [--analytics=false] ... --user-auth",
+				UsageText: "lk workspace project update PROJECT_ID --workspace WORKSPACE [--name NAME] [--analytics=false] ...",
 				ArgsUsage: "PROJECT_ID",
 				Action:    updateWorkspaceProject,
 				Flags: append([]cli.Flag{
@@ -137,7 +137,7 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "delete",
 				Usage:     "Delete a project in a workspace",
-				UsageText: "lk workspace project delete PROJECT_ID --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace project delete PROJECT_ID --workspace WORKSPACE",
 				ArgsUsage: "PROJECT_ID",
 				Action:    deleteWorkspaceProject,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -154,14 +154,14 @@ func workspaceMemberCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List workspace members",
-				UsageText: "lk workspace member list --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace member list --workspace WORKSPACE",
 				Action:    listWorkspaceMembers,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace member by user ID",
-				UsageText: "lk workspace member get USER_ID --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace member get USER_ID --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    getWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -169,7 +169,7 @@ func workspaceMemberCommand() *cli.Command {
 			{
 				Name:      "update",
 				Usage:     "Change a workspace member's role",
-				UsageText: "lk workspace member update USER_ID --role ROLE --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace member update USER_ID --role ROLE --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    updateWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, roleFlag, jsonFlag},
@@ -177,7 +177,7 @@ func workspaceMemberCommand() *cli.Command {
 			{
 				Name:      "delete",
 				Usage:     "Remove a member from a workspace and delete the API keys they own",
-				UsageText: "lk workspace member delete USER_ID --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace member delete USER_ID --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    deleteWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -194,14 +194,14 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List pending workspace invites",
-				UsageText: "lk workspace invite list --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace invite list --workspace WORKSPACE",
 				Action:    listWorkspaceInvites,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace invite by its token",
-				UsageText: "lk workspace invite get INVITE_TOKEN --user-auth",
+				UsageText: "lk workspace invite get INVITE_TOKEN",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    getWorkspaceInvite,
 				Flags:     []cli.Flag{jsonFlag},
@@ -209,7 +209,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "create",
 				Usage:     "Invite a member to a workspace by email",
-				UsageText: "lk workspace invite create EMAIL --role ROLE --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace invite create EMAIL --role ROLE --workspace WORKSPACE",
 				ArgsUsage: "EMAIL",
 				Action:    createWorkspaceInvite,
 				Flags:     []cli.Flag{workspaceFlag, roleFlag, jsonFlag},
@@ -217,7 +217,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "delete",
 				Usage:     "Revoke a pending workspace invite",
-				UsageText: "lk workspace invite delete EMAIL --workspace WORKSPACE --user-auth",
+				UsageText: "lk workspace invite delete EMAIL --workspace WORKSPACE",
 				ArgsUsage: "EMAIL",
 				Action:    deleteWorkspaceInvite,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -225,7 +225,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "answer",
 				Usage:     "Accept or decline a workspace invite",
-				UsageText: "lk workspace invite answer INVITE_TOKEN [--decline] --user-auth",
+				UsageText: "lk workspace invite answer INVITE_TOKEN [--decline]",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    answerWorkspaceInvite,
 				Flags: []cli.Flag{

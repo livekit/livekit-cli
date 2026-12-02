@@ -14,14 +14,14 @@ respond POST http://agents.test/twirp/livekit.CloudAgent/ListPrivateLinks 200 '{
 respond POST http://agents.test/twirp/livekit.CloudAgent/GetPrivateLinkStatus 200 '{"value":{"status":"PRIVATE_LINK_STATUS_HEALTHY","updatedAt":"2026-11-23T10:00:00Z"}}'
 respond POST http://agents.test/twirp/livekit.CloudAgent/DestroyPrivateLink 200 ''
 
-exec lk agent private-link create --name db --region us-east --port 5432 --endpoint com.amazonaws.vpce.us-east-1.vpce-svc-1
+exec lk --legacy-auth agent private-link create --name db --region us-east --port 5432 --endpoint com.amazonaws.vpce.us-east-1.vpce-svc-1
 stderr '^Created private link \[PL_1\]$'
 stderr '^Gateway DNS \[db\.pl\.livekit\.cloud\]$'
-exec lk agent private-link list
+exec lk --legacy-auth agent private-link list
 cmp stdout want-list
-exec lk agent private-link health-status --id PL_1
+exec lk --legacy-auth agent private-link health-status --id PL_1
 cmp stdout want-health
-exec lk agent private-link delete --id PL_1
+exec lk --legacy-auth agent private-link delete --id PL_1
 stderr '^Deleted private link \[PL_1\]$'
 
 # Under --user-auth.
