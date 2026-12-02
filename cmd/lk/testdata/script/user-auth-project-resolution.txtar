@@ -1,0 +1,82 @@
+# Under --user-auth, a command picks its project in the same order as with
+# API keys: --project (a project of the user's, or the name of a project in
+# the CLI config), --subdomain, --url or LIVEKIT_URL, livekit.toml, then the
+# default project. Each source but --project announces what it picked.
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+respond GET http://publicapi.test/v0/projects/p_2/members 200 '{"items":[]}'
+respond GET http://publicapi.test/v0/projects/p_3/members 200 '{"items":[]}'
+
+# The default project, with nothing else naming one.
+exec lk --user-auth project member list
+stderr '^Using project \[three\]$'
+
+# livekit.toml beats the default project.
+cd agent
+exec lk --user-auth project member list
+stderr '^Using project \[two\]$'
+
+# LIVEKIT_URL beats livekit.toml, when it's one of the user's projects.
+env LIVEKIT_URL=ws://one.test
+exec lk --user-auth project member list
+stderr '^Using project \[one\]$'
+! stderr 'Ignoring LIVEKIT_URL'
+
+# --subdomain beats LIVEKIT_URL.
+exec lk --user-auth --subdomain three project member list
+stderr '^Using project \[three\]$'
+
+# --project beats them all, and a name from the CLI config's API-key
+# projects means the project that entry is for.
+exec lk --user-auth --project legacy-two project member list
+! stderr 'Using project'
+
+# A URL that isn't one of the user's projects and isn't a LiveKit Cloud
+# project (a local server, a tunnel) names no project, as before.
+env LIVEKIT_URL=ws://localhost:7880
+exec lk --user-auth project member list
+stderr '^Using project \[two\]$'
+cd ..
+
+requests
+cmp stdout want-requests
+
+-- agent/livekit.toml --
+[project]
+subdomain = "two"
+-- home/.livekit/cli-config.yaml --
+default_project: three
+projects:
+  - name: legacy-two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+        url: ws://two.test
+      - project_id: p_3
+        name: three
+        alias: three
+        subdomain: three
+        url: ws://three.test
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_3/members bearer=st_1 project=p_3
+GET http://publicapi.test/v0/projects/p_2/members bearer=st_1 project=p_2
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_3/members bearer=st_1 project=p_3
+GET http://publicapi.test/v0/projects/p_2/members bearer=st_1 project=p_2
+GET http://publicapi.test/v0/projects/p_2/members bearer=st_1 project=p_2

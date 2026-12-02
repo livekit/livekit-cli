@@ -259,6 +259,14 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 	}
 	util.DetectBackground()
 
+	if _, err := legacyAuthFromEnv(); err != nil {
+		return nil, err
+	}
+	if d := resolveAuthMode(cmd); d.userAuth {
+		logger.Debugw("auth mode", "mode", "user", "reason", d.reason)
+	} else {
+		logger.Debugw("auth mode", "mode", "api-key", "reason", d.reason)
+	}
 	if err := devUnderUserAuthGate(cmd); err != nil {
 		return nil, err
 	}

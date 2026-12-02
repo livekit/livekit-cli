@@ -92,10 +92,15 @@ var (
 		Usage:   "BETA: use user-based (session) auth against the LiveKit Cloud API instead of API-key auth. Most commands are not yet supported under this mode.",
 		Hidden:  true,
 	})
+	// legacyAuthFlag is visible ahead of 3.0, which makes signing in the
+	// default, so scripts and CI can pin API-key auth before they upgrade.
+	// LIVEKIT_LEGACY_AUTH does the same; resolveAuthMode reads it itself
+	// rather than as this flag's Source, so that an explicit --user-auth wins
+	// over it instead of tripping the flags' mutual exclusion.
 	legacyAuthFlag = &cli.BoolFlag{
-		Name:   "legacy-auth",
-		Usage:  "Force API-key (SDK) authentication, ignoring any signed-in user session.",
-		Hidden: true,
+		Name: "legacy-auth",
+		Usage: "Use API-key authentication, not a signed-in user. API keys are the default until LiveKit CLI 3.0, " +
+			"which makes signing in the default; pass this flag, or set " + legacyAuthEnv + "=1, to keep using API keys.",
 	}
 	templateFlag = &cli.StringFlag{
 		Name:        "template",

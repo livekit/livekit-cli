@@ -112,6 +112,125 @@ func TestUserAuthEnabled(t *testing.T) {
 	assert.False(t, enabled(t, "--legacy-auth"))
 }
 
+// TestResolveAuthMode checks the order resolveAuthMode decides the auth mode
+// in: --legacy-auth, --user-auth, LIVEKIT_LEGACY_AUTH, then the default.
+func TestResolveAuthMode(t *testing.T) {
+	resolve := func(t *testing.T, env string, args ...string) authDecision {
+		t.Helper()
+		t.Setenv(legacyAuthEnv, env)
+		var got authDecision
+		cmd := &cli.Command{
+			Name: "lk",
+			Flags: []cli.Flag{
+				&cli.BoolFlag{Name: "user-auth"},
+				&cli.BoolFlag{Name: "legacy-auth"},
+			},
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				got = resolveAuthMode(cmd)
+				return nil
+			},
+		}
+		require.NoError(t, cmd.Run(context.Background(), append([]string{"lk"}, args...)))
+		return got
+	}
+
+	cases := []struct {
+		name string
+		env  string
+		args []string
+		want authDecision
+	}{
+		{"default", "", nil, authDecision{userAuth: userAuthIsDefault, reason: "default"}},
+		{"--legacy-auth", "", []string{"--legacy-auth"}, authDecision{explicit: true, reason: "--legacy-auth"}},
+		{"--user-auth", "", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
+		{"env", "1", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
+		{"env spelled true", "true", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
+		{"--user-auth beats env", "1", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
+		{"env off", "0", nil, authDecision{userAuth: userAuthIsDefault, reason: "default"}},
+		// initLogger rejects it before any command runs; here it's just not on.
+		{"env invalid", "maybe", nil, authDecision{userAuth: userAuthIsDefault, reason: "default"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, resolve(t, tc.env, tc.args...))
+		})
+	}
+
+	t.Setenv(legacyAuthEnv, "maybe")
+	_, err := legacyAuthFromEnv()
+	assert.EqualError(t, err, `LIVEKIT_LEGACY_AUTH="maybe": set it to true or false`)
+}
+
+// TestMatchProjectRef checks how a project named on the command line maps
+// onto the user's projects under user auth: their own id, name or alias
+// first, then the name of an API-key project in the CLI config.
+func TestMatchProjectRef(t *testing.T) {
+	user := &config.UserConfig{Projects: []config.UserProjectConfig{
+		{ProjectId: "p_a", Name: "Alpha", Alias: "alpha", Subdomain: "alpha-xyz"},
+		{ProjectId: "p_b", Name: "Beta", Alias: "beta", URL: "wss://beta-xyz.livekit.cloud"},
+	}}
+	conf := &config.CLIConfig{Projects: []config.ProjectConfig{
+		{Name: "by-id", ProjectId: "p_b"},
+		{Name: "by-url", URL: "wss://alpha-xyz.livekit.cloud"},
+		{Name: "by-url-field", URL: "wss://beta-xyz.livekit.cloud"},
+		{Name: "elsewhere", ProjectId: "p_other"},
+		// A user project's name wins over a CLI config entry's.
+		{Name: "alpha", ProjectId: "p_b"},
+	}}
+	cases := map[string]string{
+		"p_a":          "p_a",
+		"Beta":         "p_b",
+		"alpha":        "p_a",
+		"by-id":        "p_b",
+		"by-url":       "p_a",
+		"by-url-field": "p_b",
+		"elsewhere":    "",
+		"nope":         "",
+	}
+	for ref, wantID := range cases {
+		t.Run(ref, func(t *testing.T) {
+			got := matchProjectRef(conf, user, ref)
+			if wantID == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, wantID, got.ProjectId)
+		})
+	}
+}
+
+// TestFindUserProjectByURL checks that a URL picks a user's project by its
+// URL, or, for a LiveKit Cloud URL, by subdomain, and that another URL names
+// none.
+func TestFindUserProjectByURL(t *testing.T) {
+	user := &config.UserConfig{Projects: []config.UserProjectConfig{
+		{ProjectId: "p_a", Subdomain: "alpha-xyz"},
+		{ProjectId: "p_b", URL: "wss://beta.example.com/"},
+	}}
+	cases := map[string]string{
+		"wss://alpha-xyz.livekit.cloud":           "p_a",
+		"https://alpha-xyz.staging.livekit.cloud": "p_a",
+		"wss://beta.example.com":                  "p_b",
+		"wss://other-xyz.livekit.cloud":           "",
+		"ws://localhost:7880":                     "",
+		"wss://alpha-xyz.example.com":             "",
+	}
+	for url, wantID := range cases {
+		t.Run(url, func(t *testing.T) {
+			got := findUserProjectByURL(user, url)
+			if wantID == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, wantID, got.ProjectId)
+		})
+	}
+	assert.True(t, namesUserProject(user, "wss://other-xyz.livekit.cloud"), "any LiveKit Cloud URL names a project")
+	assert.False(t, namesUserProject(user, "ws://localhost:7880"))
+}
+
 // TestDevUnderUserAuthGate checks that --dev under --user-auth, in either
 // spelling, is an error, and that each flag alone is not.
 func TestDevUnderUserAuthGate(t *testing.T) {
