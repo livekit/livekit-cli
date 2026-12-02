@@ -385,7 +385,7 @@ var (
 								},
 								&cli.DurationFlag{
 									Name:  "timeout",
-									Usage: "timeout for the call to dial (at most 75s with --wait under --user-auth)",
+									Usage: "timeout for the call to dial (at most 75s with --wait as a signed-in user)",
 									Value: 80 * time.Second,
 								},
 								&cli.StringSliceFlag{
@@ -617,7 +617,7 @@ func parseSIPMediaConfig(cmd *cli.Command) (*livekit.SIPMediaConfig, error) {
 }
 
 // createSIPClient returns the SIP API: server-sdk-go's client with an API
-// key, or the Public API under --user-auth.
+// key, or the Public API as a signed-in user.
 func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
 	if userAuthEnabled(cmd) {
 		client, projectID, err := telephonyProject(ctx, cmd)
@@ -630,7 +630,7 @@ func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
 }
 
 // createSIPSDKClient returns server-sdk-go's SIP client, for the hidden
-// legacy commands, which refuse --user-auth.
+// legacy commands, which refuse a signed-in user.
 func createSIPSDKClient(ctx context.Context, cmd *cli.Command) (*lksdk.SIPClient, error) {
 	_, err := requireProjectForSDK(ctx, cmd)
 	if err != nil {
@@ -1057,7 +1057,7 @@ func getSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 // redactedPassword is what lk sip inbound|outbound get print for a trunk's
 // password, when it has one. With an API key, server-sdk-go has no Get by
 // ID, and GetSIP...TrunksByIDs reads through the SIP API's list, which lk
-// doesn't rely on to leave out the password; under --user-auth the Public
+// doesn't rely on to leave out the password; as a signed-in user the Public
 // API's Get answers with this placeholder. lk redacts it itself in both
 // modes, so neither prints a password.
 const redactedPassword = "********"
@@ -1412,7 +1412,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 	agentName := cmd.String("agent-name")
 	var dispatchCli *lksdk.AgentDispatchClient
 	if agentName != "" {
-		// Agent dispatch has no Public API RPC, so under --user-auth it goes
+		// Agent dispatch has no Public API RPC, so as a signed-in user it goes
 		// through the session's token bridge, to the project the call uses.
 		// Resolving the project again could prompt again, and pick another.
 		if p, ok := cli.(*publicSIP); ok {
@@ -1553,8 +1553,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 const publicAPIMaxRinging = 75 * time.Second
 
 // sipWaitTimeout is how long lk waits for a call placed with --wait: the
-// --timeout flag, or 30s if it is zero. The call rings for 0.5s less. Under
-// --user-auth it is at most publicAPIMaxRinging: an explicit --timeout over
+// --timeout flag, or 30s if it is zero. The call rings for 0.5s less. As a signed-in user, it is at most publicAPIMaxRinging: an explicit --timeout over
 // that is refused before any request, and the 80s default is lowered to it.
 func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, error) {
 	timeout := flag
@@ -1563,7 +1562,7 @@ func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, erro
 	}
 	if userAuth && timeout > publicAPIMaxRinging {
 		if set {
-			return 0, fmt.Errorf("under --user-auth, --wait waits at most %s for an answer: set --timeout to %s or less", publicAPIMaxRinging, publicAPIMaxRinging)
+			return 0, fmt.Errorf("as a signed-in user, --wait waits at most %s for an answer: set --timeout to %s or less", publicAPIMaxRinging, publicAPIMaxRinging)
 		}
 		timeout = publicAPIMaxRinging
 	}

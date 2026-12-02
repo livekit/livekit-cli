@@ -202,15 +202,15 @@ func TestProjectLogsCommand(t *testing.T) {
 }
 
 // TestProjectLogsRequiresUserAuth checks the project logs read, which has no
-// API-key endpoint, refuses to run without --user-auth before reading its
-// flags or any config.
+// API-key endpoint, refuses to run with an API key before reading its flags
+// or any config.
 func TestProjectLogsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "logs"},
-		{"--experimental", "logs", "--source", "system"},
+		{"--legacy-auth", "--experimental", "logs"},
+		{"--legacy-auth", "--experimental", "logs", "--source", "system"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -417,8 +417,8 @@ func TestLogPatternsCommand(t *testing.T) {
 	}
 	assert.Nil(t, findFlagByName(patternsCmd.Flags, "cursor"), "the patterns are one page")
 
-	err := runAnalytics("--experimental", "log-patterns")
-	require.ErrorContains(t, err, "only available under --user-auth")
+	err := runAnalytics("--legacy-auth", "--experimental", "log-patterns")
+	require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 }
 
 func TestLogPatternOptions(t *testing.T) {
@@ -581,8 +581,8 @@ func TestInsightsCommand(t *testing.T) {
 		assert.NotNil(t, findFlagByName(insightsCmd.Flags, name), "--%s", name)
 	}
 
-	err := runAnalytics("--experimental", "insights")
-	require.ErrorContains(t, err, "only available under --user-auth")
+	err := runAnalytics("--legacy-auth", "--experimental", "insights")
+	require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 }
 
 func TestAgentInsightsOptions(t *testing.T) {

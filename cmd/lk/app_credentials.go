@@ -36,7 +36,7 @@ import (
 
 // API keys for apps and agents.
 //
-// The CLI's own calls don't need an API key under --user-auth (see
+// The CLI's own calls don't need an API key as a signed-in user (see
 // session_auth.go), but an app or agent runs on its own and does. Every
 // command that hands a key to an app or agent gets it from one chain, in both
 // auth modes:
@@ -48,17 +48,19 @@ import (
 //     unless --project or --subdomain names a project the key isn't for.
 //  3. A key for the project in the CLI config's projects, where `lk cloud
 //     auth`, `lk project add`, and steps 4 and 5 keep keys.
-//  4. Under --user-auth only: a new service-account key, created as the
-//     signed-in user. A user whose role can't create keys (below Admin) goes
-//     on to step 5: that's an expected step, not a failure.
+//  4. As a signed-in user only: a new service-account key, created as that
+//     user. A user whose role can't create keys (below Admin) goes on to
+//     the next step: that's an expected step, not a failure.
 //  5. In a terminal: a key the user types in (what `lk project add` asks
-//     for).
+//     for). Commands that set up a new app or agent offer to skip this, and
+//     finish without a key.
 //
-// agent dev, under --user-auth, uses none of these steps except
-// --api-key/--api-secret on the command line: it runs the agent on a worker
-// token (token mode, see agent_token_mode.go) for the project the chain picks. When the agent's SDK turns out to be too old for token mode,
-// lk restarts it on a key from steps 1-3 only; without one, lk asks for an
-// SDK upgrade.
+// agent dev, as a signed-in user, uses none of these steps: it runs the agent
+// on a worker token (token mode, see agent_token_mode.go) for the project the
+// chain picks, whatever keys there are. A key on the command line isn't one
+// of them: it chooses API keys for the whole command (see resolveAuthMode).
+// When the agent's SDK turns out to be too old for token mode, lk restarts it
+// on a key from steps 1-3 only; without one, lk asks for an SDK upgrade.
 //
 // Without a terminal, the chain ends in an error that says exactly how to
 // supply a key, before any agent starts. agent console and the text-mode
@@ -76,7 +78,7 @@ import (
 // fall back to the default project; a --url it knows none for (a custom
 // domain, a tunnel) means the project lk would pick, reached at that URL.
 //
-// When lk creates a key: only at step 4, so only under --user-auth, only in
+// When lk creates a key: only at step 4, so only as a signed-in user, only in
 // the commands that hand a key to an app or agent (agent start, console,
 // debugger and init; app create and env), and only when steps 1-3 found no
 // usable key; agent simulate text and audio, for the agent they start, also
@@ -96,7 +98,7 @@ import (
 // In API-key mode the CLI never uses a signed-in session on its own; when no
 // API-key project is configured, an interactive run offers the signed-in
 // account as one of the ways forward, and a non-interactive one names
-// --user-auth in its error.
+// signing in in its error.
 
 // agentEnvFiles are the env files an app or agent keeps its credentials in, in
 // priority order: the templates write .env.local, and .env is common too.
@@ -170,6 +172,11 @@ type keyRequest struct {
 	// mode: lk creates no key and asks for none, and the chain ends in
 	// upgrade when steps 1-3 find no key.
 	upgrade error
+	// skippable is set when the command can finish without a key (it sets up
+	// a new app or agent): the user is offered to skip entering one, which
+	// ends the chain in a noKeyError that says skipNote.
+	skippable bool
+	skipNote  string
 }
 
 // noKeyError is the end of the chain when no key was found: it says how to
@@ -186,12 +193,13 @@ func resolveAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) 
 }
 
 // resolveDevAgentCredentials is resolveAgentCredentials for `lk agent dev`.
-// Under --user-auth, the agent runs on a worker token (token mode), and lk
+// As a signed-in user, the agent runs on a worker token (token mode), and lk
 // uses no API key. When the agent's SDK turns out to be too old for token
-// mode, runAgentDev falls back to a key that exists.
+// mode, runAgentDev falls back to a key that exists. With API keys, which
+// --dev and a key on the command line choose too (see resolveAuthMode), it
+// is resolveAgentCredentials.
 func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
-	tokenMode := userAuthEnabled(cmd) && !cmd.Bool("dev")
-	return agentCredentialsChain(ctx, cmd, dir, false, tokenMode, nil)
+	return agentCredentialsChain(ctx, cmd, dir, false, userAuthEnabled(cmd), nil)
 }
 
 // resolveOptionalAgentCredentials is resolveAgentCredentials for an agent that
@@ -210,12 +218,11 @@ func resolveOptionalAgentCredentials(ctx context.Context, cmd *cli.Command, dir 
 }
 
 // agentCredentialsChain runs the chain for the agent in dir. In tokenMode it
-// returns a worker token for the project, and ignores every key that isn't
-// given with --api-key and --api-secret. upgrade is keyRequest.upgrade.
+// returns a worker token for the project, and uses no key. upgrade is
+// keyRequest.upgrade.
 func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool, upgrade error) (agentCredentials, error) {
 	explicit := explicitCredentials(cmd)
-	// The agent gets LIVEKIT_* credentials from the environment even under
-	// --user-auth, so they aren't ignored here.
+	// The agent gets LIVEKIT_* credentials from the environment even as a signed-in user, so they aren't ignored here.
 	envCredentialsUsed = true
 
 	// An explicitly named project always wins, mirroring resolveProject's
@@ -237,16 +244,17 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		}
 		return mergeCredentials(explicit, credentialsOf(pc)), nil
 	}
+	// localKey is where a key is that token mode doesn't use, for the error
+	// of a user who isn't signed in (see withLocalKeyHint).
+	localKey := ""
 	if tokenMode {
-		// Token mode ignores every key, except a pair given with --api-key
-		// and --api-secret: the command line wins, and the agent runs on it.
-		if apiKeyEnv.fromEnv {
-			explicit.apiKey = ""
+		// Token mode uses no key. The one here is the environment's: on the
+		// command line it would have chosen API keys (see resolveAuthMode,
+		// and keysUnderUserAuthGate for --user-auth with one).
+		if explicit.apiKey != "" && explicit.apiSecret != "" {
+			localKey = "LIVEKIT_API_KEY"
 		}
-		if apiSecretEnv.fromEnv {
-			explicit.apiSecret = ""
-		}
-		tokenMode = explicit.apiKey == "" || explicit.apiSecret == ""
+		explicit.apiKey, explicit.apiSecret = "", ""
 	}
 	if explicit.complete() {
 		return explicit, nil
@@ -259,6 +267,9 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		return agentCredentials{}, err
 	}
 	if tokenMode {
+		if localKey == "" && fileCreds.apiKey != "" {
+			localKey = filepath.Join(dir, file)
+		}
 		// No key is used, so the first env file with a URL picks the project
 		// (envFileURL below), not the first one with a key.
 		fileCreds, file = agentCredentials{}, ""
@@ -313,7 +324,7 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		pc, err = resolveAgentProject(ctx, cmd, req)
 	}
 	if err != nil {
-		return agentCredentials{}, err
+		return agentCredentials{}, withLocalKeyHint(err, localKey)
 	}
 	var key agentCredentials
 	if tokenMode {
@@ -322,7 +333,7 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		key, err = agentKeyForProject(ctx, cmd, pc, req, fileCreds, file)
 	}
 	if err != nil {
-		return agentCredentials{}, err
+		return agentCredentials{}, withLocalKeyHint(err, localKey)
 	}
 	if override != "" {
 		// The key is looked up and saved at the project's own URL;
@@ -333,6 +344,19 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		}
 	}
 	return key, nil
+}
+
+// withLocalKeyHint adds, to the error of a token-mode run whose user must
+// sign in (nobody is signed in, or the session expired or was revoked), that
+// lk found an API key at where, which --legacy-auth runs the agent on. Token
+// mode never uses that key by itself: an expired session doesn't change how
+// the agent runs (see resolveAuthMode).
+func withLocalKeyHint(err error, where string) error {
+	var signIn *signInError
+	if where == "" || (!errors.As(err, &signIn) && !public.IsUnauthenticated(err)) {
+		return err
+	}
+	return fmt.Errorf("%w, or use the local API key in %s with --legacy-auth", err, where)
 }
 
 // wholeKeyPair drops half a key pair: an API key works only with its own
@@ -381,7 +405,7 @@ func agentKeyForProject(ctx context.Context, cmd *cli.Command, pc *config.Projec
 	return projectKey(ctx, cmd, pc, req)
 }
 
-// findProjectAtURL returns the project whose URL is url: under --user-auth
+// findProjectAtURL returns the project whose URL is url: as a signed-in user
 // one of the signed-in user's projects (a session project), otherwise one in
 // the CLI config. When there's none, it returns nil and where it looked.
 func findProjectAtURL(ctx context.Context, cmd *cli.Command, url string) (*config.ProjectConfig, string, error) {
@@ -463,16 +487,18 @@ func projectAtFlagURL(ctx context.Context, cmd *cli.Command, req keyRequest, url
 // simulationAgentCredentials returns what the agent `agent simulate` starts in
 // dir registers with. It must be on pc, the project the simulation run is
 // created on, so --url and the env file's LIVEKIT_URL can't move it
-// elsewhere: in API-key mode it's pc's own key; under --user-auth, a key and
-// secret given with --api-key/--api-secret (or LIVEKIT_API_KEY/SECRET), else
-// a key for pc from agentKeyForProject.
+// elsewhere: in API-key mode it's pc's own key; as a signed-in user, a key and
+// secret in LIVEKIT_API_KEY and LIVEKIT_API_SECRET, else a key for pc from
+// agentKeyForProject.
 func simulationAgentCredentials(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig, dir string) (agentCredentials, error) {
 	if !isSessionProject(pc) {
 		return credentialsOf(pc), nil
 	}
 	if explicit := explicitCredentials(cmd); explicit.apiKey != "" && explicit.apiSecret != "" {
 		envCredentialsUsed = true
-		out.Statusf("Using API key [%s] from --api-key", util.Accented(explicit.apiKey))
+		// From the environment: on the command line the key would have
+		// chosen API keys, and pc wouldn't be a session project.
+		out.Statusf("Using API key [%s] from LIVEKIT_API_KEY", util.Accented(explicit.apiKey))
 		return agentCredentials{url: pc.URL, apiKey: explicit.apiKey, apiSecret: explicit.apiSecret}, nil
 	}
 	req := keyRequest{dir: dir, files: agentEnvFileNames(dir), purpose: "to run the agent with"}
@@ -483,8 +509,7 @@ func simulationAgentCredentials(ctx context.Context, cmd *cli.Command, pc *confi
 	return agentKeyForProject(ctx, cmd, pc, req, fileCreds, file)
 }
 
-// resolveAgentProject returns the project an agent runs against: under
-// --user-auth the signed-in user's (a session project, with placeholder
+// resolveAgentProject returns the project an agent runs against: as a signed-in user the signed-in user's (a session project, with placeholder
 // credentials), otherwise the API-key project resolveProject picks. When API-key
 // mode finds none, chooseAgentProject asks the user how to go on.
 func resolveAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (*config.ProjectConfig, error) {
@@ -521,9 +546,9 @@ const (
 )
 
 // chooseAgentProject finds a project when API-key mode has none configured: in
-// a terminal it offers to use the signed-in user (as if --user-auth were
-// given), sign in with `lk cloud auth`, or type in a URL and key; otherwise it
-// returns an error listing those.
+// a terminal it offers to use the signed-in user (as if --legacy-auth weren't
+// given), sign in, or type in a URL and key; otherwise it returns an error
+// listing those.
 func chooseAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (*config.ProjectConfig, error) {
 	user := signedInUser(cmd)
 	if SkipPrompts(cmd) || req.optional {
@@ -550,19 +575,12 @@ func chooseAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (
 
 	switch choice {
 	case useSignedInUser:
-		out.Statusf("Tip: pass %s to use your signed-in account without this question", util.Accented("--user-auth"))
 		return loadSessionProject(ctx, cmd)
 	case signInBrowser:
-		initAuth(ctx, cmd)
-		if err := tryAuthIfNeeded(ctx, cmd); err != nil {
+		if err := signInUser(ctx, cmd, ""); err != nil {
 			return nil, fmt.Errorf("authentication failed: %w", err)
 		}
-		pc, err := config.LoadDefaultProject()
-		if err != nil {
-			return nil, err
-		}
-		(&resolvedProject{project: pc, source: sourceSelected}).announce()
-		return pc, nil
+		return loadSessionProject(ctx, cmd)
 	default:
 		creds, err := promptForKey(ctx, cmd, nil, req, "")
 		if err != nil {
@@ -589,7 +607,7 @@ func signedInUser(cmd *cli.Command) *config.UserConfig {
 
 // projectKey returns a working API key for pc, from steps 3-5 of the chain:
 // pc's own key (an API-key project) or one saved for it in the CLI config
-// (a session project), then a new one (under --user-auth), then one the user
+// (a session project), then a new one (as a signed-in user), then one the user
 // types in.
 func projectKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig, req keyRequest) (agentCredentials, error) {
 	if !isSessionProject(pc) {
@@ -668,6 +686,24 @@ func promptForKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfi
 	}
 	if reason != "" {
 		out.Statusf("%s.", upperFirst(reason))
+	}
+	if req.skippable {
+		skip := false
+		if err := huh.NewForm(huh.NewGroup(huh.NewSelect[bool]().
+			Title("Add an API key now?").
+			Description(req.skipNote).
+			Options(
+				huh.NewOption("Enter an API key", false),
+				huh.NewOption("Skip for now", true),
+			).
+			Value(&skip).
+			WithTheme(util.FormTheme()))).
+			RunWithContext(ctx); err != nil {
+			return agentCredentials{}, err
+		}
+		if skip {
+			return agentCredentials{}, &noKeyError{"No API key was added. " + req.skipNote}
+		}
 	}
 
 	var creds agentCredentials
@@ -762,9 +798,10 @@ func missingKeyError(pc *config.ProjectConfig, req keyRequest, reason string, us
 		name = uniqueProjectName(cliConfigOrEmpty(), pc.Name, pc.URL)
 	}
 	if pc == nil {
-		b.WriteString("  - run `lk cloud auth` in a terminal to sign in and add a project\n")
 		if user != nil {
-			fmt.Fprintf(&b, "  - re-run with --user-auth to use your signed-in account (%s)\n", userLabel(user))
+			fmt.Fprintf(&b, "  - re-run without --legacy-auth (or %s) to use your signed-in account (%s)\n", legacyAuthEnv, userLabel(user))
+		} else {
+			fmt.Fprintf(&b, "  - run %s to sign in: it prints a link for a person to open in a browser\n", signInCommand())
 		}
 	} else if !req.optional {
 		b.WriteString("  - re-run in a terminal and enter a key when asked (find or create one under Settings › API keys at " + dashboardURL + ", or ask a project admin)\n")
@@ -895,7 +932,11 @@ func uniqueProjectName(conf *config.CLIConfig, name, url string) string {
 // commands that write them into an app in dir: a key for the same project
 // already in one of dir's envFiles, else the rest of the chain (projectKey).
 // A project loaded with an API key is left alone.
-func ensureProjectAPIKey(ctx context.Context, cmd *cli.Command, dir string, envFiles ...string) error {
+//
+// skippable is set by a command that can finish without a key (it sets up a
+// new app or agent, see keyRequest): then a user asked to type one in may
+// skip that.
+func ensureProjectAPIKey(ctx context.Context, cmd *cli.Command, dir string, skippable bool, envFiles ...string) error {
 	if !isSessionProject(project) {
 		return nil
 	}
@@ -911,7 +952,20 @@ func ensureProjectAPIKey(ctx context.Context, cmd *cli.Command, dir string, envF
 			return nil
 		}
 	}
-	creds, err := projectKey(ctx, cmd, project, keyRequest{dir: dir, files: envFiles, purpose: "for the app"})
+	req := keyRequest{dir: dir, files: envFiles, purpose: "for the app", skippable: skippable}
+	if skippable {
+		envFile := util.Accented(filepath.Join(dir, envFiles[0]))
+		if strings.HasPrefix(commandName(cmd), "agent ") {
+			// A key isn't needed to run the agent with lk (see step 5 of
+			// the chain).
+			req.skipNote = fmt.Sprintf("With a recent agents SDK, `lk agent dev` runs the agent with your sign-in and no key. "+
+				"To run the agent any other way, add LIVEKIT_API_KEY and LIVEKIT_API_SECRET to %s.", envFile)
+		} else {
+			req.skipNote = fmt.Sprintf("The app can't connect to LiveKit without one: it signs its users' tokens with it. "+
+				"Add LIVEKIT_API_KEY and LIVEKIT_API_SECRET to %s before you run it.", envFile)
+		}
+	}
+	creds, err := projectKey(ctx, cmd, project, req)
 	if err != nil {
 		return err
 	}

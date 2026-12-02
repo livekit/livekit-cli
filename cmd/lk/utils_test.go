@@ -217,6 +217,7 @@ func TestRequireProjectNamedProjectIsAnError(t *testing.T) {
 					&cli.StringFlag{Name: "project"},
 					&cli.StringFlag{Name: "subdomain"},
 					&cli.BoolFlag{Name: "user-auth"},
+					&cli.BoolFlag{Name: "legacy-auth"},
 					&cli.BoolFlag{Name: "yes"},
 				},
 				Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -224,7 +225,7 @@ func TestRequireProjectNamedProjectIsAnError(t *testing.T) {
 					return nil
 				},
 			}
-			require.NoError(t, app.Run(context.Background(), append([]string{"lk", "--yes"}, args...)))
+			require.NoError(t, app.Run(context.Background(), append([]string{"lk", "--yes", "--legacy-auth"}, args...)))
 			assert.ErrorContains(t, err, "project not found")
 			assert.Nil(t, project, "no project is chosen for a name that doesn't resolve")
 		})

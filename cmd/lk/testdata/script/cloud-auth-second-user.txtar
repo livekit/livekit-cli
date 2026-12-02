@@ -1,0 +1,53 @@
+# A second user who signs in where lk can't ask doesn't become the default
+# user: later commands still run as the first, and lk says so and how to run
+# one as the new user. The default project is the default user's, so it is
+# left alone too, even when the new user has only one project.
+respond POST http://cloud.test/cli/auth 200 '{"Token":"vt_1","Expires":4102444800}'
+respond POST http://cloud.test/cli/claim-session 200 '{"Session":{"session_token":"st_2","expires":4102444800},"User":{"id":"u_2","email":"second@example.com"}}'
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_9","name":"other","url":"ws://other.test"}]}'
+respond GET http://publicapi.test/v0/workspaces 200 '{"items":[]}'
+
+exec lk cloud auth --project other --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+stderr '^Authenticated as second@example.com$'
+stderr '^The default user is still first@example.com\. Pass --user second@example.com to run a command as second@example.com\. To make a new sign-in the default without being asked, pass --yes\.$'
+stderr '^--project other wasn''t made the default project: second@example.com isn''t the default user\. Pass --project with --user to each command instead\.$'
+! stderr 'Default project set'
+grep '^default_user: u_1$' home/.livekit/cli-config.yaml
+grep '^default_project: one$' home/.livekit/cli-config.yaml
+grep 'session_token: st_2' home/.livekit/cli-config.yaml
+
+# Later commands run as the first user, and --user picks the second.
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk project member list
+stderr '^Using user \[first@example.com\] on \[http://publicapi.test\]$'
+respond GET http://publicapi.test/v0/projects/p_9/members 200 '{"items":[]}'
+exec lk --user second@example.com project member list --project other
+stderr '^Using user \[second@example.com\] on \[http://publicapi.test\]$'
+
+# Signing in again as the second user changes nothing about the default.
+exec lk cloud auth --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+! stderr 'default user'
+grep '^default_user: u_1$' home/.livekit/cli-config.yaml
+grep '^default_project: one$' home/.livekit/cli-config.yaml
+
+# --yes makes a new user the default, and settles their default project.
+respond POST http://cloud.test/cli/claim-session 200 '{"Session":{"session_token":"st_3","expires":4102444800},"User":{"id":"u_3","email":"third@example.com"}}'
+exec lk cloud auth --yes --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+stderr '^Authenticated as third@example.com$'
+! stderr 'default user is still'
+stderr '^Default project set to \[other\]$'
+grep '^default_user: u_3$' home/.livekit/cli-config.yaml
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+default_user: u_1
+users:
+  - id: u_1
+    email: first@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test

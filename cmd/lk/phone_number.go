@@ -89,11 +89,10 @@ var (
 							Value: 0,
 						},
 						// user-auth only: the Public API pages by cursor.
-						userAuthOnlyFlag(&cli.StringFlag{
-							Name:   "cursor",
-							Usage:  "Page `CURSOR` that a previous page printed (requires --user-auth)",
-							Hidden: true,
-						}),
+						&cli.StringFlag{
+							Name:  "cursor",
+							Usage: "Page `CURSOR` that a previous page printed (signed-in users only; not with an API key)",
+						},
 						&cli.StringSliceFlag{
 							Name:  "status",
 							Usage: "Filter by status(es) (active, pending, released, offline; default: active and offline). Multiple values can be specified.",
@@ -169,7 +168,7 @@ var (
 )
 
 // createPhoneNumberClient returns the phone number API: server-sdk-go's
-// client with an API key, or the Public API under --user-auth.
+// client with an API key, or the Public API as a signed-in user.
 func createPhoneNumberClient(ctx context.Context, cmd *cli.Command) (phoneNumberAPI, error) {
 	if userAuthEnabled(cmd) {
 		client, projectID, err := telephonyProject(ctx, cmd)
@@ -350,7 +349,7 @@ func listPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 
 // cloudListPhoneNumbers prints one page of the project's phone numbers from
 // the Public API, newest first, with the command for the next page. --limit
-// is the page size, as without --user-auth.
+// is the page size, as with an API key.
 func cloudListPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	statuses, err := phoneNumberStatuses(cmd.StringSlice("status"))
 	if err != nil {

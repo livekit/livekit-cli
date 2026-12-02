@@ -112,26 +112,28 @@ var agentRunFlags = []cli.Flag{
 const agentCredentialsHelp = `Credentials: the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
 LIVEKIT_API_SECRET from --url/--api-key/--api-secret or the LIVEKIT_*
 environment variables, else from its .env.local (or .env), else from the
-project's key in the CLI config. With --user-auth and no key yet, lk creates
-one if your role allows (Admin); otherwise it asks you to enter one. A key
-lk creates or you enter is saved to the CLI config, not to the agent's files;
+project's key in the CLI config. When you're signed in and there's no key
+yet, lk creates one if your role allows (Admin); otherwise it asks you to
+enter one. A key lk creates or you enter is saved to the CLI config, not to
+the agent's files;
 to run the agent without lk, write it there with "lk app env --write".
 Without a terminal, lk stops before the agent starts and lists the ways to
 supply a key.`
 
-// devCredentialsHelp is agentCredentialsHelp for agent dev, which under
-// --user-auth runs the agent without a key (token mode).
-const devCredentialsHelp = `Credentials: with --user-auth, lk runs the agent without an API key, also
-when you have one, unless you pass --api-key and --api-secret. The agent gets
-LIVEKIT_URL and LIVEKIT_TOKEN: a short-lived token for your account, which lk
-renews while the agent runs. lk creates no key. This needs livekit-agents
+// devCredentialsHelp is agentCredentialsHelp for agent dev, which as a
+// signed-in user runs the agent without a key (token mode).
+const devCredentialsHelp = `Credentials: as a signed-in user, which is the default, lk runs the agent
+without an API key, also when you have one. The agent gets LIVEKIT_URL and
+LIVEKIT_TOKEN: a short-lived token for your account, which lk renews while
+the agent runs. lk creates no key. This needs livekit-agents
 ` + tokenModeMinPython + ` or later (Python), or @livekit/agents ` + tokenModeMinNode + ` or later (Node.js).
 When an older SDK fails in token mode, lk restarts the agent on a key from
 the LIVEKIT_* environment variables, its .env.local (or .env), or the CLI
 config; without one, lk asks you to upgrade the SDK.
 
-Without --user-auth, the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
-LIVEKIT_API_SECRET as for "lk agent start" (see its help).`
+With API keys (--legacy-auth, or --api-key and --api-secret on the command
+line), the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET as
+for "lk agent start" (see its help).`
 
 // consoleCredentialsHelp is agentCredentialsHelp for agent console, where the
 // key is optional.

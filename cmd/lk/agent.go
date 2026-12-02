@@ -815,7 +815,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
 	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
-		// Under --user-auth, CreateAgent can fail after it created the agent.
+		// For a signed-in user, CreateAgent can fail after it created the agent.
 		// Save its ID then, as the --image path does once it registers the
 		// agent, so that `lk agent deploy` and `lk agent status` find it.
 		var created *agentCreatedError
@@ -1374,7 +1374,7 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	// Under --user-auth, lk reads a build log from the Public API by the
+	// For a signed-in user, lk reads a build log from the Public API by the
 	// agent's version, so it needs no deployment to stream from.
 	if logType := cmd.String("log-type"); logType == buildLogType && userAuthEnabled(cmd) {
 		return agentsClient.StreamLogs(ctx, logType, agentID, cmd.String("deployment"), os.Stdout, "")

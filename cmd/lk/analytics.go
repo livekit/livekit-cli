@@ -41,13 +41,13 @@ import (
 const (
 	defaultAnalyticsLimit         = 10
 	analyticsProjectIDRequirement = "analytics API requires a LiveKit Cloud project with a known project_id"
-	analyticsProjectSelectHint    = "Select a cloud project via --project or run `lk cloud auth`"
+	analyticsProjectSelectHint    = "Select a cloud project via --project, or run `lk cloud auth` to sign in"
 )
 
 // legacyAnalyticsHelp ends the help of session list and get, the two
-// commands that still run without --user-auth.
-const legacyAnalyticsHelp = "Without --user-auth, this reads sessions with an API key and needs --experimental. " +
-	"That API-key path is deprecated: sign in once with `lk cloud auth --user-auth`, then run with --user-auth."
+// commands that still run with an API key.
+const legacyAnalyticsHelp = "With an API key (--legacy-auth), this reads sessions through a deprecated path that needs --experimental. " +
+	"Sign in with `lk cloud auth` to run it as yourself instead."
 
 // defaultAnalyticsWindow is how far back a session listing searches when no
 // --since, --start or cursor sets its window.
@@ -67,9 +67,8 @@ var (
 		{
 			Name:     "analytics",
 			Usage:    "List and inspect LiveKit Cloud analytics",
-			Hidden:   true,
 			Metadata: userAuthOnly,
-			// The API-key implementation is experimental; under --user-auth
+			// The API-key implementation is experimental; as a signed-in user
 			// it's the Public API's, so --experimental isn't needed.
 			Before: requireExperimentalUnlessUserAuth,
 			Flags: []cli.Flag{
@@ -102,7 +101,7 @@ var (
 							Commands: []*cli.Command{
 								{
 									Name:      "list",
-									Usage:     "List a session's participants (requires --user-auth)",
+									Usage:     "List a session's participants",
 									ArgsUsage: "SESSION_ID",
 									Action:    sessionRead(participantListOptions, fetchSessionParticipants),
 									Flags:     append([]cli.Flag{jsonFlag}, analyticsParticipantListFlags()...),
@@ -111,7 +110,7 @@ var (
 						},
 						{
 							Name:      "recording",
-							Usage:     "Get or download a session's audio recording or chat history (requires --user-auth)",
+							Usage:     "Get or download a session's audio recording or chat history",
 							UsageText: "lk analytics session recording SESSION_ID [--type audio|chat-history] [-o FILE|DIR]",
 							Description: "Prints a signed URL, valid for 15 minutes, for one of the recordings a session's agent uploaded " +
 								"to LiveKit Cloud when the session ended: by default its audio recording, the conversation as an Ogg audio file; " +
@@ -131,7 +130,7 @@ var (
 						},
 						{
 							Name:        "transcript",
-							Usage:       "Print a session's transcript (requires --user-auth)",
+							Usage:       "Print a session's transcript",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
 							Action:      sessionRead(pageOptions, fetchSessionTranscript),
@@ -139,7 +138,7 @@ var (
 						},
 						{
 							Name:        "logs",
-							Usage:       "Print a session's agent logs (requires --user-auth)",
+							Usage:       "Print a session's agent logs",
 							UsageText:   "lk analytics session logs SESSION_ID [--log-level LEVEL ...] [--sort-order asc|desc]",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
@@ -148,7 +147,7 @@ var (
 						},
 						{
 							Name:        "traces",
-							Usage:       "Print a session's trace spans as a tree (requires --user-auth)",
+							Usage:       "Print a session's trace spans as a tree",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
 							Action:      sessionRead(pageOptions, fetchSessionTraces),
@@ -156,7 +155,7 @@ var (
 						},
 						{
 							Name:      "metrics",
-							Usage:     "Print a session's agent metrics (requires --user-auth)",
+							Usage:     "Print a session's agent metrics",
 							UsageText: "lk analytics session metrics SESSION_ID [--name NAME ...]",
 							Description: "Prints the OpenTelemetry metric points the session's agents exported, " +
 								"such as lk.agents.turn.e2e_latency and lk.agents.usage.llm_input_tokens, one line per point: " +
@@ -170,7 +169,7 @@ var (
 						},
 						{
 							Name:      "events",
-							Usage:     "Print a session's events (requires --user-auth)",
+							Usage:     "Print a session's events",
 							UsageText: "lk analytics session events SESSION_ID [--type TYPE ...] [--participant PA_ID] [--sort-order asc|desc]",
 							Description: "Prints the session's events, such as participants joining and leaving or tracks being published, " +
 								"one line per event: its time, its type, the participant identity and participant session it is about, " +
@@ -190,7 +189,7 @@ var (
 						},
 						{
 							Name:      "evals",
-							Usage:     "Print a session's eval results and its intent and outcome (requires --user-auth)",
+							Usage:     "Print a session's eval results and its intent and outcome",
 							UsageText: "lk analytics session evals SESSION_ID",
 							Description: "Prints the newest result of each eval on each of the session's agent jobs: its verdict and score, " +
 								"then its criteria, each with its verdict, the judges' answer, its points and each judge's answer, " +
@@ -268,7 +267,7 @@ func analyticsSessionListFlags() []cli.Flag {
 		},
 		&cli.IntFlag{
 			Name:  "page",
-			Usage: "Page number (starts at 0); deprecated, API-key only (--user-auth pages with --cursor)",
+			Usage: "Page number (starts at 0); deprecated, API-key only (a signed-in user pages with --cursor)",
 		},
 		&cli.StringFlag{
 			Name:  "since",
@@ -276,7 +275,7 @@ func analyticsSessionListFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:  "start",
-			Usage: "List sessions started on or after `TIME`: a UTC date (YYYY-MM-DD), or with --user-auth also an RFC 3339 time, such as 2026-01-02T15:04:05Z",
+			Usage: "List sessions started on or after `TIME`: a UTC date (YYYY-MM-DD), or for a signed-in user also an RFC 3339 time, such as 2026-01-02T15:04:05Z",
 		},
 		&cli.StringFlag{
 			Name:  "end",
@@ -286,38 +285,32 @@ func analyticsSessionListFlags() []cli.Flag {
 		// filters the CLI doesn't yet send to the API-key endpoint. Hidden like
 		// the rest of the experimental surface; pass the nextCursor from a prior
 		// `--json` listing to fetch the next page.
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "cursor",
-			Usage:  "Page `CURSOR` from a prior --json listing (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringSliceFlag{
-			Name:   "status",
-			Usage:  "List sessions in `STATUS` (active or closed); repeatable (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "room",
-			Usage:  "List sessions whose room name starts with `PREFIX` (case-sensitive; requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringSliceFlag{
-			Name:   "tag",
-			Usage:  "List sessions carrying `TAG`; repeatable, matches any (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "sort-order",
-			Usage:  "Order by start time: `ORDER` asc or desc, default desc (requires --user-auth)",
-			Hidden: true,
-		}),
+		&cli.StringFlag{
+			Name:  "cursor",
+			Usage: "Page `CURSOR` from a prior --json listing (signed-in users only; not with an API key)",
+		},
+		&cli.StringSliceFlag{
+			Name:  "status",
+			Usage: "List sessions in `STATUS` (active or closed); repeatable (signed-in users only; not with an API key)",
+		},
+		&cli.StringFlag{
+			Name:  "room",
+			Usage: "List sessions whose room name starts with `PREFIX` (case-sensitive; signed-in users only, not with an API key)",
+		},
+		&cli.StringSliceFlag{
+			Name:  "tag",
+			Usage: "List sessions carrying `TAG`; repeatable, matches any (signed-in users only; not with an API key)",
+		},
+		&cli.StringFlag{
+			Name:  "sort-order",
+			Usage: "Order by start time: `ORDER` asc or desc, default desc (signed-in users only; not with an API key)",
+		},
 	}
 }
 
 // pageFlags returns fresh --limit and --cursor flags for a command that prints
 // one page of a session's items, for the same reason as
-// analyticsSessionListFlags. These commands exist only under
-// --user-auth, so no flag needs an auth-mode check.
+// analyticsSessionListFlags. These commands exist only as a signed-in user, so no flag needs an auth-mode check.
 func pageFlags(defaultLimit int, items string) []cli.Flag {
 	return []cli.Flag{
 		&cli.IntFlag{
@@ -591,11 +584,11 @@ func getAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
 }
 
 // printLegacyAnalyticsDeprecation says, on stderr, that reading sessions with
-// an API key is deprecated and how to move to --user-auth. Stdout is left
+// an API key is deprecated and how to move to signing in. Stdout is left
 // alone, so scripts reading it keep working. It's a warning, so --quiet
 // doesn't hide it: scripts that pass --quiet are the ones that need to move.
 func printLegacyAnalyticsDeprecation() {
-	out.Warnf("API-key analytics is deprecated: sign in once with %s, then run the same command with `--user-auth`",
+	out.Warnf("API-key analytics is deprecated: sign in with %s, then run the same command without --legacy-auth or --experimental",
 		signInCommand())
 }
 
@@ -723,7 +716,7 @@ func validateAnalyticsDateRange(startDate, endDate string) (time.Time, time.Time
 
 // parseAnalyticsDate parses the --start or --end (name) value s for the
 // API-key endpoint: a date (YYYY-MM-DD), its UTC midnight. The endpoint reads
-// only dates, so a time, which --user-auth takes, is refused saying so. Empty
+// only dates, so a time, which a signed-in user can pass, is refused saying so. Empty
 // is unset, the zero time.
 func parseAnalyticsDate(name, s string) (time.Time, error) {
 	if s == "" {
@@ -733,7 +726,7 @@ func parseAnalyticsDate(name, s string) (time.Time, error) {
 		return t, nil
 	}
 	if _, err := time.Parse(time.RFC3339, s); err == nil {
-		return time.Time{}, fmt.Errorf("a time in --%s is only supported with --user-auth; without it, use a date (YYYY-MM-DD)", name)
+		return time.Time{}, fmt.Errorf("a time in --%s is only supported for a signed-in user; with an API key, use a date (YYYY-MM-DD)", name)
 	}
 	return time.Time{}, fmt.Errorf("invalid %s date %q, expected YYYY-MM-DD", name, s)
 }
@@ -885,8 +878,7 @@ func mapAnalyticsHTTPError(statusCode int, body string) error {
 	return fmt.Errorf("analytics API request failed with HTTP %d: %s", statusCode, trimmedBody)
 }
 
-// listUserAnalyticsSessions lists project sessions via the Public API under
-// --user-auth. The project comes from the global --project selection (or
+// listUserAnalyticsSessions lists project sessions via the Public API as a signed-in user. The project comes from the global --project selection (or
 // a cached alias).
 func listUserAnalyticsSessions(ctx context.Context, cmd *cli.Command) error {
 	opts, err := sessionListOptions(cmd)
@@ -969,8 +961,7 @@ func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
 }
 
 // getUserAnalyticsSession fetches a single project session and its detail
-// (totals, timelines, first page of participants) via the Public API under
-// --user-auth.
+// (totals, timelines, first page of participants) via the Public API as a signed-in user.
 func getUserAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
 	client, conf, user, err := requireCloudClient(cmd)
 	if err != nil {
@@ -1005,8 +996,7 @@ func sessionRead[O any](
 
 // actionWithID builds the action of a command about one thing in a project,
 // such as a session or an eval, named by its first argument; idName names the
-// argument in the error when it is missing. The action refuses to run without
-// --user-auth before checking anything else, then reads the argument and the
+// argument in the error when it is missing. The action refuses to run with an API key before checking anything else, then reads the argument and the
 // command's options, so a bad flag fails before the project lookup, and hands
 // run a client signed in as the user and the selected project.
 func actionWithID[O any](

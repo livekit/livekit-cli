@@ -133,7 +133,7 @@ func requireProject(ctx context.Context, cmd *cli.Command) (context.Context, err
 }
 
 // requireAppProject is requireProject for the app commands, which also run
-// under --user-auth: those that need a real API key get one from
+// as a signed-in user: those that need a real API key get one from
 // ensureProjectAPIKey once they know where the app lives.
 func requireAppProject(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	return requireProjectForSDK(ctx, cmd)
@@ -210,7 +210,8 @@ func namedProject(cmd *cli.Command) bool {
 }
 
 // selectProject resolves the package-level `project` interactively: it picks from the
-// configured projects, or (when none exist) offers to authenticate one via `lk cloud auth`.
+// configured projects, or (when none exist) offers to claim a key for one, as
+// `lk cloud auth --legacy-auth` does.
 // It does not print a confirmation; the caller announces the result exactly once.
 func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	var err error
@@ -230,7 +231,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 		if err = huh.NewForm(
 			huh.NewGroup(huh.NewSelect[*config.ProjectConfig]().
 				Title("Select a project to use for this action").
-				Description("To use a different project, run `lk cloud auth` to add credentials").
+				Description("To use a different project, add its API key with `lk project add`").
 				Options(options...).
 				Value(&project).
 				WithTheme(util.FormTheme()))).
@@ -241,7 +242,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 	}
 
 	if SkipPrompts(cmd) {
-		return nil, fmt.Errorf("no projects configured; run `lk cloud auth` in an interactive terminal or set --project")
+		return nil, fmt.Errorf("no API-key projects configured; run `lk cloud auth` to sign in, or add an API key with `lk project add`")
 	}
 	shouldAuth := true
 	if err = huh.NewForm(huh.NewGroup(util.Confirm().
@@ -258,7 +259,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 	if err = tryAuthIfNeeded(ctx, cmd); err != nil {
 		return nil, fmt.Errorf("authentication failed: %w", err)
 	}
-	// pick up the project just added by `lk cloud auth`
+	// pick up the project just added by the key claim
 	dp, err := config.LoadDefaultProject()
 	if err != nil {
 		return nil, ErrNoProjectSelected
@@ -575,7 +576,7 @@ func instantiateEnv(ctx context.Context, cmd *cli.Command, rootPath string, addl
 		}
 		// if no project is selected, we prompt for all environment variables including LIVEKIT_ ones
 	} else {
-		if err := ensureProjectAPIKey(ctx, cmd, rootPath, appEnvFiles(destinationFile)...); err != nil {
+		if err := ensureProjectAPIKey(ctx, cmd, rootPath, !keyRequired, appEnvFiles(destinationFile)...); err != nil {
 			if keyRequired {
 				return nil, err
 			}

@@ -79,34 +79,44 @@ goreleaser build --single-target --snapshot --clean
 
 See `lk --help` for a complete list of subcommands. The `--help` flag can also be used on any subcommand for more information.
 
-## Set up your project
+## Sign in
 
-The quickest way to get started is to authenticate with your LiveKit Cloud account and link an existing project. If you haven't created an account or project yet, head [here](https://cloud.livekit.io) first. Then run the following:
+Sign in with your LiveKit Cloud account. If you haven't created an account or project yet, head [here](https://cloud.livekit.io) first. Then run the following:
 
 ```shell
 lk cloud auth
 ```
 
-Follow the URL to login in the browser and choose your project to link. When you return to your terminal, you'll have the option to use this project as the default.
+Open the printed URL in a browser to approve the sign-in. Commands then act as you, on the projects your account can access, so you don't pass `url`, `api-key`, or `api-secret`. A session lasts 30 days.
 
-When a default project is set up, you can omit `url`, `api-key`, and `api-secret` when using the CLI. You can also set up multiple projects, and temporarily switch the active project used with the `--project` flag, or persistently using `lk project set-default`.
-
-### Adding a project manually
-
-```shell
-lk project add --api-key <key> --api-secret <secret> <project_name>
-```
-### Listing projects
+With several projects, pick the one a command acts on with `--project`, or set a default:
 
 ```shell
 lk project list
-```
-
-### Switching defaults
-    
-```shell
 lk project set-default <project_name>
 ```
+
+### Using API keys
+
+Self-hosted servers, CI, and scripts use an API key instead of a sign-in. `lk` uses one only when you choose it: pass `--legacy-auth`, or set `LIVEKIT_LEGACY_AUTH=1`:
+
+```shell
+export LIVEKIT_LEGACY_AUTH=1
+export LIVEKIT_URL=<url> LIVEKIT_API_KEY=<key> LIVEKIT_API_SECRET=<secret>
+lk room list
+```
+
+You can also save a key under a name, and select it with `--project`:
+
+```shell
+lk project add --url <url> --api-key <key> --api-secret <secret> <project_name>
+```
+
+`lk` never switches to an API key by itself. When nobody is signed in, or a session has expired, a command fails and says how to sign in, even if an API key is saved or exported, and even for a self-hosted server. Commands that pass `--api-key` or `--api-secret` on the command line, or `--dev`, use the key. On a machine that has API keys saved from 2.x, the first command in a terminal asks whether to sign in or to keep using API keys, and saves the second as `auth_mode: legacy` in the CLI config.
+
+### Upgrading from 2.x
+
+Before 3.0, API keys were the default and signing in was behind `--user-auth`. See the [migration guide](https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/).
 
 ## Bootstrapping an application
 

@@ -150,7 +150,7 @@ func TestUserAuthListAgentsErrors(t *testing.T) {
 	}{
 		"project not found": {http.StatusNotFound, `{"code":5,"message":"project not found"}`, "project not found"},
 		"refused": {http.StatusForbidden, `{"code":7,"message":"not authorized"}`,
-			"not authorized — your account doesn't have access to this project or action. To act with API-key credentials instead, re-run without `--user-auth`"},
+			"not authorized — your account doesn't have access to this project or action. Ask a project admin for access, or re-run with `--legacy-auth` to use an API key instead"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

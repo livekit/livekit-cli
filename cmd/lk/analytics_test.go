@@ -77,15 +77,15 @@ func TestAnalyticsCommandRequiresExperimentalFlag(t *testing.T) {
 
 // runAnalytics runs the analytics command tree in isolation (as a subcommand of
 // a bare root) so flag validation is exercised without touching global CLI state.
-// args before "analytics" (e.g. --user-auth) go to the root.
+// args before "analytics" (--user-auth, --legacy-auth) go to the root.
 func runAnalytics(args ...string) error {
 	var rootArgs []string
-	for len(args) > 0 && args[0] == "--user-auth" {
+	for len(args) > 0 && (args[0] == "--user-auth" || args[0] == "--legacy-auth") {
 		rootArgs, args = append(rootArgs, args[0]), args[1:]
 	}
 	app := &cli.Command{
 		Name:     "lk",
-		Flags:    []cli.Flag{&cli.BoolFlag{Name: "user-auth"}},
+		Flags:    []cli.Flag{&cli.BoolFlag{Name: "user-auth"}, &cli.BoolFlag{Name: "legacy-auth"}},
 		Commands: AnalyticsCommands,
 	}
 	argv := append(append([]string{"lk"}, rootArgs...), "analytics")
@@ -93,15 +93,15 @@ func runAnalytics(args ...string) error {
 }
 
 func TestAnalyticsFailsWithoutExperimentalFlag(t *testing.T) {
-	// Every leaf must reject invocation when --experimental is omitted, before
-	// any action (and its network calls) runs.
-	err := runAnalytics("session", "list")
+	// With an API key, every leaf must reject invocation when --experimental
+	// is omitted, before any action (and its network calls) runs.
+	err := runAnalytics("--legacy-auth", "session", "list")
 	require.Error(t, err, "'analytics session list' must fail without --experimental")
-	assert.Contains(t, err.Error(), "--user-auth is required (or --experimental for the deprecated API-key path)")
+	assert.Contains(t, err.Error(), "this command runs as a signed-in user: re-run without --legacy-auth (or pass --experimental for the deprecated API-key path)")
 
-	err = runAnalytics("session", "get", "sess_123")
+	err = runAnalytics("--legacy-auth", "session", "get", "sess_123")
 	require.Error(t, err, "'analytics session get' must fail without --experimental")
-	assert.Contains(t, err.Error(), "--user-auth is required (or --experimental for the deprecated API-key path)")
+	assert.Contains(t, err.Error(), "this command runs as a signed-in user: re-run without --legacy-auth (or pass --experimental for the deprecated API-key path)")
 }
 
 func TestAnalyticsFailsWithExperimentalFlagDisabled(t *testing.T) {
@@ -162,11 +162,11 @@ func TestValidateAnalyticsDateRange(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid end date")
 
-	// The API-key endpoint reads only dates; a time is for --user-auth.
+	// The API-key endpoint reads only dates; a time is for a signed-in user.
 	_, _, err = validateAnalyticsDateRange("2026-03-01T08:00:00Z", "")
-	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+	require.EqualError(t, err, "a time in --start is only supported for a signed-in user; with an API key, use a date (YYYY-MM-DD)")
 	_, _, err = validateAnalyticsDateRange("2026-03-01", "2026-03-09T08:00:00+02:00")
-	require.EqualError(t, err, "a time in --end is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+	require.EqualError(t, err, "a time in --end is only supported for a signed-in user; with an API key, use a date (YYYY-MM-DD)")
 }
 
 // TestBuildAnalyticsListQueryDates checks the API-key endpoint still gets
@@ -198,7 +198,7 @@ func TestBuildAnalyticsListQueryDates(t *testing.T) {
 	assert.False(t, query.Has("end"), "no end: the endpoint lists up to now")
 
 	_, err = run("--start", "2026-10-01T08:00:00Z")
-	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+	require.EqualError(t, err, "a time in --start is only supported for a signed-in user; with an API key, use a date (YYYY-MM-DD)")
 }
 
 func TestMapAnalyticsHTTPError(t *testing.T) {
@@ -247,7 +247,7 @@ func TestResolveAnalyticsProjectID(t *testing.T) {
 	_, err = resolveAnalyticsProjectID()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "selected project [staging] is missing project_id")
-	assert.Contains(t, err.Error(), "Select a cloud project via --project or run `lk cloud auth`")
+	assert.Contains(t, err.Error(), "Select a cloud project via --project, or run `lk cloud auth` to sign in")
 }
 
 // sessionListCmdOptions runs sessionListOptions with the given arguments on a
@@ -522,14 +522,14 @@ func TestUsesDefaultWindow(t *testing.T) {
 }
 
 // validateListModeFlags runs analyticsListModeFlags.validate on a command built
-// from fresh analyticsSessionListFlags plus the --user-auth selector,
-// which production declares on the root.
+// from fresh analyticsSessionListFlags plus the auth mode flags, which
+// production declares on the root.
 func validateListModeFlags(t *testing.T, args ...string) error {
 	t.Helper()
 	var validateErr error
 	cmd := &cli.Command{
 		Name:  "list",
-		Flags: append([]cli.Flag{&cli.BoolFlag{Name: "user-auth"}}, analyticsSessionListFlags()...),
+		Flags: append([]cli.Flag{&cli.BoolFlag{Name: "user-auth"}, &cli.BoolFlag{Name: "legacy-auth"}}, analyticsSessionListFlags()...),
 		Action: func(_ context.Context, cmd *cli.Command) error {
 			validateErr = analyticsListModeFlags.validate(cmd)
 			return nil
@@ -545,20 +545,20 @@ func TestAnalyticsListModeFlags(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{name: "dates in API-key mode", args: []string{"--start", "2026-10-01", "--end", "2026-10-03"}},
-		{name: "since in API-key mode", args: []string{"--since", "14d"}},
-		{name: "since in user session mode", args: []string{"--user-auth", "--since", "14d"}},
+		{name: "dates in API-key mode", args: []string{"--legacy-auth", "--start", "2026-10-01", "--end", "2026-10-03"}},
+		{name: "since in API-key mode", args: []string{"--legacy-auth", "--since", "14d"}},
+		{name: "since in user session mode", args: []string{"--since", "14d"}},
 		{name: "dates in user session mode", args: []string{"--user-auth", "--start", "2026-10-01", "--end", "2026-10-03"}},
 		{
 			name: "filters in user session mode",
 			args: []string{"--user-auth", "--cursor", "abc", "--status", "active", "--room", "demo-", "--tag", "a", "--sort-order", "asc"},
 		},
-		{name: "page in user session mode", args: []string{"--user-auth", "--page", "1"}, wantErr: "--page is not supported with --user-auth"},
-		{name: "cursor in API-key mode", args: []string{"--cursor", "abc"}, wantErr: "--cursor is only supported with --user-auth"},
-		{name: "status in API-key mode", args: []string{"--status", "active"}, wantErr: "--status is only supported with --user-auth"},
-		{name: "room in API-key mode", args: []string{"--room", "demo-"}, wantErr: "--room is only supported with --user-auth"},
-		{name: "tag in API-key mode", args: []string{"--tag", "a"}, wantErr: "--tag is only supported with --user-auth"},
-		{name: "sort order in API-key mode", args: []string{"--sort-order", "asc"}, wantErr: "--sort-order is only supported with --user-auth"},
+		{name: "page in user session mode", args: []string{"--user-auth", "--page", "1"}, wantErr: "--page is only supported with an API key (--legacy-auth), not as a signed-in user"},
+		{name: "cursor in API-key mode", args: []string{"--legacy-auth", "--cursor", "abc"}, wantErr: "--cursor is only supported as a signed-in user, not with an API key; re-run without --legacy-auth"},
+		{name: "status in API-key mode", args: []string{"--legacy-auth", "--status", "active"}, wantErr: "--status is only supported as a signed-in user, not with an API key; re-run without --legacy-auth"},
+		{name: "room in API-key mode", args: []string{"--legacy-auth", "--room", "demo-"}, wantErr: "--room is only supported as a signed-in user, not with an API key; re-run without --legacy-auth"},
+		{name: "tag in API-key mode", args: []string{"--legacy-auth", "--tag", "a"}, wantErr: "--tag is only supported as a signed-in user, not with an API key; re-run without --legacy-auth"},
+		{name: "sort order in API-key mode", args: []string{"--legacy-auth", "--sort-order", "asc"}, wantErr: "--sort-order is only supported as a signed-in user, not with an API key; re-run without --legacy-auth"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -621,15 +621,15 @@ func TestParticipantListOptions(t *testing.T) {
 }
 
 // TestParticipantListRequiresUserAuth checks the participant listing,
-// which has no API-key endpoint, refuses to run without --user-auth
+// which has no API-key endpoint, refuses to run with an API key
 // before reading its arguments or any config.
 func TestParticipantListRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "participant", "list", "RM_1"},
-		{"--experimental", "session", "participant", "list"},
+		{"--legacy-auth", "--experimental", "session", "participant", "list", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "participant", "list"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -726,16 +726,16 @@ func TestSessionRecordingCommand(t *testing.T) {
 }
 
 // TestSessionRecordingRequiresUserAuth checks the recording download,
-// which has no API-key endpoint, refuses to run without --user-auth
+// which has no API-key endpoint, refuses to run with an API key
 // before reading its arguments or any config.
 func TestSessionRecordingRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "recording", "RM_1", "--type", "audio"},
-		{"--experimental", "session", "recording", "RM_1", "--type", "bogus"},
-		{"--experimental", "session", "recording"},
+		{"--legacy-auth", "--experimental", "session", "recording", "RM_1", "--type", "audio"},
+		{"--legacy-auth", "--experimental", "session", "recording", "RM_1", "--type", "bogus"},
+		{"--legacy-auth", "--experimental", "session", "recording"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1202,12 +1202,12 @@ func TestSessionTranscriptCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionTranscriptRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "transcript", "RM_1"},
-		{"--experimental", "session", "transcript", "RM_1", "--limit", "0"},
-		{"--experimental", "session", "transcript"},
+		{"--legacy-auth", "--experimental", "session", "transcript", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "transcript", "RM_1", "--limit", "0"},
+		{"--legacy-auth", "--experimental", "session", "transcript"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1586,12 +1586,12 @@ func TestSessionLogsCommand(t *testing.T) {
 // its arguments or any config.
 func TestSessionLogsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "logs", "RM_1"},
-		{"--experimental", "session", "logs", "RM_1", "--log-level", "loud"},
-		{"--experimental", "session", "logs"},
+		{"--legacy-auth", "--experimental", "session", "logs", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "logs", "RM_1", "--log-level", "loud"},
+		{"--legacy-auth", "--experimental", "session", "logs"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1813,12 +1813,12 @@ func TestSessionTracesCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionTracesRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "traces", "RM_1"},
-		{"--experimental", "session", "traces", "RM_1", "--limit", "0"},
-		{"--experimental", "session", "traces"},
+		{"--legacy-auth", "--experimental", "session", "traces", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "traces", "RM_1", "--limit", "0"},
+		{"--legacy-auth", "--experimental", "session", "traces"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -2093,12 +2093,12 @@ func TestSessionMetricsCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionMetricsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "metrics", "RM_1"},
-		{"--experimental", "session", "metrics", "RM_1", "--name", " "},
-		{"--experimental", "session", "metrics"},
+		{"--legacy-auth", "--experimental", "session", "metrics", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "metrics", "RM_1", "--name", " "},
+		{"--legacy-auth", "--experimental", "session", "metrics"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -2324,12 +2324,12 @@ func TestSessionEventsCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionEventsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "events", "RM_1"},
-		{"--experimental", "session", "events", "RM_1", "--type", "joined"},
-		{"--experimental", "session", "events"},
+		{"--legacy-auth", "--experimental", "session", "events", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "events", "RM_1", "--type", "joined"},
+		{"--legacy-auth", "--experimental", "session", "events"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 

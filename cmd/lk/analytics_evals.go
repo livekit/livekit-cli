@@ -47,7 +47,7 @@ const evalLabelFilterHelp = "--intent-id and --outcome-id take a label ID (LBL_.
 // analyticsEvalsCommand reads a project's eval results.
 var analyticsEvalsCommand = &cli.Command{
 	Name:  "evals",
-	Usage: "Print the results of a project's evals: how many sessions each passed and failed (requires --user-auth)",
+	Usage: "Print the results of a project's evals: how many sessions each passed and failed",
 	UsageText: "lk analytics evals [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID ...] " +
 		"[--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...]",
 	Description: "Prints the counts that the evals page of the dashboard shows, each a number of sessions: the totals, " +
@@ -64,7 +64,7 @@ var analyticsEvalsCommand = &cli.Command{
 // analyticsLabelsCommand reads a project's session label results.
 var analyticsLabelsCommand = &cli.Command{
 	Name:  "labels",
-	Usage: "Print how many of a project's sessions have each intent and outcome, and how their evals did (requires --user-auth)",
+	Usage: "Print how many of a project's sessions have each intent and outcome, and how their evals did",
 	UsageText: "lk analytics labels [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID ...] " +
 		"[--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...]",
 	Description: "Prints one table of the intents and one of the outcomes, with the number and share of sessions " +
@@ -195,7 +195,7 @@ func countIsZero(v *string) bool {
 // results.
 var analyticsEvalSessionsCommand = &cli.Command{
 	Name:  "eval-sessions",
-	Usage: "List the sessions that a project's evals scored, with their verdicts (requires --user-auth)",
+	Usage: "List the sessions that a project's evals scored, with their verdicts",
 	UsageText: "lk analytics eval-sessions [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID " +
 		"[--criterion-id ID]] [--verdict VERDICT] [--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...] " +
 		"[--sort-order asc|desc] [--limit N]",
@@ -343,7 +343,7 @@ func emptyEvalSessionsReason(opts evalSessionRead) string {
 // analyticsFailurePatternsCommand reads a project's failure patterns.
 var analyticsFailurePatternsCommand = &cli.Command{
 	Name:  "failure-patterns",
-	Usage: "List a project's eval failures, grouped into patterns by the meaning of their reasons (requires --user-auth)",
+	Usage: "List a project's eval failures, grouped into patterns by the meaning of their reasons",
 	UsageText: "lk analytics failure-patterns [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID ...] " +
 		"[--eval-version VERSION ...] [--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...] " +
 		"[--query TEXT] [--cause agent|eval] [--include-unpatterned]",

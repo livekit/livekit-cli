@@ -1,28 +1,28 @@
-# Without --user-auth, lk analytics session list and get read sessions with
+# With --legacy-auth, lk analytics session list and get read sessions with
 # an API key from the dashboard's analytics endpoint, which is deprecated.
 # They still work: stdout is what it was, and a note on stderr says how to
-# move to --user-auth. The note is a warning, so --quiet doesn't hide it.
-# Under --user-auth there is no note.
+# move to signing in. The note is a warning, so --quiet doesn't hide it.
+# A signed-in user gets no note.
 respond GET http://cloudapi.test/api/project/p_1/sessions 200 '{"sessions":[{"sessionId":"RM_1","roomName":"demo","createdAt":"2026-10-07T11:00:00Z","endedAt":"2026-10-07T11:05:00Z","numParticipants":2,"numActiveParticipants":0}]}'
 respond GET http://cloudapi.test/api/project/p_1/sessions/RM_1 200 '{"roomId":"RM_1","roomName":"demo","startTime":"2026-10-07T11:00:00Z","endTime":"2026-10-07T11:05:00Z","numParticipants":1,"participants":[{"participantIdentity":"agent","joinedAt":"2026-10-07T11:00:01Z","leftAt":"2026-10-07T11:05:00Z","region":"us-east","connectionType":"udp","sdkVersion":"1.2.3"}]}'
 
-exec lk --server-url http://cloudapi.test analytics session list --experimental
+exec lk --legacy-auth --server-url http://cloudapi.test analytics session list --experimental
 cmp stdout want-list
 cmp stderr want-note
 
-exec lk --server-url http://cloudapi.test analytics session list --experimental --json
+exec lk --legacy-auth --server-url http://cloudapi.test analytics session list --experimental --json
 cmp stdout want-list-json
 cmp stderr want-note
 
-exec lk --server-url http://cloudapi.test analytics session get RM_1 --experimental
+exec lk --legacy-auth --server-url http://cloudapi.test analytics session get RM_1 --experimental
 cmp stdout want-get
 cmp stderr want-note
 
-exec lk --server-url http://cloudapi.test --quiet analytics session list --experimental
+exec lk --legacy-auth --server-url http://cloudapi.test --quiet analytics session list --experimental
 cmp stdout want-list
 cmp stderr want-note-quiet
 
-exec lk --server-url http://cloudapi.test --quiet analytics session get RM_1 --experimental
+exec lk --legacy-auth --server-url http://cloudapi.test --quiet analytics session get RM_1 --experimental
 cmp stdout want-get
 cmp stderr want-note-quiet
 
@@ -30,22 +30,22 @@ cmp stderr want-note-quiet
 respond GET http://publicapi.test/v0/projects/p_1/sessions 200 '{"items":[{"sessionId":"RM_1","roomName":"demo","startedAt":"2026-10-07T11:00:00Z","endedAt":"2026-10-07T11:05:00Z","numParticipants":2,"status":"SESSION_STATUS_CLOSED","hasDetailData":true}]}'
 respond GET http://publicapi.test/v0/projects/p_1/sessions/RM_1 200 '{"session":{"sessionId":"RM_1","roomName":"demo","startedAt":"2026-10-07T11:00:00Z","endedAt":"2026-10-07T11:05:00Z","numParticipants":2,"status":"SESSION_STATUS_CLOSED","hasDetailData":true},"detail":{"participants":[{"participantIdentity":"agent","joinedAt":"2026-10-07T11:00:01Z","leftAt":"2026-10-07T11:05:00Z"}],"participantsPage":{}}}'
 
-exec lk --user-auth analytics session list
+exec lk analytics session list
 stdout 'RM_1'
 cmp stderr want-user-auth-stderr
 
-exec lk --user-auth analytics session get RM_1
+exec lk analytics session get RM_1
 stdout 'RM_1'
 cmp stderr want-user-auth-stderr
 
 # Pointed at another Public API, the note signs in to that one.
 env LIVEKIT_API_URL=http://staging.test
-exec lk --server-url http://cloudapi.test --quiet analytics session list --experimental
+exec lk --legacy-auth --server-url http://cloudapi.test --quiet analytics session list --experimental
 cmp stdout want-list
 cmp stderr want-note-staging
 
-# The legacy runs still call the API-key endpoint; the --user-auth runs call
-# the Public API as the user.
+# The legacy runs still call the API-key endpoint; the others call the Public
+# API as the user.
 requests
 cmp stdout want-requests
 
@@ -99,12 +99,12 @@ users:
 │ agent    │ -    │ 2026-10-07T11:00:01Z │ 2026-10-07T11:05:00Z │ us-east │ udp        │ 1.2.3 │
 └──────────┴──────┴──────────────────────┴──────────────────────┴─────────┴────────────┴───────┘
 -- want-note --
-API-key analytics is deprecated: sign in once with `lk cloud auth --user-auth`, then run the same command with `--user-auth`
+API-key analytics is deprecated: sign in with `lk cloud auth`, then run the same command without --legacy-auth or --experimental
 Using project [one]
 -- want-note-quiet --
-API-key analytics is deprecated: sign in once with `lk cloud auth --user-auth`, then run the same command with `--user-auth`
+API-key analytics is deprecated: sign in with `lk cloud auth`, then run the same command without --legacy-auth or --experimental
 -- want-note-staging --
-API-key analytics is deprecated: sign in once with `lk cloud auth --user-auth --public-api-url http://staging.test`, then run the same command with `--user-auth`
+API-key analytics is deprecated: sign in with `lk cloud auth --public-api-url http://staging.test`, then run the same command without --legacy-auth or --experimental
 -- want-user-auth-stderr --
 Using user [dev@example.com] on [http://publicapi.test]
 Using project [one]

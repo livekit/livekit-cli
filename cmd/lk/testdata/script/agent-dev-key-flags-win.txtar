@@ -1,23 +1,36 @@
-# lk agent dev with --user-auth runs the agent on the key given with
-# --api-key and --api-secret: the command line wins over token mode. lk gets
-# no worker token and creates no key. A key only in LIVEKIT_API_KEY and
-# LIVEKIT_API_SECRET doesn't win (see agent-dev-token-mode-ignores-key).
+# A key on the command line chooses API keys for the whole command, lk agent
+# dev too (see api-keys-are-chosen): the agent runs on it, and lk gets no
+# worker token and creates no key, though a user is signed in. A key only in
+# LIVEKIT_API_KEY and LIVEKIT_API_SECRET chooses nothing (see
+# agent-dev-token-mode-ignores-key).
 [!exec:node] skip 'needs node to run the agent'
-mint st_1
 env LIVEKIT_API_KEY=APIenv
 env LIVEKIT_API_SECRET=secretenv
 
-exec lk --user-auth agent dev --no-reload --api-key APIflag --api-secret secretflag
+exec lk agent dev --no-reload --api-key APIflag --api-secret secretflag --url ws://one.test
 stdout '^agent ws://one.test key=<APIflag> token=no$'
 ! stderr 'worker token'
 ! stderr 'Created API key'
+! stderr 'the default'
 
-# The flags win also when their values equal the environment's.
+# With no URL, the agent gets the default one, not the signed-in user's
+# project's, and lk says so: the key may be for another server.
+exec lk agent dev --no-reload --api-key APIflag --api-secret secretflag
+stdout '^agent http://localhost:7880 key=<APIflag> token=no$'
+stderr '^Using http://localhost:7880, the default: no --url or LIVEKIT_URL was given$'
+! stderr 'worker token'
+
+# The flags choose API keys also when their values equal the environment's.
 env LIVEKIT_API_KEY=APIflag
 env LIVEKIT_API_SECRET=secretflag
-exec lk --user-auth agent dev --no-reload --api-key APIflag --api-secret secretflag
+exec lk agent dev --no-reload --api-key APIflag --api-secret secretflag --url ws://one.test
 stdout '^agent ws://one.test key=<APIflag> token=no$'
 ! stderr 'worker token'
+
+# With --user-auth they are a usage error: nothing says which was meant.
+! exec lk --user-auth agent dev --no-reload --api-key APIflag --api-secret secretflag
+! stdout .
+stderr '^--api-key and --api-secret can''t be combined with --user-auth; remove --user-auth or drop --api-key and --api-secret$'
 
 requests
 cmp stdout want-requests

@@ -129,7 +129,7 @@ var (
 						},
 						&cli.StringFlag{
 							Name:  "valid-for",
-							Usage: "`TIME` that the token is valid for, e.g. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours)",
+							Usage: "`TIME` that the token is valid for, e.g. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours). At most 24h as a signed-in user.",
 							Value: "5m",
 						},
 						&cli.StringFlag{
@@ -232,7 +232,7 @@ var (
 				},
 				&cli.StringFlag{
 					Name:  "valid-for",
-					Usage: "Amount of `TIME` that the token is valid for. i.e. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours)",
+					Usage: "Amount of `TIME` that the token is valid for. i.e. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours). At most 24h as a signed-in user.",
 					Value: "5m",
 				},
 				&cli.StringFlag{
@@ -418,7 +418,7 @@ func createToken(ctx context.Context, c *cli.Command) error {
 		}
 	}
 
-	// Under --user-auth the token is minted by the Public API; the
+	// As a signed-in user, the token is minted by the Public API; the
 	// project carries placeholder credentials and everything below still
 	// assembles the grants on an AccessToken.
 	_, err = requireProjectForSDK(ctx, c, ignoreURL)
@@ -478,6 +478,9 @@ func createToken(ctx context.Context, c *cli.Command) error {
 
 	var token string
 	if isSessionProject(project) {
+		if ttl > maxSessionTokenTTL {
+			return fmt.Errorf("--valid-for %s is longer than the %s that a signed-in user's token can last; shorten it, or use an API key (--legacy-auth), which has no limit", validFor, maxSessionTokenTTL)
+		}
 		token, err = fetchSessionToken(ctx, project, at.GetGrants(), ttl)
 	} else {
 		token, err = at.ToJWT()

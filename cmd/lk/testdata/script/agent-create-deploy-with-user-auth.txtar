@@ -18,9 +18,9 @@ respond POST http://uploads.test/bucket 204
 respond POST http://agents.test/build 200
 
 cd key
-exec lk agent create --region us-east --skip-sdk-check --no-default-attributes
+exec lk --legacy-auth agent create --region us-east --skip-sdk-check --no-default-attributes
 cmp stderr ../want-create-key
-exec lk agent deploy --skip-sdk-check --no-default-attributes
+exec lk --legacy-auth agent deploy --skip-sdk-check --no-default-attributes
 cmp stderr ../want-deploy-key
 cd ..
 

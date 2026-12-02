@@ -69,7 +69,7 @@ type banner struct {
 
 // The banner audiences. Every user is in exactly one of them.
 const (
-	// bannerAudienceUserAuth is the audience of users signed in with --user-auth.
+	// bannerAudienceUserAuth is the audience of users signed in.
 	bannerAudienceUserAuth = "user-auth"
 	// bannerAudienceSignedOut is the audience of users who aren't, so a notice
 	// that asks people to sign in can skip those who already have. CLIs from
@@ -188,7 +188,7 @@ func userBannerAudiences() []string {
 }
 
 // bannerAudiences returns the banner audiences of a user who is, or isn't,
-// signed in with --user-auth.
+// signed in.
 func bannerAudiences(signedIn bool) []string {
 	if signedIn {
 		return []string{bannerAudienceUserAuth}

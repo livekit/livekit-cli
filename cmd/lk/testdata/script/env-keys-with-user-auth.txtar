@@ -12,7 +12,7 @@ cp stderr lk.stderr
 requests
 cmp stdout want-requests
 
-grep '^Ignoring LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment \(--user-auth uses your session\)$' lk.stderr
+grep '^Ignoring LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment \(you''re signed in; pass --legacy-auth to use the API key\)$' lk.stderr
 ! grep 'LIVEKIT_URL' lk.stderr
 
 -- home/.livekit/cli-config.yaml --

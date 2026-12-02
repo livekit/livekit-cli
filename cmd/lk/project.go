@@ -42,7 +42,7 @@ var (
 			Commands: []*cli.Command{
 				{
 					Name:      "add",
-					Usage:     "Add a new project (for LiveKit Cloud projects, also see `lk cloud auth`)",
+					Usage:     "Save a server URL and API key as a project, for --legacy-auth and self-hosted servers (to sign in to LiveKit Cloud, see `lk cloud auth`)",
 					ArgsUsage: "[PROJECT_NAME]",
 					Action:    addProject,
 					Flags: []cli.Flag{
@@ -73,30 +73,27 @@ var (
 				},
 				{
 					Name:      "get",
-					Usage:     "Get a LiveKit Cloud project by ID (requires --user-auth)",
-					UsageText: "lk project get PROJECT_ID --user-auth",
+					Usage:     "Get a LiveKit Cloud project by ID",
+					UsageText: "lk project get PROJECT_ID",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    getUserProject,
 					Flags:     []cli.Flag{jsonFlag},
 				},
 				{
 					Name:      "create",
-					Usage:     "Create a new LiveKit Cloud project (requires --user-auth)",
-					UsageText: "lk project create PROJECT_NAME [--private] [--pinned-regions REGIONS] ... --user-auth",
+					Usage:     "Create a new LiveKit Cloud project",
+					UsageText: "lk project create PROJECT_NAME [--private] [--pinned-regions REGIONS] ...",
 					ArgsUsage: "PROJECT_NAME",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    createUserProject,
 					Flags:     append(projectSettingsFlags(true), jsonFlag),
 				},
 				{
 					Name:      "update",
-					Usage:     "Rename a LiveKit Cloud project or change its settings (requires --user-auth)",
-					UsageText: "lk project update PROJECT_ID [--name NEW_NAME] [--analytics=false] ... --user-auth",
+					Usage:     "Rename a LiveKit Cloud project or change its settings",
+					UsageText: "lk project update PROJECT_ID [--name NEW_NAME] [--analytics=false] ...",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    updateUserProject,
 					Flags: append([]cli.Flag{
@@ -108,10 +105,9 @@ var (
 				},
 				{
 					Name:      "delete",
-					Usage:     "Delete a LiveKit Cloud project (requires --user-auth)",
-					UsageText: "lk project delete PROJECT_ID --user-auth",
+					Usage:     "Delete a LiveKit Cloud project",
+					UsageText: "lk project delete PROJECT_ID",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    deleteUserProject,
 					Flags:     []cli.Flag{jsonFlag},
@@ -323,7 +319,7 @@ func listProjects(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if len(cliConfig.Projects) == 0 {
-		out.Status("No projects configured, use `lk cloud auth` to authenticate a new project.")
+		out.Status("No API-key projects configured. Run `lk cloud auth` to sign in to LiveKit Cloud, or `lk project add` to save an API key.")
 		return nil
 	}
 
@@ -362,7 +358,7 @@ func listProjects(ctx context.Context, cmd *cli.Command) error {
 }
 
 // listUserProjects lists the projects accessible to the signed-in user via the
-// Public API (user-based auth). Invoked by `lk project list --user-auth`.
+// Public API, for `lk project list` as a signed-in user.
 //
 // NOTE: it fetches live on each call. The per-user project cache
 // (config.UserConfig.Projects) exists for project *resolution* by scoped
@@ -625,7 +621,7 @@ func setDefaultProject(ctx context.Context, cmd *cli.Command) error {
 	return config.ProjectNotFoundError(cliConfig.Projects)
 }
 
-// setDefaultUserProject implements `lk project set-default REF` under user auth.
+// setDefaultUserProject implements `lk project set-default REF` for a signed-in user.
 // REF resolves against the user's projects. default_project stays a single
 // setting shared with API-key mode: it stores the name of a matching API-key
 // project entry when one exists (so both modes agree), and the project id
@@ -644,6 +640,19 @@ func setDefaultUserProject(ctx context.Context, cmd *cli.Command, ref string) er
 		return fmt.Errorf("project %q not found for %s", ref, userLabel(user))
 	}
 
+	setDefaultProjectEntry(conf, p)
+	if err := conf.PersistIfNeeded(); err != nil {
+		return err
+	}
+	out.Statusf("Default project set to [%s]", util.Accented(cmp.Or(p.Name, p.ProjectId)))
+	return nil
+}
+
+// setDefaultProjectEntry makes p, one of a user's projects, the default
+// project. default_project is a single setting shared with API-key mode: it
+// holds the name of p's API-key project in the CLI config when there is one,
+// so that both modes agree, and p's ID otherwise.
+func setDefaultProjectEntry(conf *config.CLIConfig, p *config.UserProjectConfig) {
 	conf.DefaultProject = p.ProjectId
 	for _, lp := range conf.Projects {
 		if lp.ProjectId == p.ProjectId {
@@ -651,9 +660,4 @@ func setDefaultUserProject(ctx context.Context, cmd *cli.Command, ref string) er
 			break
 		}
 	}
-	if err := conf.PersistIfNeeded(); err != nil {
-		return err
-	}
-	out.Statusf("Default project set to [%s]", util.Accented(cmp.Or(p.Name, p.ProjectId)))
-	return nil
 }

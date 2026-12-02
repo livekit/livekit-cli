@@ -1,11 +1,15 @@
-# Under --user-auth, a key and secret passed with --api-key/--api-secret go to
-# the agent agent simulate starts: a member who can't create keys can still run simulations. The agent gets
+# As a signed-in user, a key and secret in LIVEKIT_API_KEY and
+# LIVEKIT_API_SECRET go to the agent agent simulate starts: a member who can't
+# create keys can still run simulations. On the command line they would choose
+# API keys for the whole command (see api-keys-are-chosen). The agent gets
 # them in its environment, not its arguments, where other users could read
 # the secret. (This agent exits at once, so the run stops there.)
 [!exec:node] skip 'needs node to run the agent'
+env LIVEKIT_API_KEY=APIone
+env LIVEKIT_API_SECRET=secretone
 
-! exec lk --user-auth --api-key APIone --api-secret secretone agent simulate text --yes
-stderr '^Using API key \[APIone\] from --api-key$'
+! exec lk --user-auth agent simulate text --yes
+stderr '^Using API key \[APIone\] from LIVEKIT_API_KEY$'
 stderr 'agent \[start --log-level debug --simulation\] ws://one.test APIone secretone'
 stderr 'the agent exited before registering'
 

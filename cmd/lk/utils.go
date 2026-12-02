@@ -86,21 +86,22 @@ var (
 	// userAuthFlag and legacyAuthFlag select the auth mode and are
 	// mutually exclusive (enforced via the root command's MutuallyExclusiveFlags,
 	// see main.go), so they aren't listed in globalFlags directly.
-	userAuthFlag = userAuthOnlyFlag(&cli.BoolFlag{
+	userAuthFlag = &cli.BoolFlag{
 		Name:    "user-auth",
 		Aliases: []string{"experimental-auth"},
-		Usage:   "BETA: use user-based (session) auth against the LiveKit Cloud API instead of API-key auth. Most commands are not yet supported under this mode.",
-		Hidden:  true,
-	})
-	// legacyAuthFlag is visible ahead of 3.0, which makes signing in the
-	// default, so scripts and CI can pin API-key auth before they upgrade.
-	// LIVEKIT_LEGACY_AUTH does the same; resolveAuthMode reads it itself
-	// rather than as this flag's Source, so that an explicit --user-auth wins
-	// over it instead of tripping the flags' mutual exclusion.
+		Usage:   "Run as the signed-in user. That is the default, so this only overrides what would select an API key instead, such as " + legacyAuthEnv + ".",
+		// Hidden: it's the default, and was the opt-in before LiveKit CLI 3,
+		// whose scripts still pass it.
+		Hidden: true,
+	}
+	// LIVEKIT_LEGACY_AUTH does the same as legacyAuthFlag; resolveAuthMode
+	// reads it itself rather than as this flag's Source, so that an explicit
+	// --user-auth wins over it instead of tripping the flags' mutual
+	// exclusion.
 	legacyAuthFlag = &cli.BoolFlag{
 		Name: "legacy-auth",
-		Usage: "Use API-key authentication, not a signed-in user. API keys are the default until LiveKit CLI 3.0, " +
-			"which makes signing in the default; pass this flag, or set " + legacyAuthEnv + "=1, to keep using API keys.",
+		Usage: "Use an API key (--api-key and --api-secret, their LIVEKIT_* environment variables, or a project saved in the CLI config), " +
+			"not the signed-in user. " + legacyAuthEnv + "=1 does the same for every command. lk uses an API key only when asked to, also for a self-hosted server.",
 	}
 	templateFlag = &cli.StringFlag{
 		Name:        "template",
@@ -153,7 +154,7 @@ var (
 	}
 	experimentalFlag = &cli.BoolFlag{
 		Name:  "experimental",
-		Usage: "Use the deprecated API-key analytics (not needed with --user-auth)",
+		Usage: "Use the deprecated API-key analytics (only with an API key; a signed-in user doesn't need it)",
 		// Whether it's required depends on the auth mode, so a command checks
 		// for it (see requireExperimentalUnlessUserAuth). The Validator
 		// rejects an explicit --experimental=false.
@@ -176,20 +177,20 @@ var (
 		&cli.StringFlag{
 			Name:      "url",
 			Usage:     "`URL` to LiveKit instance",
-			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{urlEnv}},
+			Sources:   urlEnv.chain(),
 			Value:     "http://localhost:7880",
 			Validator: urlEnv.set,
 		},
 		&cli.StringFlag{
 			Name:      "api-key",
 			Usage:     "Your `KEY`",
-			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{apiKeyEnv}},
+			Sources:   apiKeyEnv.chain(),
 			Validator: apiKeyEnv.set,
 		},
 		&cli.StringFlag{
 			Name:      "api-secret",
 			Usage:     "Your `SECRET`",
-			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{apiSecretEnv}},
+			Sources:   apiSecretEnv.chain(),
 			Validator: apiSecretEnv.set,
 		},
 		&cli.BoolFlag{
@@ -227,20 +228,18 @@ var (
 			Usage:   "Assume yes for confirmations; fail or use default for other prompts (use in CI/non-interactive)",
 		},
 		quietFlag,
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "user",
-			Usage:  "Signed-in `USER` (id or email) to act as with --user-auth; defaults to the default user",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
+		&cli.StringFlag{
+			Name:  "user",
+			Usage: "Signed-in `USER` (id or email) to act as; defaults to the default user",
+		},
+		&cli.StringFlag{
 			Name:        "public-api-url",
 			Aliases:     []string{"experimental-api-url"},
-			Usage:       "Base `URL` of the LiveKit Cloud API used with --user-auth",
+			Usage:       "Base `URL` of the LiveKit Cloud API that a signed-in user's commands call",
 			Value:       public.DefaultBaseURL,
 			Destination: &publicAPIURL,
 			Sources:     cli.EnvVars("LIVEKIT_API_URL"),
-			Hidden:      true,
-		}),
+		},
 		&cli.StringFlag{
 			Name:        "server-url",
 			Value:       cloudAPIServerURL,
@@ -402,7 +401,10 @@ func hideFromDotenv(pair string) (string, func(string) string) {
 }
 
 type loadParams struct {
-	requireURL     bool
+	requireURL bool
+	// urlUnused is set for a command that has no use for the server's URL,
+	// such as one that only signs a token.
+	urlUnused      bool
 	confirmProject bool
 }
 
@@ -411,6 +413,7 @@ type loadOption func(*loadParams)
 var (
 	ignoreURL = func(p *loadParams) {
 		p.requireURL = false
+		p.urlUnused = true
 	}
 	confirmProject = func(p *loadParams) {
 		p.confirmProject = true
@@ -440,6 +443,9 @@ type resolvedProject struct {
 	project *config.ProjectConfig
 	source  projectSource
 	envVars []string // which LIVEKIT_* vars were used, for sourceEnv
+	// defaultURL is set when a key was given with no URL, and the URL is the
+	// built-in default of --url: the command reaches a server nothing named.
+	defaultURL bool
 }
 
 // announce surfaces how the project was resolved: a one-line breadcrumb through the
@@ -456,9 +462,15 @@ func (rp *resolvedProject) announce() {
 	case sourceDev:
 		out.Status("Using dev credentials")
 	case sourceInlineFlags:
-		// name-less credentials supplied directly via flags; nothing to surface
+		// name-less credentials supplied directly via flags; nothing to
+		// surface but a URL that wasn't (below)
 	default: // sourceFlag, sourceSubdomain, sourceTOML, sourceDefault, sourceSelected
 		out.Statusf("Using project [%s]", util.Accented(rp.project.Name))
+	}
+	if rp.defaultURL {
+		// A key for another server, a LiveKit Cloud project's say, fails
+		// there without a word about where "there" is.
+		out.Statusf("Using %s, the default: no --url or LIVEKIT_URL was given", rp.project.URL)
 	}
 	if rp.project != nil && rp.source != sourceDev {
 		logger.Debugw("project resolved",
@@ -532,10 +544,11 @@ func resolveProject(c *cli.Command, p loadParams) (*resolvedProject, error) {
 		if os.Getenv("LIVEKIT_API_SECRET") == pc.APISecret {
 			envVars = append(envVars, "api-secret")
 		}
+		defaultURL := pc.URL != "" && !c.IsSet("url") && !p.urlUnused
 		if len(envVars) > 0 {
-			return &resolvedProject{project: pc, source: sourceEnv, envVars: envVars}, nil
+			return &resolvedProject{project: pc, source: sourceEnv, envVars: envVars, defaultURL: defaultURL}, nil
 		}
-		return &resolvedProject{project: pc, source: sourceInlineFlags}, nil
+		return &resolvedProject{project: pc, source: sourceInlineFlags, defaultURL: defaultURL}, nil
 	}
 
 	// 4. dev credentials
@@ -704,44 +717,3 @@ func confirmAction(ctx context.Context, yes bool, title, description, refusal st
 	}
 	return nil
 }
-
-// urlEnv is the global --url flag's LIVEKIT_URL source. It records whether
-// the flag's value came from LIVEKIT_URL or the command line, which their
-// values can't tell apart when they're equal: urfave/cli sets the flag from
-// LIVEKIT_URL by looking it up and then setting it, and from the command line
-// by setting it alone (later, when --url follows the subcommand), and runs
-// the flag's Validator on every set.
-//
-// apiKeyEnv and apiSecretEnv do the same for --api-key and --api-secret.
-var (
-	urlEnv       = newEnvSource("LIVEKIT_URL")
-	apiKeyEnv    = newEnvSource("LIVEKIT_API_KEY")
-	apiSecretEnv = newEnvSource("LIVEKIT_API_SECRET")
-)
-
-type envSource struct {
-	cli.ValueSource
-	key     string
-	looked  bool // a lookup found the variable, and its set is next
-	fromEnv bool // the flag's last set came from the variable
-}
-
-func newEnvSource(key string) *envSource {
-	return &envSource{ValueSource: cli.EnvVar(key), key: key}
-}
-
-func (s *envSource) Lookup() (string, bool) {
-	v, ok := s.ValueSource.Lookup()
-	s.looked = ok
-	return v, ok
-}
-
-// set is the flag's Validator: it runs on each set, last one winning.
-func (s *envSource) set(string) error {
-	s.fromEnv, s.looked = s.looked, false
-	return nil
-}
-
-// IsFromEnv and Key keep the variable in the flag's help and EnvKeys.
-func (s *envSource) IsFromEnv() bool { return true }
-func (s *envSource) Key() string     { return s.key }

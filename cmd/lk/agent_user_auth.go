@@ -40,12 +40,12 @@ import (
 )
 
 // The cloud agent commands call cloud agents through server-sdk-go's
-// cloudagents client. With an API key it signs each call with the key. Under
-// --user-auth the same client goes through the token bridge (see
+// cloudagents client. With an API key it signs each call with the key. For
+// a signed-in user the same client goes through the token bridge (see
 // session_auth.go), which asks the Public API for a token with the Agent.Admin
 // grant. Each command takes one of the interfaces below, as the sip and number
 // commands do (see telephony_user_auth.go): the SDK client implements it with
-// an API key, and userAuthAgentAPI under --user-auth. userAuthAgentAPI calls
+// an API key, and userAuthAgentAPI for a signed-in user. userAuthAgentAPI calls
 // the Public API's AgentService, which checks the user's role on the project
 // itself, for the reads and writes it serves: the agents, their versions,
 // secret names and build logs, the project's client settings, and restart,
@@ -109,7 +109,7 @@ var (
 )
 
 // newAgentAPI returns the cloud agents API for pc: server-sdk-go's client
-// with an API key, or userAuthAgentAPI under --user-auth.
+// with an API key, or userAuthAgentAPI for a signed-in user.
 func newAgentAPI(cmd *cli.Command, pc *config.ProjectConfig) (agentAPI, privateLinkAPI, error) {
 	sdk, err := newAgentsClient(pc)
 	if err != nil {
@@ -126,7 +126,7 @@ func newAgentAPI(cmd *cli.Command, pc *config.ProjectConfig) (agentAPI, privateL
 	return a, a, nil
 }
 
-// userAuthAgentAPI is agentAPI and privateLinkAPI under --user-auth, for one
+// userAuthAgentAPI is agentAPI and privateLinkAPI for a signed-in user, for one
 // project. A method that the Public API serves calls client and passes the
 // error through cloudAPIError. Each other method calls bridge, the
 // cloudagents client on the token bridge, and passes the error through
@@ -812,7 +812,7 @@ func (a *userAuthAgentAPI) writeBuildLog(ctx context.Context, agentID, version s
 }
 
 // tailCreatedAgentLogs writes the runtime log of the agent agentID, which
-// create just created, to w. Under --user-auth a runtime log goes through
+// create just created, to w. For a signed-in user a runtime log goes through
 // the token bridge, which needs a project admin; the agent is created all
 // the same, so the bridge's refusal is a warning, not an error.
 func tailCreatedAgentLogs(ctx context.Context, api agentAPI, agentID, serverRegion string, w io.Writer) error {

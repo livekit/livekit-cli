@@ -22,12 +22,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
 )
 
 // TestAgentEvalCommands checks `lk agent eval` has its reads, each with its
-// flags, and is hidden until a user signs in.
+// flags, and is for a signed-in user only.
 func TestAgentEvalCommands(t *testing.T) {
 	agentCmd := findCommandByName(AgentCommands, "agent")
 	require.NotNil(t, agentCmd)
@@ -57,12 +58,14 @@ func TestAgentEvalCommands(t *testing.T) {
 }
 
 func TestAgentEvalRequiresUserAuth(t *testing.T) {
-	agentCmd := findCommandByName(AgentCommands, "agent")
-	evalCmd := findCommandByName(agentCmd.Commands, "eval")
 	for _, name := range []string{"list", "get", "history", "diff", "defaults"} {
-		sub := findCommandByName(evalCmd.Commands, name)
-		err := sub.Action(context.Background(), sub)
-		require.ErrorContains(t, err, "--user-auth", name)
+		app := &cli.Command{Name: "lk", Flags: []cli.Flag{&cli.BoolFlag{Name: "legacy-auth"}}, Commands: AgentCommands}
+		args := []string{"lk", "--legacy-auth", "agent", "eval", name}
+		if name == "diff" {
+			args = append(args, "--from", "1", "--to", "2")
+		}
+		err := app.Run(context.Background(), args)
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth", name)
 	}
 }
 

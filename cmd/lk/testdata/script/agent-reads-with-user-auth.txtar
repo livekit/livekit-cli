@@ -10,13 +10,13 @@ respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"messag
 # Every agent.
 respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 '{"agents":[{"agentId":"CA_2","version":"---","deployedAt":"0001-01-01T00:00:00Z","agentDeployments":[{"region":"us-east","agentId":"CA_2","status":"Setting Up","minReplicas":1,"maxReplicas":3,"cpuReq":"500m","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","version":"---","deploymentEnabled":true}]},{"agentId":"CA_1","agentName":"support","version":"v20261120","deployedAt":"2026-11-20T10:00:00Z","agentDeployments":[{"region":"us-east","agentId":"CA_1","status":"Running","replicas":2,"minReplicas":1,"maxReplicas":5,"cpuReq":"500m","curCpu":"120m","curMem":"314572800","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","version":"v20261120","agentName":"support","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"},{"region":"us-east","agentId":"CA_1","status":"Sleeping","maxReplicas":2,"cpuReq":"500m","curCpu":"0","curMem":"0","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","deployment":"staging","version":"v20261121","agentName":"support-staging","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"}]}]}'
 respond GET http://publicapi.test/v0/projects/p_1/agents 200 '{"items":[{"agentId":"CA_1","agentName":"support","kind":"AGENT_KIND_CLOUD","status":"AGENT_STATUS_RUNNING","cloud":{"agentId":"CA_1","agentName":"support","version":"v20261120","deployedAt":"2026-11-20T10:00:00Z","agentDeployments":[{"region":"us-east","agentId":"CA_1","status":"Running","replicas":2,"minReplicas":1,"maxReplicas":5,"cpuReq":"500m","curCpu":"120m","curMem":"314572800","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","version":"v20261120","agentName":"support","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"},{"region":"us-east","agentId":"CA_1","status":"Sleeping","maxReplicas":2,"cpuReq":"500m","curCpu":"0","curMem":"0","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","deployment":"staging","version":"v20261121","agentName":"support-staging","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"}]}},{"agentId":"CA_2","kind":"AGENT_KIND_CLOUD","status":"AGENT_STATUS_NOT_DEPLOYED","cloud":{"agentId":"CA_2","agentDeployments":[{"region":"us-east","agentId":"CA_2","status":"Setting Up","minReplicas":1,"maxReplicas":3,"cpuReq":"500m","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","deploymentEnabled":true}]}}],"pageInfo":{}}'
-exec lk agent list
+exec lk --legacy-auth agent list
 cmp stdout want-list
 exec lk --user-auth agent list
 cmp stdout want-list
 # protojson varies its spacing from build to build, so --json output is
 # checked against the other mode's, from the same build.
-exec lk agent list --json
+exec lk --legacy-auth agent list --json
 stdout '"agentId":\s+"CA_2",\s+"version":\s+"---"'
 stdout '"deployedAt":\s+"0001-01-01T00:00:00Z"'
 cp stdout list-api-key.json
@@ -26,24 +26,24 @@ cmp stdout list-api-key.json
 # One agent.
 respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 '{"agents":[{"agentId":"CA_1","agentName":"support","version":"v20261120","deployedAt":"2026-11-20T10:00:00Z","agentDeployments":[{"region":"us-east","agentId":"CA_1","status":"Running","replicas":2,"minReplicas":1,"maxReplicas":5,"cpuReq":"500m","curCpu":"120m","curMem":"314572800","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","version":"v20261120","agentName":"support","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"},{"region":"us-east","agentId":"CA_1","status":"Sleeping","maxReplicas":2,"cpuReq":"500m","curCpu":"0","curMem":"0","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","deployment":"staging","version":"v20261121","agentName":"support-staging","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"}]}]}'
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{"agent":{"agentId":"CA_1","agentName":"support","kind":"AGENT_KIND_CLOUD","status":"AGENT_STATUS_RUNNING","cloud":{"agentId":"CA_1","agentName":"support","version":"v20261120","deployedAt":"2026-11-20T10:00:00Z","agentDeployments":[{"region":"us-east","agentId":"CA_1","status":"Running","replicas":2,"minReplicas":1,"maxReplicas":5,"cpuReq":"500m","curCpu":"120m","curMem":"314572800","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","version":"v20261120","agentName":"support","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"},{"region":"us-east","agentId":"CA_1","status":"Sleeping","maxReplicas":2,"cpuReq":"500m","curCpu":"0","curMem":"0","memReq":"1Gi","memLimit":"2Gi","cpuLimit":"1","serverRegion":"osbxash1a","deployment":"staging","version":"v20261121","agentName":"support-staging","deploymentEnabled":true,"lastScrapedAt":"2026-11-22T09:30:00Z"}]}}}'
-exec lk agent status --id CA_1
+exec lk --legacy-auth agent status --id CA_1
 cmp stdout want-status
 exec lk --user-auth agent status --id CA_1
 cmp stdout want-status
-exec lk agent status --id CA_1 --json
+exec lk --legacy-auth agent status --id CA_1 --json
 stdout '"agentId":\s+"CA_1"'
 ! stdout 'CA_2'
 cp stdout status-api-key.json
 exec lk --user-auth agent status --id CA_1 --json
 cmp stdout status-api-key.json
-exec lk agent list --id CA_1
+exec lk --legacy-auth agent list --id CA_1
 cmp stdout want-list-one
 exec lk --user-auth agent list --id CA_1
 cmp stdout want-list-one
 
 mkdir api-key user-auth
 cd api-key
-exec lk agent config --id CA_1
+exec lk --legacy-auth agent config --id CA_1
 cd ../user-auth
 exec lk --user-auth agent config --id CA_1
 cd ..
@@ -54,15 +54,15 @@ cmp user-auth/livekit.toml want-livekit.toml
 # API answers NotFound.
 respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 '{"agents":[]}'
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_9 404 '{"code":5,"message":"agent not found"}'
-! exec lk agent status --id CA_9
+! exec lk --legacy-auth agent status --id CA_9
 stderr '^no agents found$'
 ! exec lk --user-auth agent status --id CA_9
 stderr '^no agents found$'
-! exec lk agent config --id CA_9
+! exec lk --legacy-auth agent config --id CA_9
 stderr '^agent not found$'
 ! exec lk --user-auth agent config --id CA_9
 stderr '^agent not found$'
-exec lk agent list --id CA_9
+exec lk --legacy-auth agent list --id CA_9
 stderr 'No agents found'
 exec lk --user-auth agent list --id CA_9
 stderr 'No agents found'

@@ -30,11 +30,11 @@ import (
 )
 
 // The sip and number commands call the SIP API through server-sdk-go with an
-// API key. Under --user-auth they call the Public API's TelephonyService
+// API key. As a signed-in user, they call the Public API's TelephonyService
 // instead, which checks the user's role on the project itself. Each command
 // takes one of the interfaces below, so its flags, request files and output
 // are the same in both modes: the SDK client implements it with an API key,
-// and publicSIP or publicPhoneNumbers under --user-auth.
+// and publicSIP or publicPhoneNumbers as a signed-in user.
 
 // sipAPI is what the sip commands call.
 type sipAPI interface {
@@ -88,12 +88,12 @@ func telephonyProject(ctx context.Context, cmd *cli.Command) (*public.Client, st
 }
 
 // refuseUnderUserAuth is the Before of a hidden legacy SIP command, which the
-// Public API has no RPC for: under --user-auth it points to the command that
+// Public API has no RPC for: as a signed-in user it points to the command that
 // replaces it.
 func refuseUnderUserAuth(use string) cli.BeforeFunc {
 	return func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 		if userAuthEnabled(cmd) {
-			return nil, fmt.Errorf("%s is not supported with --user-auth; use %s", cmd.Name, use)
+			return nil, fmt.Errorf("%s isn't available to a signed-in user; use %s, or pass --legacy-auth to run it with an API key", cmd.Name, use)
 		}
 		return nil, nil
 	}
@@ -232,7 +232,7 @@ func getEach[T any](ctx context.Context, projectID string, ids []string, get fun
 // other filter too, which a get can't, so a list with both is refused.
 func listByIDs[T any](ctx context.Context, projectID string, ids []string, filtered bool, get func(ctx context.Context, projectID, id string) (*T, error)) ([]*T, error) {
 	if filtered {
-		return nil, errors.New("under --user-auth, a SIP list takes IDs or a filter, not both")
+		return nil, errors.New("as a signed-in user, a SIP list takes IDs or a filter, not both")
 	}
 	return getEach(ctx, projectID, ids, get)
 }
