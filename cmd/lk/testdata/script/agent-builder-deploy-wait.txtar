@@ -10,6 +10,11 @@ exec lk --user-auth agent builder deploy ab_1 --wait
 stdout 'ab_1.*greeter.*RUNNING.*abv_2.*abv_2'
 cmp stderr want-stderr
 
+# --json prints the deploy's answer, the shape it has without --wait, with
+# the status the wait ended on.
+exec lk --user-auth agent builder deploy ab_1 --wait --json
+cmp stdout want-json
+
 requests
 cmp stdout want-requests
 
@@ -31,7 +36,15 @@ Using user [dev@example.com] on [http://publicapi.test]
 Deploying version abv_2 of Agent Builder agent ab_1
 Status: RUNNING
 Agent Builder agent ab_1 runs version abv_2
+-- want-json --
+{
+  "status": "DEPLOYMENT_STATUS_RUNNING",
+  "versionId": "abv_2"
+}
 -- want-requests --
+GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1:deploy bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1:deploy bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 bearer=st_1 project=p_1

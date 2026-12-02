@@ -471,14 +471,20 @@ func deployAgentBuilderAgent(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !cmd.Bool("json") {
-		if util.Deref(agent.Deployment.Status) == oapi.DEPLOYMENTSTATUSSLEEPING {
-			out.Statusf("Agent Builder agent %s deployed version %s, and sleeps until a dispatch starts it", util.Accented(id), util.Accented(version))
-		} else {
-			out.Statusf("Agent Builder agent %s runs version %s", util.Accented(id), util.Accented(version))
+	// --json prints the deploy's answer with or without --wait, so a script
+	// reads one shape; after the wait its status is the one the wait ended on.
+	if cmd.Bool("json") {
+		if agent.Deployment != nil {
+			res.Status = agent.Deployment.Status
 		}
+		return util.PrintJSONTo(out.ResultWriter(), res)
 	}
-	return render.AgentBuilderAgent(out, cmd.Bool("json"), *agent)
+	if util.Deref(agent.Deployment.Status) == oapi.DEPLOYMENTSTATUSSLEEPING {
+		out.Statusf("Agent Builder agent %s deployed version %s, and sleeps until a dispatch starts it", util.Accented(id), util.Accented(version))
+	} else {
+		out.Statusf("Agent Builder agent %s runs version %s", util.Accented(id), util.Accented(version))
+	}
+	return render.AgentBuilderAgent(out, false, *agent)
 }
 
 // deployBaseline is what deploy --wait knows from before the deployment it
