@@ -1268,12 +1268,19 @@ func recordingNotYetError(sessionID, recording string, status *oapi.LivekitPubli
 // nothing to read because the project's user data recording is off, and where
 // an admin turns it on.
 func observabilityDisabledError(subject, what, dashboardURL string) error {
+	return fmt.Errorf("%s has no %s: user data recording is off for this project, so nothing was recorded. %s",
+		subject, what, turnOnRecordingHint(dashboardURL))
+}
+
+// turnOnRecordingHint says where a project admin turns on user data
+// recording: at dashboardURL, the link of the API's ObservabilityDisabled
+// detail, or in the project's settings when the API sent none.
+func turnOnRecordingHint(dashboardURL string) string {
 	where := "in the project's settings on the LiveKit Cloud dashboard"
 	if dashboardURL != "" {
 		where = "at " + dashboardURL
 	}
-	return fmt.Errorf("%s has no %s: user data recording is off for this project, so nothing was recorded. "+
-		"A project admin can turn it on %s; it records new sessions only", subject, what, where)
+	return "A project admin can turn it on " + where + "; it records new sessions only"
 }
 
 // pageOptions reads a session read's --limit and --cursor flags. A limit

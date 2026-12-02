@@ -224,8 +224,9 @@ func signInCommand() string {
 // signed-in account/session lacks access and points at the API-key escape hatch
 // (rather than silently falling back to API-key "admin" access): re-running
 // without --user-auth. A refused request lists the fields that are wrong, one
-// per line, when the API named them. Other errors
-// pass through unchanged.
+// per line, when the API named them. A refusal because the project's user data
+// recording is off, such as every eval command's, says where an admin turns it
+// on. Other errors pass through unchanged.
 func cloudAPIError(err error) error {
 	if violations := public.FieldViolations(err); len(violations) > 0 {
 		var lines strings.Builder
@@ -233,6 +234,9 @@ func cloudAPIError(err error) error {
 			fmt.Fprintf(&lines, "\n  %s: %s", v.Field, v.Description)
 		}
 		return fmt.Errorf("%w%s", err, lines.String())
+	}
+	if dashboardURL, ok := public.ObservabilityDisabled(err); ok {
+		return fmt.Errorf("%w. %s", err, turnOnRecordingHint(dashboardURL))
 	}
 	switch {
 	case public.IsUnauthenticated(err):
