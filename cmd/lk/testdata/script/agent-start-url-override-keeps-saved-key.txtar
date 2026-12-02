@@ -15,6 +15,12 @@ grep 'url: ws://one.test' home/.livekit/cli-config.yaml
 exec lk --user-auth agent start
 stdout '^agent ws://local.test APIone secretone$'
 
+# The same from --url: for an agent run it says where the agent connects, so
+# a URL that names no project isn't an error, as it is for other commands.
+env LIVEKIT_URL=
+exec lk --user-auth agent start --url ws://local.test
+stdout '^agent ws://local.test APIone secretone$'
+
 requests
 cmp stdout want-requests
 
@@ -44,5 +50,6 @@ console.log('agent', process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY, proce
 {"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
 -- node_modules/@livekit/agents/index.js --
 -- want-requests --
+GET http://publicapi.test/v0/projects bearer=st_1
 GET http://publicapi.test/v0/projects bearer=st_1
 GET http://publicapi.test/v0/projects bearer=st_1

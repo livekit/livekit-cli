@@ -1,0 +1,53 @@
+# LIVEKIT_LEGACY_AUTH=1 selects API-key auth for every command, as
+# --legacy-auth does for one, so CI can pin API keys before signing in
+# becomes the default. An explicit --user-auth still wins over it rather than
+# being a usage error.
+env LIVEKIT_LEGACY_AUTH=1
+respond POST http://one.test/twirp/livekit.RoomService/ListRooms 200 ''
+exec lk room list
+stderr '^Using project \[one\]$'
+
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk --user-auth project member list
+stderr '^Using user \[dev@example.com\] on \[http://publicapi.test\]$'
+
+exec lk --legacy-auth room list
+
+# Anything but a boolean is an error, not a silent "no".
+env LIVEKIT_LEGACY_AUTH=maybe
+! exec lk room list
+stderr '^LIVEKIT_LEGACY_AUTH="maybe": set it to true or false$'
+
+env LIVEKIT_LEGACY_AUTH=0
+exec lk room list
+
+requests
+cmp stdout want-requests
+
+# --legacy-auth is listed in help ahead of 3.0.
+exec lk --help
+stdout '--legacy-auth .*LIVEKIT_LEGACY_AUTH=1'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+POST http://one.test/twirp/livekit.RoomService/ListRooms apikey=APIone
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1
+POST http://one.test/twirp/livekit.RoomService/ListRooms apikey=APIone
+POST http://one.test/twirp/livekit.RoomService/ListRooms apikey=APIone

@@ -1,0 +1,63 @@
+# An agent command given another agent's directory acts on that agent's
+# project and agent, not on those of the livekit.toml in the current
+# directory, in either auth mode. (The fake can't answer cloud-agents, which
+# lk reaches over https, so each run fails after choosing.)
+mint st_1
+
+! exec lk --user-auth agent update-secrets agent-b --secrets FEATURE=on
+stderr '^Using project \[two\]$'
+stderr '^Using agent \[CA_B\]$'
+
+! exec lk agent update-secrets agent-b --secrets FEATURE=on
+stderr '^Using project \[two\]$'
+stderr '^Using agent \[CA_B\]$'
+
+requests
+cmp stdout want-requests
+
+-- livekit.toml --
+[project]
+subdomain = "one"
+
+[agent]
+id = "CA_A"
+-- agent-b/livekit.toml --
+[project]
+subdomain = "two"
+
+[agent]
+id = "CA_B"
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+  - name: two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+        url: ws://two.test
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_2/tokens bearer=st_1 project=p_2
+CONNECT agents.test:443 refused: not a fake host
+CONNECT agents.test:443 refused: not a fake host

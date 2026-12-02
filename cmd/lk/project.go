@@ -476,13 +476,16 @@ func deleteUserProject(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	// Deleting never falls back to the default project: without an explicit
-	// ref, the user always picks (and non-interactive mode errors unless the
+	// Deleting acts only on a project named on this command line, by ref or
+	// --subdomain (resolveProjectRef's steps 1 and 2). It never infers one
+	// from LIVEKIT_URL, a livekit.toml or the default project: without a
+	// name, the user always picks (and non-interactive mode errors unless the
 	// account has exactly one project).
 	var id string
-	if ref := cmp.Or(cmd.Args().First(), cmd.String("project")); ref != "" {
+	if ref := cmp.Or(cmd.Args().First(), cmd.String("project")); ref != "" || cmd.String("subdomain") != "" {
 		id, err = resolveProjectRef(ctx, cmd, conf, user, ref)
 	} else {
+		ignoreEnvURL()
 		id, err = pickUserProject(ctx, cmd, conf, user)
 	}
 	if err != nil {

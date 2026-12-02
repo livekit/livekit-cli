@@ -490,8 +490,9 @@ func hostOf(url string) string {
 // --subdomain, livekit.toml's, the default project, the inline URL's host
 // (lk's default URL when none is given), and the only configured project when
 // the user named none. Under
-// user auth: --project, the default project, and the user's only project when
-// --project isn't given.
+// user auth: --project, --subdomain, the inline URL's host, livekit.toml's,
+// the default project, and the user's only project when --project isn't
+// given.
 func (c credentialCase) namedProjects() []string {
 	var named []string
 	add := func(ps ...string) {
@@ -501,15 +502,14 @@ func (c credentialCase) namedProjects() []string {
 			}
 		}
 	}
-	add(c.project, c.defaultProject)
+	url, _, _ := c.inlineCredentials()
+	add(c.project, c.defaultProject, c.subdomain, c.toml, hostOf(url))
 	if c.userAuth {
 		if c.project == "" && len(c.userProjects) == 1 {
 			add(c.userProjects[0])
 		}
 		return named
 	}
-	url, _, _ := c.inlineCredentials()
-	add(c.subdomain, c.toml, hostOf(url))
 	if c.project == "" && c.subdomain == "" && c.toml == "" {
 		add(c.soleProject())
 	}

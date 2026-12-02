@@ -1,0 +1,57 @@
+# agent init --deploy from a template that brings its own livekit.toml, for
+# another project (two) than the one the agent is created in (one): the new
+# agent's livekit.toml names the project it was created in, with its new ID,
+# whether or not the directory is named.
+respond GET http://templates.test/templates.yaml 200 '[]'
+exec git -C template init -q
+exec git -C template add .
+exec git -C template -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -qm template
+
+capture-next-agent-upload upload-1.tar.gz
+exec lk --yes agent init --template-url template --skills=false --region us-east --deploy voice-bot
+stderr 'Using project \[one\]'
+grep '^  subdomain = "one"$' voice-bot/livekit.toml
+grep '^  id = "CA_new"$' voice-bot/livekit.toml
+! grep two voice-bot/livekit.toml
+
+capture-next-agent-upload upload-2.tar.gz
+exec lk --yes agent init --template-url template --skills=false --region us-east --deploy
+grep '^  subdomain = "one"$' one/livekit.toml
+grep '^  id = "CA_new"$' one/livekit.toml
+! grep two one/livekit.toml
+
+-- template/scaffold_agent.py --
+print("new agent")
+-- template/livekit.toml --
+[project]
+subdomain = "two"
+
+[agent]
+id = "CA_template"
+-- template/requirements.txt --
+livekit-agents==1.0.0
+-- template/Dockerfile --
+FROM python:3.12-slim
+COPY . /app
+-- template/.dockerignore --
+.env*
+-- template/taskfile.yaml --
+version: '3'
+tasks:
+  install:
+    cmds: [echo installed]
+-- template/.env.example --
+LIVEKIT_URL=
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+  - name: two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo
