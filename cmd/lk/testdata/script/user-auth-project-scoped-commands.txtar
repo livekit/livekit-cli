@@ -12,6 +12,10 @@ stderr '^Using project \[two\]$'
 exec lk --user-auth user list --workspace w_1
 stdout 'ws@example.com'
 ! stderr 'Using project'
+
+respond GET http://publicapi.test/v0/users?projectId=p_2&workspaceId=w_1 200 '{"items":[{"id":"u_two","email":"two@example.com"}]}'
+exec lk --user-auth --subdomain two user list --workspace w_1
+stdout 'two@example.com'
 cd ..
 
 # With nothing naming a project, non-interactive, the error points at
@@ -59,6 +63,7 @@ users:
         name: ws
         alias: ws
 -- want-requests --
+GET http://publicapi.test/v0/users bearer=st_1
 GET http://publicapi.test/v0/users bearer=st_1
 GET http://publicapi.test/v0/users bearer=st_1
 DELETE http://publicapi.test/v0/projects/p_2 bearer=st_1 project=p_2
