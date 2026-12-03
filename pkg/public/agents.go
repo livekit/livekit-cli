@@ -243,7 +243,7 @@ func (c *Client) RollbackAgent(ctx context.Context, projectID, agentID, version 
 // version.
 func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, deployment string) (string, error) {
 	resp, err := c.gen.AgentServicePromoteAgentWithResponse(ctx, projectID, agentID,
-		oapi.AgentServicePromoteAgentJSONRequestBody{Deployment: &deployment})
+		oapi.AgentServicePromoteAgentJSONRequestBody{SourceDeployment: &deployment})
 	if err != nil {
 		return "", err
 	}

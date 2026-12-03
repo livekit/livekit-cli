@@ -338,7 +338,7 @@ func TestAgentWrites(t *testing.T) {
 				return err
 			},
 			response: `{"version":"v2"}`,
-			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"deployment":"staging"}`,
+			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"sourceDeployment":"staging"}`,
 		},
 		"delete": {
 			call:   func(c *Client) error { return c.DeleteAgent(ctx, "p_1", "CA_1", "") },

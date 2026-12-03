@@ -116,7 +116,7 @@ POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 proj
   {"version":"v1"}
 POST http://agents.test/twirp/livekit.CloudAgent/PromoteAgent apikey=APIone
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:promote bearer=st_1 project=p_1
-  {"deployment":"staging"}
+  {"sourceDeployment":"staging"}
 POST http://agents.test/twirp/livekit.CloudAgent/DeleteAgent apikey=APIone
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1?deployment=staging bearer=st_1 project=p_1
 POST http://agents.test/twirp/livekit.CloudAgent/DeleteAgent apikey=APIone
