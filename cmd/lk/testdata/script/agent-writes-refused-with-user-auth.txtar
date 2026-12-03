@@ -30,6 +30,13 @@ respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"c
 ! exec lk --user-auth agent update-secrets --id CA_1 --secrets 1KEY=support
 cmp stderr want-invalid-secrets
 
+# An overwrite with only names that LiveKit Cloud sets on each agent itself
+# would remove every secret. With an API key, cloud agents does that. The
+# Public API refuses it, and lk says so in the Public API's words.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 400 '{"code":3,"message":"set names only variables that LiveKit Cloud sets itself, so the overwrite would remove every secret"}'
+! exec lk --user-auth agent update-secrets --id CA_1 --secrets LIVEKIT_WORKER_TOKEN=x --overwrite --yes
+stderr '^unable to update agent secrets: set names only variables that LiveKit Cloud sets itself, so the overwrite would remove every secret$'
+
 # An Agent Builder agent: AgentService refuses every write, with the
 # Agent Builder agent's ID in a detail, and lk names the lk agent builder
 # command that makes the write instead, or says that the API can't make it.
@@ -98,6 +105,7 @@ POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 proje
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:promote bearer=st_1 project=p_1

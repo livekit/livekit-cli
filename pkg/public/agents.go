@@ -275,15 +275,7 @@ func (c *Client) DeleteAgent(ctx context.Context, projectID, agentID, deployment
 // agentID. The agent's other secrets keep their values. A request the API
 // finds invalid is InvalidArgument, with a FieldViolation for each problem.
 func (c *Client) UpdateAgentSecrets(ctx context.Context, projectID, agentID string, set []*livekit.AgentSecret, remove []string) error {
-	body := oapi.AgentServiceUpdateAgentSecretsJSONRequestBody{}
-	if len(set) > 0 {
-		values := make([]oapi.LivekitPublicapiAgentsV1AgentSecretValue, len(set))
-		for i, secret := range set {
-			kind := oapi.LivekitAgentSecretKind(secret.GetKind().String())
-			values[i] = oapi.LivekitPublicapiAgentsV1AgentSecretValue{Name: &secret.Name, Value: &secret.Value, Kind: &kind}
-		}
-		body.Set = &values
-	}
+	body := oapi.AgentServiceUpdateAgentSecretsJSONRequestBody{Set: secretValues(set)}
 	if len(remove) > 0 {
 		body.Remove = &remove
 	}
@@ -292,6 +284,35 @@ func (c *Client) UpdateAgentSecrets(ctx context.Context, projectID, agentID stri
 		return err
 	}
 	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// ReplaceAgentSecrets sets the secrets in set on the project's cloud agent
+// agentID, and removes each of the agent's secrets that set doesn't name.
+// The API refuses a set that would leave the agent no secret: an empty one,
+// or one with only names that LiveKit Cloud sets on each agent itself. A
+// request that fails can have removed some of the secrets and kept the
+// others: the same request again finishes it.
+func (c *Client) ReplaceAgentSecrets(ctx context.Context, projectID, agentID string, set []*livekit.AgentSecret) error {
+	overwrite := true
+	resp, err := c.gen.AgentServiceUpdateAgentSecretsWithResponse(ctx, projectID, agentID,
+		oapi.AgentServiceUpdateAgentSecretsJSONRequestBody{Set: secretValues(set), Overwrite: &overwrite})
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// secretValues returns secrets as the API takes them, or nil for none.
+func secretValues(secrets []*livekit.AgentSecret) *[]oapi.LivekitPublicapiAgentsV1AgentSecretValue {
+	if len(secrets) == 0 {
+		return nil
+	}
+	values := make([]oapi.LivekitPublicapiAgentsV1AgentSecretValue, len(secrets))
+	for i, secret := range secrets {
+		kind := oapi.LivekitAgentSecretKind(secret.GetKind().String())
+		values[i] = oapi.LivekitPublicapiAgentsV1AgentSecretValue{Name: &secret.Name, Value: &secret.Value, Kind: &kind}
+	}
+	return &values
 }
 
 // agentBuilderAgent starts the message of AgentService's FailedPrecondition

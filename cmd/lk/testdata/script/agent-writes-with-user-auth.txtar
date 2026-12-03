@@ -1,9 +1,8 @@
 # Under --user-auth, lk agent restart, rollback, promote, delete, update and
 # update-secrets change the agent through the Public API's AgentService, and
 # say what they say with an API key. They ask for no token: here the Public
-# API would refuse one, as it refuses a member below admin. Only
-# update-secrets --overwrite still goes through the token bridge. The
-# requests at the end show that each flag reaches the Public API.
+# API would refuse one, as it refuses a member below admin. The requests at
+# the end show that each flag reaches the Public API.
 env LK_AGENTS_URL=http://agents.test
 respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"message":"this needs ADMIN on the project"}'
 
@@ -75,10 +74,12 @@ exec lk --user-auth agent update
 stderr '^Updated agent \[CA_1\]$'
 cd ..
 
-# The Public API has no overwrite, so update-secrets --overwrite still goes
-# through the token bridge, which needs a project admin.
-! exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
-stderr '^unable to update agent secrets: signed in, this command needs a project admin\. A project API key works meanwhile: pass --legacy-auth$'
+# update-secrets --overwrite replaces the agent's secrets with the ones it
+# is given: the request says overwrite.
+exec lk agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
+stderr '^Updated agent secrets$'
+exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
+stderr '^Updated agent secrets$'
 
 requests -v
 cmp stdout want-requests
@@ -132,5 +133,6 @@ PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 proj
   {"set":[{"kind":"AGENT_SECRET_KIND_ENVIRONMENT","name":"API_TOKEN","value":"REDACTED"}]}
 POST http://agents.test/twirp/livekit.CloudAgent/UpdateAgent apikey=APIone
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
-POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
-  {"grants":{"agent":{"admin":true}},"ttlSeconds":600}
+POST http://agents.test/twirp/livekit.CloudAgent/UpdateAgentSecrets apikey=APIone
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
+  {"overwrite":true,"set":[{"kind":"AGENT_SECRET_KIND_ENVIRONMENT","name":"API_TOKEN","value":"REDACTED"}]}

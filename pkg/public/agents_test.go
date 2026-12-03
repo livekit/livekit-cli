@@ -404,6 +404,17 @@ func TestUpdateAgentSecretsOnlyRemove(t *testing.T) {
 	assert.JSONEq(t, `{"remove": ["OLD"]}`, got.body)
 }
 
+// A replace is the same route with overwrite, and never a remove.
+func TestReplaceAgentSecrets(t *testing.T) {
+	c, got := telephonyServer(t, http.StatusOK, `{}`)
+	require.NoError(t, c.ReplaceAgentSecrets(context.Background(), "p_1", "CA_1", []*livekit.AgentSecret{
+		{Name: "API_TOKEN", Value: []byte("v"), Kind: livekit.AgentSecretKind_AGENT_SECRET_KIND_ENVIRONMENT},
+	}))
+	assert.Equal(t, http.MethodPatch, got.method)
+	assert.Equal(t, "/v0/projects/p_1/agents/CA_1/secrets", got.path)
+	assert.JSONEq(t, `{"set": [{"name": "API_TOKEN", "value": "dg==", "kind": "AGENT_SECRET_KIND_ENVIRONMENT"}], "overwrite": true}`, got.body)
+}
+
 func TestUpdateAgentSecretsFieldViolations(t *testing.T) {
 	c, _ := telephonyServer(t, http.StatusBadRequest, `{"code":3,"message":"secrets are invalid; this error's details name each field that is wrong","details":[`+
 		`{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"set[0].name","description":"must have only letters, digits and _, and must not start with a digit"},{"field":"remove[1]","description":"names a secret that an earlier item of remove names"}]}]}`)
