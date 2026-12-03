@@ -38,7 +38,7 @@ import (
 )
 
 const wantAdminRefusal = "signed in, this command needs a project admin (this needs ADMIN on the project). " +
-	"A project API key works meanwhile: pass --legacy-auth"
+	"A project API key also works: pass --legacy-auth"
 
 // When the Public API refuses the token bridge the Agent.Admin grant, a
 // call through the bridge, a Twirp call or a stream alike, says the command

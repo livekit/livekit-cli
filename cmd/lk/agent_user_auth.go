@@ -359,9 +359,12 @@ func bridgeError(err error) error {
 	if !errors.As(err, &refused) || !public.IsPermissionDenied(refused) {
 		return err
 	}
-	return fmt.Errorf("signed in, this command needs %s (%w). "+
-		"A project API key works meanwhile: pass --legacy-auth", projectAdmin, refused)
+	return fmt.Errorf("signed in, this command needs %s (%w). "+apiKeyAlsoWorks, projectAdmin, refused)
 }
+
+// apiKeyAlsoWorks ends the refusal of a member whose role on the project is
+// too low: a project API key has no role to lack.
+const apiKeyAlsoWorks = "A project API key also works: pass --legacy-auth"
 
 // projectAdmin is who may make a call that needs the ADMIN role on the
 // project, as a refusal names them.
@@ -377,8 +380,7 @@ const projectAdmin = "a project admin"
 func agentServiceError(err error, who string) error {
 	var refused *public.APIError
 	if errors.As(err, &refused) && public.IsPermissionDenied(refused) && strings.HasPrefix(refused.Message, lacksRolePrefix) {
-		return fmt.Errorf("signed in, this command needs %s (%w). "+
-			"A project API key also works: pass --legacy-auth", who, refused)
+		return fmt.Errorf("signed in, this command needs %s (%w). "+apiKeyAlsoWorks, who, refused)
 	}
 	return cloudAPIError(err)
 }

@@ -15,7 +15,7 @@ stderr '^unable to list agent secrets: signed in, this command needs a project a
 
 ! exec lk --user-auth agent private-link list
 ! stdout .
-stderr '^unable to list private link: signed in, this command needs a project admin \(this needs ADMIN on the project\)\. A project API key works meanwhile: pass --legacy-auth$'
+stderr '^unable to list private link: signed in, this command needs a project admin \(this needs ADMIN on the project\)\. A project API key also works: pass --legacy-auth$'
 ! stderr 'access to this project'
 
 requests
