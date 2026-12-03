@@ -69,6 +69,12 @@ respond DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 400 '{"code":9,
 ! exec lk --user-auth agent delete --id CA_1 --yes
 stderr 'agent CA_1 is Agent Builder agent AB_1; delete it with `lk agent builder delete AB_1`$'
 
+# A delete of one deployment doesn't point at lk agent builder delete, which
+# deletes the whole agent.
+! exec lk --user-auth agent delete --id CA_1 --deployment staging --yes
+stderr '^unable to delete agent: agent CA_1 is Agent Builder agent AB_1, whose deployments the API can''t delete$'
+! stderr 'builder delete'
+
 # Any other refusal is as the Public API words it.
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 404 '{"code":5,"message":"version not found"}'
 ! exec lk --user-auth agent rollback --id CA_1 --version v9
@@ -113,5 +119,6 @@ POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 proje
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart bearer=st_1 project=p_1
+DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback bearer=st_1 project=p_1

@@ -343,7 +343,13 @@ func (a *userAuthAgentAPI) PromoteAgent(ctx context.Context, agentID, srcDeploym
 // AgentService, which lets only a project admin delete one.
 func (a *userAuthAgentAPI) DeleteAgent(ctx context.Context, req *livekit.DeleteAgentRequest) (*livekit.DeleteAgentResponse, error) {
 	if err := a.client.DeleteAgent(ctx, a.projectID, req.GetAgentId(), req.GetDeployment()); err != nil {
-		return nil, agentWriteError(err, req.GetAgentId(), projectAdmin, builderDelete)
+		// lk agent builder delete deletes the whole agent, so it is not what
+		// to do instead of deleting one deployment.
+		instead := builderDelete
+		if req.GetDeployment() != "" {
+			instead = builderDeleteDeployment
+		}
+		return nil, agentWriteError(err, req.GetAgentId(), projectAdmin, instead)
 	}
 	return &livekit.DeleteAgentResponse{Success: true}, nil
 }
@@ -369,6 +375,10 @@ func builderDeployVersion(id string) string {
 
 func builderDelete(id string) string {
 	return "; delete it with `lk agent builder delete " + id + "`"
+}
+
+func builderDeleteDeployment(string) string {
+	return ", whose deployments the API can't delete"
 }
 
 func builderSecrets(id string) string {
