@@ -18,10 +18,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/huh/v2"
 	"github.com/joho/godotenv"
@@ -323,14 +323,80 @@ func parseKeyValuePairs(c *cli.Command, flag string) (map[string]string, error) 
 
 	result := make(map[string]string, len(pairs))
 
-	for _, pair := range pairs {
-		if m, err := godotenv.Unmarshal(pair); err != nil {
-			return nil, fmt.Errorf("invalid key-value pair: %s: %w", pair, err)
-		} else {
-			maps.Copy(result, m)
+	for i, pair := range pairs {
+		hidden, restore := hideFromDotenv(pair)
+		m, err := godotenv.Unmarshal(hidden)
+		if err != nil {
+			// The pair, and godotenv's error, which quotes it, may hold a
+			// secret: name only the flag, the pair's position and its key.
+			where := fmt.Sprintf("--%s %d", flag, i+1)
+			if key, _, ok := strings.Cut(pair, "="); ok {
+				where += fmt.Sprintf(" (%s)", strings.TrimSpace(key))
+			}
+			return nil, fmt.Errorf("%s isn't a KEY=VALUE pair that lk can read; check its quotes and its key", where)
+		}
+		for k, v := range m {
+			result[restore(k)] = restore(v)
 		}
 	}
 	return result, nil
+}
+
+// hideFromDotenv replaces what godotenv would change in pair with runes that
+// pair doesn't hold, and returns restore, which puts the original bytes back.
+// godotenv changes two things that a KEY=VALUE flag must keep:
+//
+//   - a $ that no backslash escapes: godotenv expands $NAME and ${NAME} from
+//     the variables parsed before it, and a pair has none, so expansion could
+//     only erase part of a value, such as a password with a $ in it. An
+//     escaped \$ stays for godotenv, which reads it as $, as before.
+//   - a byte that isn't UTF-8: godotenv reads an unquoted value as runes,
+//     which turns such a byte into U+FFFD. A shell passes any bytes, and a
+//     secret may hold them.
+func hideFromDotenv(pair string) (string, func(string) string) {
+	if utf8.ValidString(pair) && !strings.Contains(pair, "$") {
+		return pair, func(s string) string { return s }
+	}
+	// base is the first of 257 private-use runes that pair doesn't hold:
+	// base+b stands for the byte b, and base+256 for a $.
+	base := rune(0xF0000)
+	for collides := true; collides; {
+		collides = false
+		for _, r := range pair {
+			if r >= base && r <= base+256 {
+				base, collides = r+1, true
+				break
+			}
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < len(pair); {
+		r, size := utf8.DecodeRuneInString(pair[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			b.WriteRune(base + rune(pair[i]))
+		case r == '$' && (i == 0 || pair[i-1] != '\\'):
+			b.WriteRune(base + 256)
+		default:
+			b.WriteString(pair[i : i+size])
+		}
+		i += size
+	}
+	restore := func(s string) string {
+		var out strings.Builder
+		for _, r := range s {
+			switch {
+			case r >= base && r < base+256:
+				out.WriteByte(byte(r - base))
+			case r == base+256:
+				out.WriteByte('$')
+			default:
+				out.WriteRune(r)
+			}
+		}
+		return out.String()
+	}
+	return b.String(), restore
 }
 
 type loadParams struct {

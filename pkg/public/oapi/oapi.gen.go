@@ -155,6 +155,51 @@ func (e CloudProtocolPIIRedactionCategory) Valid() bool {
 	}
 }
 
+// Defines values for LivekitAgentEventType.
+const (
+	AGENTEVENTTYPEAPPLICATIONCRASHED       LivekitAgentEventType = "AGENT_EVENT_TYPE_APPLICATION_CRASHED"
+	AGENTEVENTTYPERESTARTEDHIGHDISKUSAGE   LivekitAgentEventType = "AGENT_EVENT_TYPE_RESTARTED_HIGH_DISK_USAGE"
+	AGENTEVENTTYPERESTARTEDHIGHMEMORYUSAGE LivekitAgentEventType = "AGENT_EVENT_TYPE_RESTARTED_HIGH_MEMORY_USAGE"
+	AGENTEVENTTYPEUNKNOWN                  LivekitAgentEventType = "AGENT_EVENT_TYPE_UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the LivekitAgentEventType enum.
+func (e LivekitAgentEventType) Valid() bool {
+	switch e {
+	case AGENTEVENTTYPEAPPLICATIONCRASHED:
+		return true
+	case AGENTEVENTTYPERESTARTEDHIGHDISKUSAGE:
+		return true
+	case AGENTEVENTTYPERESTARTEDHIGHMEMORYUSAGE:
+		return true
+	case AGENTEVENTTYPEUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitAgentSecretKind.
+const (
+	AGENTSECRETKINDENVIRONMENT LivekitAgentSecretKind = "AGENT_SECRET_KIND_ENVIRONMENT"
+	AGENTSECRETKINDFILE        LivekitAgentSecretKind = "AGENT_SECRET_KIND_FILE"
+	AGENTSECRETKINDUNKNOWN     LivekitAgentSecretKind = "AGENT_SECRET_KIND_UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the LivekitAgentSecretKind enum.
+func (e LivekitAgentSecretKind) Valid() bool {
+	switch e {
+	case AGENTSECRETKINDENVIRONMENT:
+		return true
+	case AGENTSECRETKINDFILE:
+		return true
+	case AGENTSECRETKINDUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LivekitAudioChannel.
 const (
 	AUDIOCHANNELBOTH  LivekitAudioChannel = "AUDIO_CHANNEL_BOTH"
@@ -467,6 +512,36 @@ func (e LivekitPhoneNumberType) Valid() bool {
 	case PHONENUMBERTYPETOLLFREE:
 		return true
 	case PHONENUMBERTYPEUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitPrivateLinkStatusStatus.
+const (
+	PRIVATELINKSTATUSAPPROVED        LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_APPROVED"
+	PRIVATELINKSTATUSHEALTHY         LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_HEALTHY"
+	PRIVATELINKSTATUSPENDINGAPPROVAL LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_PENDING_APPROVAL"
+	PRIVATELINKSTATUSPROVISIONING    LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_PROVISIONING"
+	PRIVATELINKSTATUSUNHEALTHY       LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_UNHEALTHY"
+	PRIVATELINKSTATUSUNKNOWN         LivekitPrivateLinkStatusStatus = "PRIVATE_LINK_STATUS_UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPrivateLinkStatusStatus enum.
+func (e LivekitPrivateLinkStatusStatus) Valid() bool {
+	switch e {
+	case PRIVATELINKSTATUSAPPROVED:
+		return true
+	case PRIVATELINKSTATUSHEALTHY:
+		return true
+	case PRIVATELINKSTATUSPENDINGAPPROVAL:
+		return true
+	case PRIVATELINKSTATUSPROVISIONING:
+		return true
+	case PRIVATELINKSTATUSUNHEALTHY:
+		return true
+	case PRIVATELINKSTATUSUNKNOWN:
 		return true
 	default:
 		return false
@@ -1364,6 +1439,66 @@ func (e LivekitPublicapiAgentbuilderV1DeploymentStatus) Valid() bool {
 	}
 }
 
+// Defines values for LivekitPublicapiAgentsV1AgentKind.
+const (
+	AGENTKINDCLOUD       LivekitPublicapiAgentsV1AgentKind = "AGENT_KIND_CLOUD"
+	AGENTKINDUNSPECIFIED LivekitPublicapiAgentsV1AgentKind = "AGENT_KIND_UNSPECIFIED"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPublicapiAgentsV1AgentKind enum.
+func (e LivekitPublicapiAgentsV1AgentKind) Valid() bool {
+	switch e {
+	case AGENTKINDCLOUD:
+		return true
+	case AGENTKINDUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitPublicapiAgentsV1AgentStatus.
+const (
+	AGENTSTATUSBUILDFAILED LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_BUILD_FAILED"
+	AGENTSTATUSBUILDING    LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_BUILDING"
+	AGENTSTATUSDELETING    LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_DELETING"
+	AGENTSTATUSFAILED      LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_FAILED"
+	AGENTSTATUSNOTDEPLOYED LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_NOT_DEPLOYED"
+	AGENTSTATUSRUNNING     LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_RUNNING"
+	AGENTSTATUSSLEEPING    LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_SLEEPING"
+	AGENTSTATUSSTARTING    LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_STARTING"
+	AGENTSTATUSSUSPENDED   LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_SUSPENDED"
+	AGENTSTATUSUNSPECIFIED LivekitPublicapiAgentsV1AgentStatus = "AGENT_STATUS_UNSPECIFIED"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPublicapiAgentsV1AgentStatus enum.
+func (e LivekitPublicapiAgentsV1AgentStatus) Valid() bool {
+	switch e {
+	case AGENTSTATUSBUILDFAILED:
+		return true
+	case AGENTSTATUSBUILDING:
+		return true
+	case AGENTSTATUSDELETING:
+		return true
+	case AGENTSTATUSFAILED:
+		return true
+	case AGENTSTATUSNOTDEPLOYED:
+		return true
+	case AGENTSTATUSRUNNING:
+		return true
+	case AGENTSTATUSSLEEPING:
+		return true
+	case AGENTSTATUSSTARTING:
+		return true
+	case AGENTSTATUSSUSPENDED:
+		return true
+	case AGENTSTATUSUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LivekitPublicapiAnalyticsV1ModelComponent.
 const (
 	MODELCOMPONENTLLM         LivekitPublicapiAnalyticsV1ModelComponent = "MODEL_COMPONENT_LLM"
@@ -1516,7 +1651,6 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionCriterionGrade) Valid() bool {
 
 // Defines values for LivekitPublicapiEvalsV1EvalDefinitionCriterionType.
 const (
-	Code LivekitPublicapiEvalsV1EvalDefinitionCriterionType = "code"
 	Llm  LivekitPublicapiEvalsV1EvalDefinitionCriterionType = "llm"
 	Rule LivekitPublicapiEvalsV1EvalDefinitionCriterionType = "rule"
 )
@@ -1524,8 +1658,6 @@ const (
 // Valid indicates whether the value is a known member of the LivekitPublicapiEvalsV1EvalDefinitionCriterionType enum.
 func (e LivekitPublicapiEvalsV1EvalDefinitionCriterionType) Valid() bool {
 	switch e {
-	case Code:
-		return true
 	case Llm:
 		return true
 	case Rule:
@@ -2192,6 +2324,75 @@ type GoogleRpcStatus struct {
 	Message *string `json:"message,omitempty"`
 }
 
+// LivekitAgentDeployment defines model for livekit.AgentDeployment.
+type LivekitAgentDeployment struct {
+	AgentId           *string                  `json:"agentId,omitempty"`
+	AgentName         *string                  `json:"agentName,omitempty"`
+	CpuLimit          *string                  `json:"cpuLimit,omitempty"`
+	CpuReq            *string                  `json:"cpuReq,omitempty"`
+	CurCpu            *string                  `json:"curCpu,omitempty"`
+	CurMem            *string                  `json:"curMem,omitempty"`
+	Deployment        *string                  `json:"deployment,omitempty"`
+	DeploymentEnabled *bool                    `json:"deploymentEnabled,omitempty"`
+	Events            *[]LivekitAgentEvent     `json:"events,omitempty"`
+	LastScrapedAt     *GoogleProtobufTimestamp `json:"lastScrapedAt,omitempty"`
+	MaxReplicas       *int32                   `json:"maxReplicas,omitempty"`
+	MemLimit          *string                  `json:"memLimit,omitempty"`
+	MemReq            *string                  `json:"memReq,omitempty"`
+	MinReplicas       *int32                   `json:"minReplicas,omitempty"`
+	Region            *string                  `json:"region,omitempty"`
+	Replicas          *int32                   `json:"replicas,omitempty"`
+	ServerRegion      *string                  `json:"serverRegion,omitempty"`
+	Status            *string                  `json:"status,omitempty"`
+	Version           *string                  `json:"version,omitempty"`
+}
+
+// LivekitAgentEvent defines model for livekit.AgentEvent.
+type LivekitAgentEvent struct {
+	Count     *int32                   `json:"count,omitempty"`
+	Timestamp *GoogleProtobufTimestamp `json:"timestamp,omitempty"`
+	Type      *LivekitAgentEventType   `json:"type,omitempty"`
+}
+
+// LivekitAgentEventType defines model for livekit.AgentEventType.
+type LivekitAgentEventType string
+
+// LivekitAgentInfo defines model for livekit.AgentInfo.
+type LivekitAgentInfo struct {
+	AgentDeployments *[]LivekitAgentDeployment `json:"agentDeployments,omitempty"`
+	AgentId          *string                   `json:"agentId,omitempty"`
+	AgentName        *string                   `json:"agentName,omitempty"`
+	DeployedAt       *GoogleProtobufTimestamp  `json:"deployedAt,omitempty"`
+	Secrets          *[]LivekitAgentSecret     `json:"secrets,omitempty"`
+	Version          *string                   `json:"version,omitempty"`
+}
+
+// LivekitAgentSecret defines model for livekit.AgentSecret.
+type LivekitAgentSecret struct {
+	CreatedAt   *GoogleProtobufTimestamp `json:"createdAt,omitempty"`
+	Deployments *[]string                `json:"deployments,omitempty"`
+	Kind        *LivekitAgentSecretKind  `json:"kind,omitempty"`
+	Name        *string                  `json:"name,omitempty"`
+	UpdatedAt   *GoogleProtobufTimestamp `json:"updatedAt,omitempty"`
+	Value       *[]byte                  `json:"value,omitempty"`
+}
+
+// LivekitAgentSecretKind defines model for livekit.AgentSecretKind.
+type LivekitAgentSecretKind string
+
+// LivekitAgentVersion defines model for livekit.AgentVersion.
+type LivekitAgentVersion struct {
+	Active     *bool                    `json:"active,omitempty"`
+	Attributes *map[string]string       `json:"attributes,omitempty"`
+	CreatedAt  *GoogleProtobufTimestamp `json:"createdAt,omitempty"`
+	Current    *bool                    `json:"current,omitempty"`
+	DeployedAt *GoogleProtobufTimestamp `json:"deployedAt,omitempty"`
+	Draining   *bool                    `json:"draining,omitempty"`
+	Owner      *string                  `json:"owner,omitempty"`
+	Status     *string                  `json:"status,omitempty"`
+	Version    *string                  `json:"version,omitempty"`
+}
+
 // LivekitAliOSSUpload defines model for livekit.AliOSSUpload.
 type LivekitAliOSSUpload struct {
 	AccessKey *string `json:"accessKey,omitempty"`
@@ -2777,6 +2978,41 @@ type LivekitPresignedPostRequest struct {
 	Url    *string            `json:"url,omitempty"`
 	Values *map[string]string `json:"values,omitempty"`
 }
+
+// LivekitPrivateLink defines model for livekit.PrivateLink.
+type LivekitPrivateLink struct {
+	CloudRegion        *string `json:"cloudRegion,omitempty"`
+	ConnectionEndpoint *string `json:"connectionEndpoint,omitempty"`
+	Endpoint           *string `json:"endpoint,omitempty"`
+	Name               *string `json:"name,omitempty"`
+	Port               *int    `json:"port,omitempty"`
+	PrivateLinkId      *string `json:"privateLinkId,omitempty"`
+	Region             *string `json:"region,omitempty"`
+	union              json.RawMessage
+}
+
+// LivekitPrivateLink0 defines model for LivekitPrivateLink.0.
+type LivekitPrivateLink0 struct {
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Aws *LivekitPrivateLinkAWSConfig `json:"aws,omitempty"`
+}
+
+// LivekitPrivateLinkAWSConfig defines model for livekit.PrivateLink.AWSConfig.
+type LivekitPrivateLinkAWSConfig struct {
+	// Endpoint Use the generic "endpoint" instead
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Endpoint *string `json:"endpoint,omitempty"`
+}
+
+// LivekitPrivateLinkStatus defines model for livekit.PrivateLinkStatus.
+type LivekitPrivateLinkStatus struct {
+	Reason    *string                         `json:"reason,omitempty"`
+	Status    *LivekitPrivateLinkStatusStatus `json:"status,omitempty"`
+	UpdatedAt *GoogleProtobufTimestamp        `json:"updatedAt,omitempty"`
+}
+
+// LivekitPrivateLinkStatusStatus defines model for livekit.PrivateLinkStatus.Status.
+type LivekitPrivateLinkStatusStatus string
 
 // LivekitProxyConfig defines model for livekit.ProxyConfig.
 type LivekitProxyConfig struct {
@@ -3379,6 +3615,12 @@ type LivekitSegmentedFileProtocol string
 
 // LivekitSegmentedFileSuffix defines model for livekit.SegmentedFileSuffix.
 type LivekitSegmentedFileSuffix string
+
+// LivekitSettingsParam defines model for livekit.SettingsParam.
+type LivekitSettingsParam struct {
+	Name  *string `json:"name,omitempty"`
+	Value *string `json:"value,omitempty"`
+}
 
 // LivekitSimulationImpairments What the simulated caller's audio went through before the agent heard it.
 type LivekitSimulationImpairments struct {
@@ -4458,6 +4700,9 @@ type LivekitPublicapiAgentbuilderV1AgentConfigVariable2 struct {
 	Type interface{}                                   `json:"type,omitempty"`
 }
 
+// LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse defines model for livekit.publicapi.agentbuilder.v1.AgentSecrets.Update.Response.
+type LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse = map[string]interface{}
+
 // LivekitPublicapiAgentbuilderV1AgentVersion A saved configuration of an Agent Builder agent. Creating the agent makes
 //
 //	its first version, and each update makes a new one.
@@ -4545,6 +4790,202 @@ type LivekitPublicapiAgentbuilderV1Deployment struct {
 //
 //	more than one region, the status is the one that needs attention first.
 type LivekitPublicapiAgentbuilderV1DeploymentStatus string
+
+// LivekitPublicapiAgentsV1Agent An agent that runs on LiveKit Cloud.
+type LivekitPublicapiAgentsV1Agent struct {
+	// AgentBuilderId The ID of the Agent Builder agent (`AB_...`) that runs as this agent.
+	//  Empty for an agent that you deploy from code.
+	AgentBuilderId *string `json:"agentBuilderId,omitempty"`
+
+	// AgentId The cloud agent ID (`CA_...`).
+	AgentId *string `json:"agentId,omitempty"`
+
+	// AgentName The name that the agent registers under. A dispatch uses this name to
+	//  choose the agent. Empty when LiveKit does not know it, such as before the
+	//  first deploy.
+	AgentName *string `json:"agentName,omitempty"`
+
+	// Kind Where the agent runs.
+	Kind *LivekitPublicapiAgentsV1AgentKind `json:"kind,omitempty"`
+
+	// Status The status of the agent, which is the status of its production
+	//  deployment. `cloud.agentDeployments` gives the status of each deployment.
+	Status *LivekitPublicapiAgentsV1AgentStatus `json:"status,omitempty"`
+	union  json.RawMessage
+}
+
+// LivekitPublicapiAgentsV1Agent0 defines model for LivekitPublicapiAgentsV1Agent.0.
+type LivekitPublicapiAgentsV1Agent0 struct {
+	// Cloud The cloud agent, with a deployment for each region where it runs. Set
+	//  when `kind` is `AGENT_KIND_CLOUD`. `version`, `agentName` and
+	//  `deployedAt` are empty when LiveKit does not know them, such as before
+	//  the first deploy. `secrets` is always empty.
+	Cloud *LivekitAgentInfo `json:"cloud,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentBuildLogGetResponse defines model for livekit.publicapi.agents.v1.AgentBuildLog.Get.Response.
+type LivekitPublicapiAgentsV1AgentBuildLogGetResponse struct {
+	// Text The build log, as plain text. The API replaces each run of bytes that
+	//  are not valid UTF-8 with `U+FFFD`. When `truncated` is true, this is
+	//  the end of the log, from the start of a line, or from the start of a
+	//  character when that end has no line break.
+	Text *string `json:"text,omitempty"`
+
+	// Truncated True when the log is longer than 1 MiB after the API replaces its
+	//  invalid bytes. Then `text` holds at most its last 1 MiB, where a
+	//  failed build tells why it failed.
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentBuildsStartResponse defines model for livekit.publicapi.agents.v1.AgentBuilds.Start.Response.
+type LivekitPublicapiAgentsV1AgentBuildsStartResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1AgentClientSettingsGetResponse defines model for livekit.publicapi.agents.v1.AgentClientSettings.Get.Response.
+type LivekitPublicapiAgentsV1AgentClientSettingsGetResponse struct {
+	// Params The settings, in name order. For example, `available_regions` is a
+	//  comma-separated list of the regions where the project can deploy an
+	//  agent.
+	Params *[]LivekitSettingsParam `json:"params,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentKind Where an agent runs.
+type LivekitPublicapiAgentsV1AgentKind string
+
+// LivekitPublicapiAgentsV1AgentSecretValue A secret to set on an agent, with its value.
+type LivekitPublicapiAgentsV1AgentSecretValue struct {
+	// Kind How the agent gets the secret: `AGENT_SECRET_KIND_ENVIRONMENT` or
+	//  `AGENT_SECRET_KIND_FILE`. Unset means `AGENT_SECRET_KIND_ENVIRONMENT`.
+	Kind *LivekitAgentSecretKind `json:"kind,omitempty"`
+
+	// Name The name of the secret, at most 70 characters. The name of an
+	//  environment variable has letters, digits, and `_`, and does not start
+	//  with a digit. The name of a file has letters, digits, `.`, `-`, and `_`.
+	//  LiveKit Cloud sets some variables on each agent itself, such as
+	//  `LIVEKIT_URL`, and ignores a secret with one of their names.
+	Name *string `json:"name,omitempty"`
+
+	// Value The value of the secret, from 1 byte to 16 KiB. In JSON, the value is
+	//  base64-encoded.
+	Value *[]byte `json:"value,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentSecretsListResponse defines model for livekit.publicapi.agents.v1.AgentSecrets.List.Response.
+type LivekitPublicapiAgentsV1AgentSecretsListResponse struct {
+	// Items The secrets, in name order. `value` is always empty.
+	Items *[]LivekitAgentSecret `json:"items,omitempty"`
+
+	// PageInfo `hasMore` is always `false`, and `nextCursor` is always empty.
+	PageInfo *LivekitPublicapiCommonV1PageInfo `json:"pageInfo,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentSecretsUpdateResponse defines model for livekit.publicapi.agents.v1.AgentSecrets.Update.Response.
+type LivekitPublicapiAgentsV1AgentSecretsUpdateResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1AgentSourceUpload Where to upload the source of an agent for a deploy. Send the source as a
+//
+//	gzipped tarball of the agent directory, with a `Dockerfile` at its root,
+//	in a `multipart/form-data` POST to `url`: first each of `fields`, then the
+//	tarball in a field named `file`. The upload expires 10 minutes after
+//	`DeployAgent` returns.
+type LivekitPublicapiAgentsV1AgentSourceUpload struct {
+	// Fields The form fields to send before the file, with their values as they are.
+	Fields *map[string]string `json:"fields,omitempty"`
+
+	// Url The URL to POST the source to.
+	Url *string `json:"url,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentStatus The status of an agent.
+type LivekitPublicapiAgentsV1AgentStatus string
+
+// LivekitPublicapiAgentsV1AgentVersionsListResponse defines model for livekit.publicapi.agents.v1.AgentVersions.List.Response.
+type LivekitPublicapiAgentsV1AgentVersionsListResponse struct {
+	// Items The versions, newest first. `status` is `Available` for a version
+	//  that built, `Failed` for a version whose build failed, and `Unknown`
+	//  otherwise. `deployedAt` is empty for a version that was never
+	//  deployed. `owner` is always empty.
+	Items *[]LivekitAgentVersion `json:"items,omitempty"`
+
+	// PageInfo `hasMore` is always `false`, and `nextCursor` is always empty.
+	PageInfo *LivekitPublicapiCommonV1PageInfo `json:"pageInfo,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsCreateResponse defines model for livekit.publicapi.agents.v1.Agents.Create.Response.
+type LivekitPublicapiAgentsV1AgentsCreateResponse struct {
+	// AgentId The ID of the new agent (`CA_...`).
+	AgentId *string `json:"agentId,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsDeleteResponse defines model for livekit.publicapi.agents.v1.Agents.Delete.Response.
+type LivekitPublicapiAgentsV1AgentsDeleteResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1AgentsDeployResponse defines model for livekit.publicapi.agents.v1.Agents.Deploy.Response.
+type LivekitPublicapiAgentsV1AgentsDeployResponse struct {
+	// Tag The tag of the version that the build makes, such as
+	//  `HnQf7bXbhVPh`. Give it to `StartAgentBuild`.
+	Tag *string `json:"tag,omitempty"`
+
+	// Upload Where to upload the source.
+	Upload *LivekitPublicapiAgentsV1AgentSourceUpload `json:"upload,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsGetResponse defines model for livekit.publicapi.agents.v1.Agents.Get.Response.
+type LivekitPublicapiAgentsV1AgentsGetResponse struct {
+	Agent *LivekitPublicapiAgentsV1Agent `json:"agent,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsListResponse defines model for livekit.publicapi.agents.v1.Agents.List.Response.
+type LivekitPublicapiAgentsV1AgentsListResponse struct {
+	Items *[]LivekitPublicapiAgentsV1Agent `json:"items,omitempty"`
+
+	// PageInfo `hasMore` is always `false`, and `nextCursor` is always empty.
+	PageInfo *LivekitPublicapiCommonV1PageInfo `json:"pageInfo,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsPromoteResponse defines model for livekit.publicapi.agents.v1.Agents.Promote.Response.
+type LivekitPublicapiAgentsV1AgentsPromoteResponse struct {
+	// Version The version that the production deployment now runs.
+	Version *string `json:"version,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentsRestartResponse defines model for livekit.publicapi.agents.v1.Agents.Restart.Response.
+type LivekitPublicapiAgentsV1AgentsRestartResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1AgentsRollbackResponse defines model for livekit.publicapi.agents.v1.Agents.Rollback.Response.
+type LivekitPublicapiAgentsV1AgentsRollbackResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1PrivateLink A private link of a project, with its health.
+type LivekitPublicapiAgentsV1PrivateLink struct {
+	// Link The private link. Agents reach the service at `connectionEndpoint`.
+	Link *LivekitPrivateLink `json:"link,omitempty"`
+
+	// Status The health of the private link. Unset when LiveKit could not read it.
+	//  Call `GetPrivateLinkStatus` to read it again.
+	Status *LivekitPrivateLinkStatus `json:"status,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1PrivateLinksCreateResponse defines model for livekit.publicapi.agents.v1.PrivateLinks.Create.Response.
+type LivekitPublicapiAgentsV1PrivateLinksCreateResponse struct {
+	// PrivateLink The private link, with its health right after the create, as
+	//  `ListPrivateLinks` returns it.
+	PrivateLink *LivekitPublicapiAgentsV1PrivateLink `json:"privateLink,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1PrivateLinksDeleteResponse defines model for livekit.publicapi.agents.v1.PrivateLinks.Delete.Response.
+type LivekitPublicapiAgentsV1PrivateLinksDeleteResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse defines model for livekit.publicapi.agents.v1.PrivateLinks.GetStatus.Response.
+type LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse struct {
+	Status *LivekitPrivateLinkStatus `json:"status,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1PrivateLinksListResponse defines model for livekit.publicapi.agents.v1.PrivateLinks.List.Response.
+type LivekitPublicapiAgentsV1PrivateLinksListResponse struct {
+	Items *[]LivekitPublicapiAgentsV1PrivateLink `json:"items,omitempty"`
+
+	// PageInfo `hasMore` is always `false`, and `nextCursor` is always empty.
+	PageInfo *LivekitPublicapiCommonV1PageInfo `json:"pageInfo,omitempty"`
+}
 
 // LivekitPublicapiAnalyticsV1AgentInsightsGetResponse defines model for livekit.publicapi.analytics.v1.AgentInsights.Get.Response.
 type LivekitPublicapiAnalyticsV1AgentInsightsGetResponse struct {
@@ -5395,13 +5836,15 @@ type LivekitPublicapiEvalsV1EvalDefaultsUpdateResponse struct {
 // required, because a draft can be partial. Publishing checks that the
 // definition is complete, and ValidateEval lists what is missing.
 type LivekitPublicapiEvalsV1EvalDefinition struct {
-	Criteria      *[]LivekitPublicapiEvalsV1EvalDefinitionCriterion `json:"criteria,omitempty"`
-	Inputs        *LivekitPublicapiEvalsV1EvalDefinitionInputs      `json:"inputs,omitempty"`
-	Judge         *LivekitPublicapiEvalsV1EvalDefinitionJudge       `json:"judge,omitempty"`
-	PassThreshold *float32                                          `json:"pass_threshold,omitempty"`
-	Run           *LivekitPublicapiEvalsV1EvalDefinitionRun         `json:"run,omitempty"`
-	Scope         *LivekitPublicapiEvalsV1EvalDefinitionScope       `json:"scope,omitempty"`
-	TotalPoints   *int                                              `json:"total_points,omitempty"`
+	Criteria *[]LivekitPublicapiEvalsV1EvalDefinitionCriterion `json:"criteria,omitempty"`
+	Inputs   *LivekitPublicapiEvalsV1EvalDefinitionInputs      `json:"inputs,omitempty"`
+	Judge    *LivekitPublicapiEvalsV1EvalDefinitionJudge       `json:"judge,omitempty"`
+
+	// PassThreshold The eval's lowest passing score, from 0 to 1, the share of its criteria's points that a session must earn to pass. The dashboard shows it as "Passes at" a percentage. It is not a criterion's pass_at, which is a Scale level.
+	PassThreshold *float32                                    `json:"pass_threshold,omitempty"`
+	Run           *LivekitPublicapiEvalsV1EvalDefinitionRun   `json:"run,omitempty"`
+	Scope         *LivekitPublicapiEvalsV1EvalDefinitionScope `json:"scope,omitempty"`
+	TotalPoints   *int                                        `json:"total_points,omitempty"`
 }
 
 // LivekitPublicapiEvalsV1EvalDefinitionChoice defines model for livekit.publicapi.evals.v1.EvalDefinition.choice.
@@ -5415,7 +5858,6 @@ type LivekitPublicapiEvalsV1EvalDefinitionCriterion struct {
 	Answer      *LivekitPublicapiEvalsV1EvalDefinitionCriterionAnswer `json:"answer,omitempty"`
 	AppliesWhen *string                                               `json:"applies_when,omitempty"`
 	AutoFail    *bool                                                 `json:"auto_fail,omitempty"`
-	Check       *string                                               `json:"check,omitempty"`
 
 	// Choices categorical: a map of choice ID to {description, credit}. numeric: level descriptions, ordered low to high.
 	Choices         *LivekitPublicapiEvalsV1EvalDefinitionCriterion_Choices `json:"choices,omitempty"`
@@ -5427,7 +5869,7 @@ type LivekitPublicapiEvalsV1EvalDefinitionCriterion struct {
 	MinTurnPassRate *float32                                                `json:"min_turn_pass_rate,omitempty"`
 	On              *LivekitPublicapiEvalsV1EvalDefinitionCriterion_On      `json:"on,omitempty"`
 
-	// PassAt numeric: the lowest passing level, 1-based.
+	// PassAt Scale (answer: numeric) criteria only: the lowest passing level, 1-based. It is not the eval's lowest passing score, which is pass_threshold.
 	PassAt      *int      `json:"pass_at,omitempty"`
 	PassChoices *[]string `json:"pass_choices,omitempty"`
 	Points      *int      `json:"points,omitempty"`
@@ -8128,6 +8570,20 @@ type AgentBuilderServiceGetAgentCodeURLParams struct {
 	ExpirySeconds *int `form:"expirySeconds,omitempty" json:"expirySeconds,omitempty"`
 }
 
+// AgentBuilderServiceUpdateAgentSecretsJSONBody defines parameters for AgentBuilderServiceUpdateAgentSecrets.
+type AgentBuilderServiceUpdateAgentSecretsJSONBody struct {
+	// Remove The names of the secrets to remove. A name that the agent does not
+	//  have is ignored. `set` and `remove` cannot both be empty, and cannot
+	//  name the same secret.
+	Remove *[]string `json:"remove,omitempty"`
+
+	// Set The secrets to set. A secret with the name of a secret that the
+	//  agent has replaces its value. An Agent Builder agent reads only
+	//  environment secrets, so a secret of kind `AGENT_SECRET_KIND_FILE`
+	//  fails with `InvalidArgument`.
+	Set *[]LivekitPublicapiAgentsV1AgentSecretValue `json:"set,omitempty"`
+}
+
 // AgentBuilderServiceListAgentVersionsParams defines parameters for AgentBuilderServiceListAgentVersions.
 type AgentBuilderServiceListAgentVersionsParams struct {
 	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
@@ -8165,6 +8621,117 @@ type AnalyticsServiceGetAgentInsightsParams struct {
 	//  names and of the agents in `agentIds`. A self-hosted agent has no
 	//  agent ID, so select it by its name.
 	AgentNames *[]string `form:"agentNames,omitempty" json:"agentNames,omitempty"`
+}
+
+// AgentServiceListAgentsParams defines parameters for AgentServiceListAgents.
+type AgentServiceListAgentsParams struct {
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+}
+
+// AgentServiceCreateAgentJSONBody defines parameters for AgentServiceCreateAgent.
+type AgentServiceCreateAgentJSONBody struct {
+	// Region The region where the agent runs, such as `us-east`. Required. It
+	//  must be one of the regions in `available_regions` that
+	//  `GetAgentClientSettings` returns, else the API returns
+	//  `InvalidArgument`.
+	Region *string `json:"region,omitempty"`
+
+	// Secrets The secrets of the agent. Setting secrets requires the `ADMIN` role.
+	Secrets *[]LivekitPublicapiAgentsV1AgentSecretValue `json:"secrets,omitempty"`
+}
+
+// AgentServiceDeleteAgentParams defines parameters for AgentServiceDeleteAgent.
+type AgentServiceDeleteAgentParams struct {
+	// Deployment The name of a deployment of the agent. Deletes only this deployment,
+	//  which cannot be `production`. When empty, deletes the agent.
+	Deployment *string `form:"deployment,omitempty" json:"deployment,omitempty"`
+}
+
+// AgentServiceListAgentSecretsParams defines parameters for AgentServiceListAgentSecrets.
+type AgentServiceListAgentSecretsParams struct {
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+}
+
+// AgentServiceUpdateAgentSecretsJSONBody defines parameters for AgentServiceUpdateAgentSecrets.
+type AgentServiceUpdateAgentSecretsJSONBody struct {
+	// Remove The names of the secrets to remove. A name that the agent does not
+	//  have is ignored. `set` and `remove` cannot both be empty, and cannot
+	//  name the same secret.
+	Remove *[]string `json:"remove,omitempty"`
+
+	// Set The secrets to set. A secret with the name of a secret that the
+	//  agent has replaces its value.
+	Set *[]LivekitPublicapiAgentsV1AgentSecretValue `json:"set,omitempty"`
+}
+
+// AgentServiceListAgentVersionsParams defines parameters for AgentServiceListAgentVersions.
+type AgentServiceListAgentVersionsParams struct {
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+}
+
+// AgentServiceDeployAgentJSONBody defines parameters for AgentServiceDeployAgent.
+type AgentServiceDeployAgentJSONBody struct {
+	// Deployment The name of the deployment to deploy to, such as `staging`. When
+	//  empty, deploys to production. A deployment that the agent does not
+	//  have is created. A name has at most 22 letters, digits, `.`, `-`,
+	//  and `_`, and starts and ends with a letter or a digit.
+	Deployment *string `json:"deployment,omitempty"`
+
+	// Secrets The secrets to set on the agent before the build. The secrets that
+	//  the request does not name keep their values. Setting secrets
+	//  requires the `ADMIN` role.
+	Secrets *[]LivekitPublicapiAgentsV1AgentSecretValue `json:"secrets,omitempty"`
+}
+
+// AgentServicePromoteAgentJSONBody defines parameters for AgentServicePromoteAgent.
+type AgentServicePromoteAgentJSONBody struct {
+	// Deployment The name of the deployment whose version the production deployment
+	//  then runs. Required. It cannot be `production`.
+	Deployment *string `json:"deployment,omitempty"`
+}
+
+// AgentServiceRollbackAgentJSONBody defines parameters for AgentServiceRollbackAgent.
+type AgentServiceRollbackAgentJSONBody struct {
+	// Version The version to roll back to, such as `v20250101120000`, as
+	//  `ListAgentVersions` returns it. Required. A version that the agent
+	//  does not have returns `NotFound`. A version whose build failed or did
+	//  not finish returns `FailedPrecondition`.
+	Version *string `json:"version,omitempty"`
+}
+
+// AgentServiceStartAgentBuildJSONBody defines parameters for AgentServiceStartAgentBuild.
+type AgentServiceStartAgentBuildJSONBody struct {
+	// Attributes The attributes of the version, such as the commit of the source.
+	//  `ListAgentVersions` returns them. They take at most 3072 bytes as
+	//  JSON. Larger attributes return `InvalidArgument`.
+	Attributes *map[string]string `json:"attributes,omitempty"`
+
+	// Deployment The deployment that you gave to `DeployAgent`. When empty, builds
+	//  for production.
+	Deployment *string `json:"deployment,omitempty"`
+
+	// Tag The tag that `DeployAgent` returned. Required. The version that the
+	//  build makes has this tag. A tag that a version of the agent already
+	//  has returns `AlreadyExists`.
+	Tag *string `json:"tag,omitempty"`
 }
 
 // EvalServiceUpdateEvalDefaultsJSONBody defines parameters for EvalServiceUpdateEvalDefaults.
@@ -8529,7 +9096,9 @@ type ObservabilityServiceListProjectLogsParams struct {
 	// Query A search query, in the syntax of the search box on the logs page of
 	//  the dashboard. For example, `agent_name:support "timed out"`. Returns
 	//  only the records that match. At most 4096 bytes. A query that is
-	//  longer, or that is not valid, returns `InvalidArgument`.
+	//  longer, or that is not valid, returns `InvalidArgument`. The query
+	//  `@lk.cloud_agent_id:CA_...` returns the records that carry the ID of
+	//  a cloud agent.
 	Query *string `form:"query,omitempty" json:"query,omitempty"`
 
 	// SortOrder The sort direction of the timestamps. Defaults to descending (newest
@@ -8628,6 +9197,41 @@ type TelephonyServiceSearchPhoneNumbersParams struct {
 	// PagePageSize The maximum number of items to return. When 0, the list uses its default
 	//  page size.
 	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+}
+
+// AgentServiceListPrivateLinksParams defines parameters for AgentServiceListPrivateLinks.
+type AgentServiceListPrivateLinksParams struct {
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+}
+
+// AgentServiceCreatePrivateLinkJSONBody defines parameters for AgentServiceCreatePrivateLink.
+type AgentServiceCreatePrivateLinkJSONBody struct {
+	// CloudRegion The cloud region of the service, such as `eastus`. Required when
+	//  `endpoint` is an Azure resource ID. When empty, LiveKit reads the
+	//  region from `endpoint`.
+	CloudRegion *string `json:"cloudRegion,omitempty"`
+
+	// Endpoint The service to connect to: the name of an AWS endpoint service, or
+	//  the alias or the resource ID of an Azure Private Link service.
+	Endpoint *string `json:"endpoint,omitempty"`
+
+	// Name The name of the private link: 1 to 63 lowercase letters, digits, and
+	//  `-`. It starts with a letter and ends with a letter or a digit.
+	Name *string `json:"name,omitempty"`
+
+	// Port The TCP port of the service, from 1 to 65535.
+	Port *int `json:"port,omitempty"`
+
+	// Region The LiveKit Cloud region of the agents that use the link, such as
+	//  `us-east`. `GetAgentClientSettings` lists the regions in
+	//  `available_regions`.
+	Region *string `json:"region,omitempty"`
 }
 
 // SimulationServiceGenerateScenarioFromSessionJSONBody defines parameters for SimulationServiceGenerateScenarioFromSession.
@@ -9333,8 +9937,29 @@ type AgentBuilderServiceCreateAgentJSONRequestBody AgentBuilderServiceCreateAgen
 // AgentBuilderServiceUpdateAgentJSONRequestBody defines body for AgentBuilderServiceUpdateAgent for application/json ContentType.
 type AgentBuilderServiceUpdateAgentJSONRequestBody AgentBuilderServiceUpdateAgentJSONBody
 
+// AgentBuilderServiceUpdateAgentSecretsJSONRequestBody defines body for AgentBuilderServiceUpdateAgentSecrets for application/json ContentType.
+type AgentBuilderServiceUpdateAgentSecretsJSONRequestBody AgentBuilderServiceUpdateAgentSecretsJSONBody
+
 // AgentBuilderServiceDeployAgentJSONRequestBody defines body for AgentBuilderServiceDeployAgent for application/json ContentType.
 type AgentBuilderServiceDeployAgentJSONRequestBody AgentBuilderServiceDeployAgentJSONBody
+
+// AgentServiceCreateAgentJSONRequestBody defines body for AgentServiceCreateAgent for application/json ContentType.
+type AgentServiceCreateAgentJSONRequestBody AgentServiceCreateAgentJSONBody
+
+// AgentServiceUpdateAgentSecretsJSONRequestBody defines body for AgentServiceUpdateAgentSecrets for application/json ContentType.
+type AgentServiceUpdateAgentSecretsJSONRequestBody AgentServiceUpdateAgentSecretsJSONBody
+
+// AgentServiceDeployAgentJSONRequestBody defines body for AgentServiceDeployAgent for application/json ContentType.
+type AgentServiceDeployAgentJSONRequestBody AgentServiceDeployAgentJSONBody
+
+// AgentServicePromoteAgentJSONRequestBody defines body for AgentServicePromoteAgent for application/json ContentType.
+type AgentServicePromoteAgentJSONRequestBody AgentServicePromoteAgentJSONBody
+
+// AgentServiceRollbackAgentJSONRequestBody defines body for AgentServiceRollbackAgent for application/json ContentType.
+type AgentServiceRollbackAgentJSONRequestBody AgentServiceRollbackAgentJSONBody
+
+// AgentServiceStartAgentBuildJSONRequestBody defines body for AgentServiceStartAgentBuild for application/json ContentType.
+type AgentServiceStartAgentBuildJSONRequestBody AgentServiceStartAgentBuildJSONBody
 
 // EvalServiceUpdateEvalDefaultsJSONRequestBody defines body for EvalServiceUpdateEvalDefaults for application/json ContentType.
 type EvalServiceUpdateEvalDefaultsJSONRequestBody EvalServiceUpdateEvalDefaultsJSONBody
@@ -9377,6 +10002,9 @@ type TelephonyServicePurchasePhoneNumberJSONRequestBody TelephonyServicePurchase
 
 // TelephonyServiceUpdatePhoneNumberJSONRequestBody defines body for TelephonyServiceUpdatePhoneNumber for application/json ContentType.
 type TelephonyServiceUpdatePhoneNumberJSONRequestBody TelephonyServiceUpdatePhoneNumberJSONBody
+
+// AgentServiceCreatePrivateLinkJSONRequestBody defines body for AgentServiceCreatePrivateLink for application/json ContentType.
+type AgentServiceCreatePrivateLinkJSONRequestBody AgentServiceCreatePrivateLinkJSONBody
 
 // SimulationServiceGenerateScenarioFromSessionJSONRequestBody defines body for SimulationServiceGenerateScenarioFromSession for application/json ContentType.
 type SimulationServiceGenerateScenarioFromSessionJSONRequestBody SimulationServiceGenerateScenarioFromSessionJSONBody
@@ -11034,6 +11662,160 @@ func (t *LivekitParticipantEgressConfig) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsLivekitPrivateLink0 returns the union data inside the LivekitPrivateLink as a LivekitPrivateLink0
+func (t LivekitPrivateLink) AsLivekitPrivateLink0() (LivekitPrivateLink0, error) {
+	var body LivekitPrivateLink0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitPrivateLink0 overwrites any union data inside the LivekitPrivateLink as the provided LivekitPrivateLink0
+func (t *LivekitPrivateLink) FromLivekitPrivateLink0(v LivekitPrivateLink0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitPrivateLink0 performs a merge with any union data inside the LivekitPrivateLink, using the provided LivekitPrivateLink0
+func (t *LivekitPrivateLink) MergeLivekitPrivateLink0(v LivekitPrivateLink0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitPrivateLink) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.CloudRegion != nil {
+		object["cloudRegion"], err = json.Marshal(t.CloudRegion)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'cloudRegion': %w", err)
+		}
+	}
+
+	if t.ConnectionEndpoint != nil {
+		object["connectionEndpoint"], err = json.Marshal(t.ConnectionEndpoint)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'connectionEndpoint': %w", err)
+		}
+	}
+
+	if t.Endpoint != nil {
+		object["endpoint"], err = json.Marshal(t.Endpoint)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'endpoint': %w", err)
+		}
+	}
+
+	if t.Name != nil {
+		object["name"], err = json.Marshal(t.Name)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'name': %w", err)
+		}
+	}
+
+	if t.Port != nil {
+		object["port"], err = json.Marshal(t.Port)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'port': %w", err)
+		}
+	}
+
+	if t.PrivateLinkId != nil {
+		object["privateLinkId"], err = json.Marshal(t.PrivateLinkId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'privateLinkId': %w", err)
+		}
+	}
+
+	if t.Region != nil {
+		object["region"], err = json.Marshal(t.Region)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'region': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitPrivateLink) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["cloudRegion"]; found {
+		err = json.Unmarshal(raw, &t.CloudRegion)
+		if err != nil {
+			return fmt.Errorf("error reading 'cloudRegion': %w", err)
+		}
+	}
+
+	if raw, found := object["connectionEndpoint"]; found {
+		err = json.Unmarshal(raw, &t.ConnectionEndpoint)
+		if err != nil {
+			return fmt.Errorf("error reading 'connectionEndpoint': %w", err)
+		}
+	}
+
+	if raw, found := object["endpoint"]; found {
+		err = json.Unmarshal(raw, &t.Endpoint)
+		if err != nil {
+			return fmt.Errorf("error reading 'endpoint': %w", err)
+		}
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &t.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+	}
+
+	if raw, found := object["port"]; found {
+		err = json.Unmarshal(raw, &t.Port)
+		if err != nil {
+			return fmt.Errorf("error reading 'port': %w", err)
+		}
+	}
+
+	if raw, found := object["privateLinkId"]; found {
+		err = json.Unmarshal(raw, &t.PrivateLinkId)
+		if err != nil {
+			return fmt.Errorf("error reading 'privateLinkId': %w", err)
+		}
+	}
+
+	if raw, found := object["region"]; found {
+		err = json.Unmarshal(raw, &t.Region)
+		if err != nil {
+			return fmt.Errorf("error reading 'region': %w", err)
+		}
+	}
+
+	return err
+}
+
 // AsLivekitRoomCompositeEgressRequest0 returns the union data inside the LivekitRoomCompositeEgressRequest as a LivekitRoomCompositeEgressRequest0
 func (t LivekitRoomCompositeEgressRequest) AsLivekitRoomCompositeEgressRequest0() (LivekitRoomCompositeEgressRequest0, error) {
 	var body LivekitRoomCompositeEgressRequest0
@@ -12654,6 +13436,132 @@ func (t *LivekitPublicapiAgentbuilderV1AgentConfigVariable) UnmarshalJSON(b []by
 	return err
 }
 
+// AsLivekitPublicapiAgentsV1Agent0 returns the union data inside the LivekitPublicapiAgentsV1Agent as a LivekitPublicapiAgentsV1Agent0
+func (t LivekitPublicapiAgentsV1Agent) AsLivekitPublicapiAgentsV1Agent0() (LivekitPublicapiAgentsV1Agent0, error) {
+	var body LivekitPublicapiAgentsV1Agent0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLivekitPublicapiAgentsV1Agent0 overwrites any union data inside the LivekitPublicapiAgentsV1Agent as the provided LivekitPublicapiAgentsV1Agent0
+func (t *LivekitPublicapiAgentsV1Agent) FromLivekitPublicapiAgentsV1Agent0(v LivekitPublicapiAgentsV1Agent0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLivekitPublicapiAgentsV1Agent0 performs a merge with any union data inside the LivekitPublicapiAgentsV1Agent, using the provided LivekitPublicapiAgentsV1Agent0
+func (t *LivekitPublicapiAgentsV1Agent) MergeLivekitPublicapiAgentsV1Agent0(v LivekitPublicapiAgentsV1Agent0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LivekitPublicapiAgentsV1Agent) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.AgentBuilderId != nil {
+		object["agentBuilderId"], err = json.Marshal(t.AgentBuilderId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'agentBuilderId': %w", err)
+		}
+	}
+
+	if t.AgentId != nil {
+		object["agentId"], err = json.Marshal(t.AgentId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'agentId': %w", err)
+		}
+	}
+
+	if t.AgentName != nil {
+		object["agentName"], err = json.Marshal(t.AgentName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'agentName': %w", err)
+		}
+	}
+
+	if t.Kind != nil {
+		object["kind"], err = json.Marshal(t.Kind)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'kind': %w", err)
+		}
+	}
+
+	if t.Status != nil {
+		object["status"], err = json.Marshal(t.Status)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'status': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *LivekitPublicapiAgentsV1Agent) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["agentBuilderId"]; found {
+		err = json.Unmarshal(raw, &t.AgentBuilderId)
+		if err != nil {
+			return fmt.Errorf("error reading 'agentBuilderId': %w", err)
+		}
+	}
+
+	if raw, found := object["agentId"]; found {
+		err = json.Unmarshal(raw, &t.AgentId)
+		if err != nil {
+			return fmt.Errorf("error reading 'agentId': %w", err)
+		}
+	}
+
+	if raw, found := object["agentName"]; found {
+		err = json.Unmarshal(raw, &t.AgentName)
+		if err != nil {
+			return fmt.Errorf("error reading 'agentName': %w", err)
+		}
+	}
+
+	if raw, found := object["kind"]; found {
+		err = json.Unmarshal(raw, &t.Kind)
+		if err != nil {
+			return fmt.Errorf("error reading 'kind': %w", err)
+		}
+	}
+
+	if raw, found := object["status"]; found {
+		err = json.Unmarshal(raw, &t.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+	}
+
+	return err
+}
+
 // AsLivekitPublicapiEvalsV1EvalDefinitionCriterionChoices0 returns the union data inside the LivekitPublicapiEvalsV1EvalDefinitionCriterion_Choices as a LivekitPublicapiEvalsV1EvalDefinitionCriterionChoices0
 func (t LivekitPublicapiEvalsV1EvalDefinitionCriterion_Choices) AsLivekitPublicapiEvalsV1EvalDefinitionCriterionChoices0() (LivekitPublicapiEvalsV1EvalDefinitionCriterionChoices0, error) {
 	var body LivekitPublicapiEvalsV1EvalDefinitionCriterionChoices0
@@ -13796,6 +14704,38 @@ type ClientInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/agent-builder/agents/{agentId}/code-url (the `AgentBuilderServiceGetAgentCodeURL` operationId).
 	AgentBuilderServiceGetAgentCodeURL(ctx context.Context, projectId string, agentId string, params *AgentBuilderServiceGetAgentCodeURLParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AgentBuilderServiceUpdateAgentSecretsWithBody UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an Agent Builder agent. The secrets that the
+	//  request does not name keep their values. The update makes no new version
+	//  and does not deploy the agent. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. To list the
+	//  secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+	//  the agent. A request that is not valid fails with `InvalidArgument` and a
+	//  `google.rpc.BadRequest` detail, with a field violation for each problem,
+	//  such as `set[0].name`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+	AgentBuilderServiceUpdateAgentSecretsWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentBuilderServiceUpdateAgentSecrets UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an Agent Builder agent. The secrets that the
+	//  request does not name keep their values. The update makes no new version
+	//  and does not deploy the agent. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. To list the
+	//  secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+	//  the agent. A request that is not valid fails with `InvalidArgument` and a
+	//  `google.rpc.BadRequest` detail, with a field violation for each problem,
+	//  such as `set[0].name`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+	AgentBuilderServiceUpdateAgentSecrets(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AgentBuilderServiceListAgentVersions ListAgentVersions
 	//
 	// Lists the versions of an Agent Builder agent, newest first, each with its
@@ -13833,6 +14773,15 @@ type ClientInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/agent-builder/agents/{agentId}:deploy (the `AgentBuilderServiceDeployAgent` operationId).
 	AgentBuilderServiceDeployAgent(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AgentServiceGetAgentClientSettings GetAgentClientSettings
+	//
+	// Returns the settings that a client reads before it creates or deploys an
+	//  agent on LiveKit Cloud, such as the regions where the project can deploy
+	//  an agent.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agent-client-settings (the `AgentServiceGetAgentClientSettings` operationId).
+	AgentServiceGetAgentClientSettings(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AnalyticsServiceGetAgentInsights Returns the agent insights of a project over a time range: the totals and
 	//  latencies of its agents, one item for each agent, and one item for each
 	//  model that the agents used. This is the data that the agent dashboards of
@@ -13852,6 +14801,252 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v0/projects/{projectId}/agent-insights (the `AnalyticsServiceGetAgentInsights` operationId).
 	AnalyticsServiceGetAgentInsights(ctx context.Context, projectId string, params *AnalyticsServiceGetAgentInsightsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceListAgents ListAgents
+	//
+	// Lists the agents of the project that run on LiveKit Cloud, in ID order,
+	//  with their deployments. The list does not include self-hosted agents. The
+	//  list is always one page.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents (the `AgentServiceListAgents` operationId).
+	AgentServiceListAgents(ctx context.Context, projectId string, params *AgentServiceListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceCreateAgentWithBody CreateAgent
+	//
+	// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+	//  deploy its code, call `DeployAgent`, upload the source, then call
+	//  `StartAgentBuild`. A project at an agent limit of its plan returns
+	//  `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+	AgentServiceCreateAgentWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceCreateAgent CreateAgent
+	//
+	// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+	//  deploy its code, call `DeployAgent`, upload the source, then call
+	//  `StartAgentBuild`. A project at an agent limit of its plan returns
+	//  `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+	AgentServiceCreateAgent(ctx context.Context, projectId string, body AgentServiceCreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceDeleteAgent DeleteAgent
+	//
+	// Deletes an agent that runs on LiveKit Cloud, with all of its deployments
+	//  and versions, or deletes one deployment of it. An agent or a deployment
+	//  that is not in the project returns `NotFound`. An Agent Builder agent
+	//  returns `FailedPrecondition`: delete it with
+	//  `AgentBuilderService.DeleteAgent`.
+	//
+	// Corresponds with DELETE /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceDeleteAgent` operationId).
+	AgentServiceDeleteAgent(ctx context.Context, projectId string, agentId string, params *AgentServiceDeleteAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceGetAgent GetAgent
+	//
+	// Returns an agent of the project that runs on LiveKit Cloud, with its
+	//  deployments. It does not return self-hosted agents. An agent that is not in
+	//  the project returns `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
+	AgentServiceGetAgent(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceListAgentSecrets ListAgentSecrets
+	//
+	// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
+	//  Returns the names, kinds and times of the secrets, never their values.
+	//  The list is always one page. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceListAgentSecrets` operationId).
+	AgentServiceListAgentSecrets(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentSecretsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceUpdateAgentSecretsWithBody UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+	//  secrets that the request does not name keep their values. Updating
+	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
+	//  a secret value. A request that is not valid fails with `InvalidArgument`
+	//  and a `google.rpc.BadRequest` detail, with a field violation for each
+	//  problem, such as `set[0].name`. An Agent Builder agent returns
+	//  `FailedPrecondition`: update its secrets with
+	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+	AgentServiceUpdateAgentSecretsWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceUpdateAgentSecrets UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+	//  secrets that the request does not name keep their values. Updating
+	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
+	//  a secret value. A request that is not valid fails with `InvalidArgument`
+	//  and a `google.rpc.BadRequest` detail, with a field violation for each
+	//  problem, such as `set[0].name`. An Agent Builder agent returns
+	//  `FailedPrecondition`: update its secrets with
+	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+	AgentServiceUpdateAgentSecrets(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceListAgentVersions ListAgentVersions
+	//
+	// Lists the versions of an agent that runs on LiveKit Cloud, newest first.
+	//  Each deploy makes a version. The list is always one page. An agent that
+	//  is not in the project returns `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions (the `AgentServiceListAgentVersions` operationId).
+	AgentServiceListAgentVersions(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceGetAgentBuildLog GetAgentBuildLog
+	//
+	// Returns the build log of a version of an agent that runs on LiveKit
+	//  Cloud. The log exists after the build ends. A version that is still
+	//  building, or that has no build log, returns `NotFound`. An agent that is
+	//  not in the project returns `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions/{version}/build-log (the `AgentServiceGetAgentBuildLog` operationId).
+	AgentServiceGetAgentBuildLog(ctx context.Context, projectId string, agentId string, version string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceDeployAgentWithBody DeployAgent
+	//
+	// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+	//  Returns where to upload the source, and the tag of the version that the
+	//  build makes. Upload the source, then call `StartAgentBuild` with `tag`
+	//  and the same `deployment`. A deployment that runs a version continues
+	//  to run it until the build succeeds. From this call until a build ends,
+	//  the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+	//  for the production deployment. It stays Building until you call
+	//  `StartAgentBuild`: when the upload fails, call `DeployAgent` and
+	//  `StartAgentBuild` again. An Agent Builder agent returns
+	//  `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+	AgentServiceDeployAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceDeployAgent DeployAgent
+	//
+	// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+	//  Returns where to upload the source, and the tag of the version that the
+	//  build makes. Upload the source, then call `StartAgentBuild` with `tag`
+	//  and the same `deployment`. A deployment that runs a version continues
+	//  to run it until the build succeeds. From this call until a build ends,
+	//  the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+	//  for the production deployment. It stays Building until you call
+	//  `StartAgentBuild`: when the upload fails, call `DeployAgent` and
+	//  `StartAgentBuild` again. An Agent Builder agent returns
+	//  `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+	AgentServiceDeployAgent(ctx context.Context, projectId string, agentId string, body AgentServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServicePromoteAgentWithBody PromoteAgent
+	//
+	// Promotes the version that a deployment of an agent runs to the
+	//  production deployment. A deployment that the agent does not have returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+	AgentServicePromoteAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServicePromoteAgent PromoteAgent
+	//
+	// Promotes the version that a deployment of an agent runs to the
+	//  production deployment. A deployment that the agent does not have returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+	AgentServicePromoteAgent(ctx context.Context, projectId string, agentId string, body AgentServicePromoteAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceRestartAgent RestartAgent
+	//
+	// Restarts an agent that runs on LiveKit Cloud. The agent keeps its
+	//  version and its secrets. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`, because
+	//  the API cannot restart it.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:restart (the `AgentServiceRestartAgent` operationId).
+	AgentServiceRestartAgent(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceRollbackAgentWithBody RollbackAgent
+	//
+	// Puts another version of an agent on its production deployment, such as
+	//  an earlier version. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+	//  another version of it, call `AgentBuilderService.DeployAgent` with that
+	//  version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+	AgentServiceRollbackAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceRollbackAgent RollbackAgent
+	//
+	// Puts another version of an agent on its production deployment, such as
+	//  an earlier version. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+	//  another version of it, call `AgentBuilderService.DeployAgent` with that
+	//  version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+	AgentServiceRollbackAgent(ctx context.Context, projectId string, agentId string, body AgentServiceRollbackAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceStartAgentBuildWithBody StartAgentBuild
+	//
+	// Builds the source that you uploaded after `DeployAgent` as a new version
+	//  of the agent, and deploys the version when the build succeeds. Returns
+	//  when the build is queued, and the build continues after that. To follow
+	//  it, poll `ListAgentVersions` until the version with `tag` has the status
+	//  `Available` or `Failed`, or until the deployment no longer builds, as
+	//  `GetAgent` shows: some builds end without a version, such as a build that
+	//  a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+	//  When the version exists, read its log with `GetAgentBuildLog`. Too
+	//  many builds in a short time return `ResourceExhausted`: try again later.
+	//  A build that does not start returns `FailedPrecondition`: call
+	//  `DeployAgent` again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+	AgentServiceStartAgentBuildWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceStartAgentBuild StartAgentBuild
+	//
+	// Builds the source that you uploaded after `DeployAgent` as a new version
+	//  of the agent, and deploys the version when the build succeeds. Returns
+	//  when the build is queued, and the build continues after that. To follow
+	//  it, poll `ListAgentVersions` until the version with `tag` has the status
+	//  `Available` or `Failed`, or until the deployment no longer builds, as
+	//  `GetAgent` shows: some builds end without a version, such as a build that
+	//  a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+	//  When the version exists, read its log with `GetAgentBuildLog`. Too
+	//  many builds in a short time return `ResourceExhausted`: try again later.
+	//  A build that does not start returns `FailedPrecondition`: call
+	//  `DeployAgent` again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+	AgentServiceStartAgentBuild(ctx context.Context, projectId string, agentId string, body AgentServiceStartAgentBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EvalServiceGetEvalDefaults GetEvalDefaults
 	//
@@ -13902,7 +15097,10 @@ type ClientInterface interface {
 	//
 	//  Errors: a range longer than 60 days, a range whose `startTime` is not
 	//  before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`.
+	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+	//  filter that counts no sessions while user data recording is off returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit scores
+	//  a session only from its recording.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/eval-results (the `AnalyticsServiceGetEvalResults` operationId).
 	AnalyticsServiceGetEvalResults(ctx context.Context, projectId string, params *AnalyticsServiceGetEvalResultsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14492,6 +15690,57 @@ type ClientInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/phone-numbers:search (the `TelephonyServiceSearchPhoneNumbers` operationId).
 	TelephonyServiceSearchPhoneNumbers(ctx context.Context, projectId string, params *TelephonyServiceSearchPhoneNumbersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AgentServiceListPrivateLinks ListPrivateLinks
+	//
+	// Lists the private links of the project, in name order, with the health
+	//  of each one. The list is always one page.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/private-links (the `AgentServiceListPrivateLinks` operationId).
+	AgentServiceListPrivateLinks(ctx context.Context, projectId string, params *AgentServiceListPrivateLinksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceCreatePrivateLinkWithBody CreatePrivateLink
+	//
+	// Creates a private link from the agents of the project in a LiveKit Cloud
+	//  region to a service in your AWS or Azure network. Agents reach the
+	//  service at the `connectionEndpoint` of the link. A project that has the
+	//  maximum number of private links in the region, or a cloud region where
+	//  private links are not available, returns `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+	AgentServiceCreatePrivateLinkWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceCreatePrivateLink CreatePrivateLink
+	//
+	// Creates a private link from the agents of the project in a LiveKit Cloud
+	//  region to a service in your AWS or Azure network. Agents reach the
+	//  service at the `connectionEndpoint` of the link. A project that has the
+	//  maximum number of private links in the region, or a cloud region where
+	//  private links are not available, returns `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+	AgentServiceCreatePrivateLink(ctx context.Context, projectId string, body AgentServiceCreatePrivateLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceDeletePrivateLink DeletePrivateLink
+	//
+	// Deletes a private link of the project. Agents can no longer reach the
+	//  service through it. A private link that is not in the project returns
+	//  `NotFound`. Deleting a private link a second time succeeds.
+	//
+	// Corresponds with DELETE /v0/projects/{projectId}/private-links/{privateLinkId} (the `AgentServiceDeletePrivateLink` operationId).
+	AgentServiceDeletePrivateLink(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceGetPrivateLinkStatus GetPrivateLinkStatus
+	//
+	// Returns the health of a private link of the project. A private link that
+	//  is not in the project returns `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/private-links/{privateLinkId}/status (the `AgentServiceGetPrivateLinkStatus` operationId).
+	AgentServiceGetPrivateLinkStatus(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SimulationServiceGenerateScenarioFromSessionWithBody GenerateScenarioFromSession
 	//
 	// Generates a scenario (label, instructions, and expectations) from a
@@ -14539,7 +15788,10 @@ type ClientInterface interface {
 	//
 	//  Errors: a range longer than 60 days, a range whose `startTime` is not
 	//  before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`.
+	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+	//  filter that counts no sessions while user data recording is off returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit labels
+	//  a session only from its recording.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/session-label-results (the `AnalyticsServiceGetSessionLabelResults` operationId).
 	AnalyticsServiceGetSessionLabelResults(ctx context.Context, projectId string, params *AnalyticsServiceGetSessionLabelResultsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -16079,6 +17331,60 @@ func (c *Client) AgentBuilderServiceGetAgentCodeURL(ctx context.Context, project
 	return c.Client.Do(req)
 }
 
+// AgentBuilderServiceUpdateAgentSecretsWithBody UpdateAgentSecrets
+//
+// Sets and removes secrets of an Agent Builder agent. The secrets that the
+//
+//	request does not name keep their values. The update makes no new version
+//	and does not deploy the agent. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. To list the
+//	secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+//	the agent. A request that is not valid fails with `InvalidArgument` and a
+//	`google.rpc.BadRequest` detail, with a field violation for each problem,
+//	such as `set[0].name`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+func (c *Client) AgentBuilderServiceUpdateAgentSecretsWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentBuilderServiceUpdateAgentSecretsRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentBuilderServiceUpdateAgentSecrets UpdateAgentSecrets
+//
+// Sets and removes secrets of an Agent Builder agent. The secrets that the
+//
+//	request does not name keep their values. The update makes no new version
+//	and does not deploy the agent. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. To list the
+//	secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+//	the agent. A request that is not valid fails with `InvalidArgument` and a
+//	`google.rpc.BadRequest` detail, with a field violation for each problem,
+//	such as `set[0].name`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+func (c *Client) AgentBuilderServiceUpdateAgentSecrets(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentBuilderServiceUpdateAgentSecretsRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AgentBuilderServiceListAgentVersions ListAgentVersions
 //
 // Lists the versions of an Agent Builder agent, newest first, each with its
@@ -16149,6 +17455,26 @@ func (c *Client) AgentBuilderServiceDeployAgent(ctx context.Context, projectId s
 	return c.Client.Do(req)
 }
 
+// AgentServiceGetAgentClientSettings GetAgentClientSettings
+//
+// Returns the settings that a client reads before it creates or deploys an
+//
+//	agent on LiveKit Cloud, such as the regions where the project can deploy
+//	an agent.
+//
+// Corresponds with GET /v0/projects/{projectId}/agent-client-settings (the `AgentServiceGetAgentClientSettings` operationId).
+func (c *Client) AgentServiceGetAgentClientSettings(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetAgentClientSettingsRequest(c.Server, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AnalyticsServiceGetAgentInsights Returns the agent insights of a project over a time range: the totals and
 //
 //	latencies of its agents, one item for each agent, and one item for each
@@ -16171,6 +17497,461 @@ func (c *Client) AgentBuilderServiceDeployAgent(ctx context.Context, projectId s
 // Corresponds with GET /v0/projects/{projectId}/agent-insights (the `AnalyticsServiceGetAgentInsights` operationId).
 func (c *Client) AnalyticsServiceGetAgentInsights(ctx context.Context, projectId string, params *AnalyticsServiceGetAgentInsightsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAnalyticsServiceGetAgentInsightsRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceListAgents ListAgents
+//
+// Lists the agents of the project that run on LiveKit Cloud, in ID order,
+//
+//	with their deployments. The list does not include self-hosted agents. The
+//	list is always one page.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents (the `AgentServiceListAgents` operationId).
+func (c *Client) AgentServiceListAgents(ctx context.Context, projectId string, params *AgentServiceListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceListAgentsRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceCreateAgentWithBody CreateAgent
+//
+// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+//
+//	deploy its code, call `DeployAgent`, upload the source, then call
+//	`StartAgentBuild`. A project at an agent limit of its plan returns
+//	`FailedPrecondition`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+func (c *Client) AgentServiceCreateAgentWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceCreateAgentRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceCreateAgent CreateAgent
+//
+// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+//
+//	deploy its code, call `DeployAgent`, upload the source, then call
+//	`StartAgentBuild`. A project at an agent limit of its plan returns
+//	`FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+func (c *Client) AgentServiceCreateAgent(ctx context.Context, projectId string, body AgentServiceCreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceCreateAgentRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceDeleteAgent DeleteAgent
+//
+// Deletes an agent that runs on LiveKit Cloud, with all of its deployments
+//
+//	and versions, or deletes one deployment of it. An agent or a deployment
+//	that is not in the project returns `NotFound`. An Agent Builder agent
+//	returns `FailedPrecondition`: delete it with
+//	`AgentBuilderService.DeleteAgent`.
+//
+// Corresponds with DELETE /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceDeleteAgent` operationId).
+func (c *Client) AgentServiceDeleteAgent(ctx context.Context, projectId string, agentId string, params *AgentServiceDeleteAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceDeleteAgentRequest(c.Server, projectId, agentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceGetAgent GetAgent
+//
+// Returns an agent of the project that runs on LiveKit Cloud, with its
+//
+//	deployments. It does not return self-hosted agents. An agent that is not in
+//	the project returns `NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
+func (c *Client) AgentServiceGetAgent(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetAgentRequest(c.Server, projectId, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceListAgentSecrets ListAgentSecrets
+//
+// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
+//
+//	Returns the names, kinds and times of the secrets, never their values.
+//	The list is always one page. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceListAgentSecrets` operationId).
+func (c *Client) AgentServiceListAgentSecrets(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentSecretsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceListAgentSecretsRequest(c.Server, projectId, agentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceUpdateAgentSecretsWithBody UpdateAgentSecrets
+//
+// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+//
+//	secrets that the request does not name keep their values. Updating
+//	secrets restarts the agent, as `RestartAgent` does. The API never returns
+//	a secret value. A request that is not valid fails with `InvalidArgument`
+//	and a `google.rpc.BadRequest` detail, with a field violation for each
+//	problem, such as `set[0].name`. An Agent Builder agent returns
+//	`FailedPrecondition`: update its secrets with
+//	`AgentBuilderService.UpdateAgentSecrets`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+func (c *Client) AgentServiceUpdateAgentSecretsWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceUpdateAgentSecretsRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceUpdateAgentSecrets UpdateAgentSecrets
+//
+// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+//
+//	secrets that the request does not name keep their values. Updating
+//	secrets restarts the agent, as `RestartAgent` does. The API never returns
+//	a secret value. A request that is not valid fails with `InvalidArgument`
+//	and a `google.rpc.BadRequest` detail, with a field violation for each
+//	problem, such as `set[0].name`. An Agent Builder agent returns
+//	`FailedPrecondition`: update its secrets with
+//	`AgentBuilderService.UpdateAgentSecrets`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+func (c *Client) AgentServiceUpdateAgentSecrets(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceUpdateAgentSecretsRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceListAgentVersions ListAgentVersions
+//
+// Lists the versions of an agent that runs on LiveKit Cloud, newest first.
+//
+//	Each deploy makes a version. The list is always one page. An agent that
+//	is not in the project returns `NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions (the `AgentServiceListAgentVersions` operationId).
+func (c *Client) AgentServiceListAgentVersions(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceListAgentVersionsRequest(c.Server, projectId, agentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceGetAgentBuildLog GetAgentBuildLog
+//
+// Returns the build log of a version of an agent that runs on LiveKit
+//
+//	Cloud. The log exists after the build ends. A version that is still
+//	building, or that has no build log, returns `NotFound`. An agent that is
+//	not in the project returns `NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions/{version}/build-log (the `AgentServiceGetAgentBuildLog` operationId).
+func (c *Client) AgentServiceGetAgentBuildLog(ctx context.Context, projectId string, agentId string, version string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetAgentBuildLogRequest(c.Server, projectId, agentId, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceDeployAgentWithBody DeployAgent
+//
+// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+//
+//	Returns where to upload the source, and the tag of the version that the
+//	build makes. Upload the source, then call `StartAgentBuild` with `tag`
+//	and the same `deployment`. A deployment that runs a version continues
+//	to run it until the build succeeds. From this call until a build ends,
+//	the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+//	for the production deployment. It stays Building until you call
+//	`StartAgentBuild`: when the upload fails, call `DeployAgent` and
+//	`StartAgentBuild` again. An Agent Builder agent returns
+//	`FailedPrecondition`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+func (c *Client) AgentServiceDeployAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceDeployAgentRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceDeployAgent DeployAgent
+//
+// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+//
+//	Returns where to upload the source, and the tag of the version that the
+//	build makes. Upload the source, then call `StartAgentBuild` with `tag`
+//	and the same `deployment`. A deployment that runs a version continues
+//	to run it until the build succeeds. From this call until a build ends,
+//	the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+//	for the production deployment. It stays Building until you call
+//	`StartAgentBuild`: when the upload fails, call `DeployAgent` and
+//	`StartAgentBuild` again. An Agent Builder agent returns
+//	`FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+func (c *Client) AgentServiceDeployAgent(ctx context.Context, projectId string, agentId string, body AgentServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceDeployAgentRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServicePromoteAgentWithBody PromoteAgent
+//
+// Promotes the version that a deployment of an agent runs to the
+//
+//	production deployment. A deployment that the agent does not have returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+func (c *Client) AgentServicePromoteAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServicePromoteAgentRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServicePromoteAgent PromoteAgent
+//
+// Promotes the version that a deployment of an agent runs to the
+//
+//	production deployment. A deployment that the agent does not have returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+func (c *Client) AgentServicePromoteAgent(ctx context.Context, projectId string, agentId string, body AgentServicePromoteAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServicePromoteAgentRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceRestartAgent RestartAgent
+//
+// Restarts an agent that runs on LiveKit Cloud. The agent keeps its
+//
+//	version and its secrets. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`, because
+//	the API cannot restart it.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:restart (the `AgentServiceRestartAgent` operationId).
+func (c *Client) AgentServiceRestartAgent(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceRestartAgentRequest(c.Server, projectId, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceRollbackAgentWithBody RollbackAgent
+//
+// Puts another version of an agent on its production deployment, such as
+//
+//	an earlier version. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+//	another version of it, call `AgentBuilderService.DeployAgent` with that
+//	version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+func (c *Client) AgentServiceRollbackAgentWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceRollbackAgentRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceRollbackAgent RollbackAgent
+//
+// Puts another version of an agent on its production deployment, such as
+//
+//	an earlier version. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+//	another version of it, call `AgentBuilderService.DeployAgent` with that
+//	version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+func (c *Client) AgentServiceRollbackAgent(ctx context.Context, projectId string, agentId string, body AgentServiceRollbackAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceRollbackAgentRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceStartAgentBuildWithBody StartAgentBuild
+//
+// Builds the source that you uploaded after `DeployAgent` as a new version
+//
+//	of the agent, and deploys the version when the build succeeds. Returns
+//	when the build is queued, and the build continues after that. To follow
+//	it, poll `ListAgentVersions` until the version with `tag` has the status
+//	`Available` or `Failed`, or until the deployment no longer builds, as
+//	`GetAgent` shows: some builds end without a version, such as a build that
+//	a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+//	When the version exists, read its log with `GetAgentBuildLog`. Too
+//	many builds in a short time return `ResourceExhausted`: try again later.
+//	A build that does not start returns `FailedPrecondition`: call
+//	`DeployAgent` again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+func (c *Client) AgentServiceStartAgentBuildWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceStartAgentBuildRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceStartAgentBuild StartAgentBuild
+//
+// Builds the source that you uploaded after `DeployAgent` as a new version
+//
+//	of the agent, and deploys the version when the build succeeds. Returns
+//	when the build is queued, and the build continues after that. To follow
+//	it, poll `ListAgentVersions` until the version with `tag` has the status
+//	`Available` or `Failed`, or until the deployment no longer builds, as
+//	`GetAgent` shows: some builds end without a version, such as a build that
+//	a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+//	When the version exists, read its log with `GetAgentBuildLog`. Too
+//	many builds in a short time return `ResourceExhausted`: try again later.
+//	A build that does not start returns `FailedPrecondition`: call
+//	`DeployAgent` again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+func (c *Client) AgentServiceStartAgentBuild(ctx context.Context, projectId string, agentId string, body AgentServiceStartAgentBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceStartAgentBuildRequest(c.Server, projectId, agentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16267,7 +18048,10 @@ func (c *Client) EvalServiceUpdateEvalDefaults(ctx context.Context, projectId st
 //
 //	Errors: a range longer than 60 days, a range whose `startTime` is not
 //	before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-//	`intentIds`, or `outcomeIds` returns `InvalidArgument`.
+//	`intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+//	filter that counts no sessions while user data recording is off returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit scores
+//	a session only from its recording.
 //
 // Corresponds with GET /v0/projects/{projectId}/eval-results (the `AnalyticsServiceGetEvalResults` operationId).
 func (c *Client) AnalyticsServiceGetEvalResults(ctx context.Context, projectId string, params *AnalyticsServiceGetEvalResultsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -17396,6 +19180,112 @@ func (c *Client) TelephonyServiceSearchPhoneNumbers(ctx context.Context, project
 	return c.Client.Do(req)
 }
 
+// AgentServiceListPrivateLinks ListPrivateLinks
+//
+// Lists the private links of the project, in name order, with the health
+//
+//	of each one. The list is always one page.
+//
+// Corresponds with GET /v0/projects/{projectId}/private-links (the `AgentServiceListPrivateLinks` operationId).
+func (c *Client) AgentServiceListPrivateLinks(ctx context.Context, projectId string, params *AgentServiceListPrivateLinksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceListPrivateLinksRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceCreatePrivateLinkWithBody CreatePrivateLink
+//
+// Creates a private link from the agents of the project in a LiveKit Cloud
+//
+//	region to a service in your AWS or Azure network. Agents reach the
+//	service at the `connectionEndpoint` of the link. A project that has the
+//	maximum number of private links in the region, or a cloud region where
+//	private links are not available, returns `FailedPrecondition`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+func (c *Client) AgentServiceCreatePrivateLinkWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceCreatePrivateLinkRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceCreatePrivateLink CreatePrivateLink
+//
+// Creates a private link from the agents of the project in a LiveKit Cloud
+//
+//	region to a service in your AWS or Azure network. Agents reach the
+//	service at the `connectionEndpoint` of the link. A project that has the
+//	maximum number of private links in the region, or a cloud region where
+//	private links are not available, returns `FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+func (c *Client) AgentServiceCreatePrivateLink(ctx context.Context, projectId string, body AgentServiceCreatePrivateLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceCreatePrivateLinkRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceDeletePrivateLink DeletePrivateLink
+//
+// Deletes a private link of the project. Agents can no longer reach the
+//
+//	service through it. A private link that is not in the project returns
+//	`NotFound`. Deleting a private link a second time succeeds.
+//
+// Corresponds with DELETE /v0/projects/{projectId}/private-links/{privateLinkId} (the `AgentServiceDeletePrivateLink` operationId).
+func (c *Client) AgentServiceDeletePrivateLink(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceDeletePrivateLinkRequest(c.Server, projectId, privateLinkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceGetPrivateLinkStatus GetPrivateLinkStatus
+//
+// Returns the health of a private link of the project. A private link that
+//
+//	is not in the project returns `NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/private-links/{privateLinkId}/status (the `AgentServiceGetPrivateLinkStatus` operationId).
+func (c *Client) AgentServiceGetPrivateLinkStatus(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetPrivateLinkStatusRequest(c.Server, projectId, privateLinkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SimulationServiceGenerateScenarioFromSessionWithBody GenerateScenarioFromSession
 //
 // Generates a scenario (label, instructions, and expectations) from a
@@ -17467,7 +19357,10 @@ func (c *Client) SimulationServiceGenerateScenarioFromSession(ctx context.Contex
 //
 //	Errors: a range longer than 60 days, a range whose `startTime` is not
 //	before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-//	`intentIds`, or `outcomeIds` returns `InvalidArgument`.
+//	`intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+//	filter that counts no sessions while user data recording is off returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit labels
+//	a session only from its recording.
 //
 // Corresponds with GET /v0/projects/{projectId}/session-label-results (the `AnalyticsServiceGetSessionLabelResults` operationId).
 func (c *Client) AnalyticsServiceGetSessionLabelResults(ctx context.Context, projectId string, params *AnalyticsServiceGetSessionLabelResultsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -20256,6 +22149,60 @@ func NewAgentBuilderServiceGetAgentCodeURLRequest(server string, projectId strin
 	return req, nil
 }
 
+// NewAgentBuilderServiceUpdateAgentSecretsRequest calls the generic AgentBuilderServiceUpdateAgentSecrets builder with application/json body
+func NewAgentBuilderServiceUpdateAgentSecretsRequest(server string, projectId string, agentId string, body AgentBuilderServiceUpdateAgentSecretsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentBuilderServiceUpdateAgentSecretsRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentBuilderServiceUpdateAgentSecretsRequestWithBody constructs an http.Request for the AgentBuilderServiceUpdateAgentSecrets method, with any body, and a specified content type
+func NewAgentBuilderServiceUpdateAgentSecretsRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agent-builder/agents/%s/secrets", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAgentBuilderServiceListAgentVersionsRequest constructs an http.Request for the AgentBuilderServiceListAgentVersions method
 func NewAgentBuilderServiceListAgentVersionsRequest(server string, projectId string, agentId string, params *AgentBuilderServiceListAgentVersionsParams) (*http.Request, error) {
 	var err error
@@ -20390,6 +22337,40 @@ func NewAgentBuilderServiceDeployAgentRequestWithBody(server string, projectId s
 	return req, nil
 }
 
+// NewAgentServiceGetAgentClientSettingsRequest constructs an http.Request for the AgentServiceGetAgentClientSettings method
+func NewAgentServiceGetAgentClientSettingsRequest(server string, projectId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agent-client-settings", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAnalyticsServiceGetAgentInsightsRequest constructs an http.Request for the AnalyticsServiceGetAgentInsights method
 func NewAnalyticsServiceGetAgentInsightsRequest(server string, projectId string, params *AnalyticsServiceGetAgentInsightsParams) (*http.Request, error) {
 	var err error
@@ -20483,6 +22464,754 @@ func NewAnalyticsServiceGetAgentInsightsRequest(server string, projectId string,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAgentServiceListAgentsRequest constructs an http.Request for the AgentServiceListAgents method
+func NewAgentServiceListAgentsRequest(server string, projectId string, params *AgentServiceListAgentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceCreateAgentRequest calls the generic AgentServiceCreateAgent builder with application/json body
+func NewAgentServiceCreateAgentRequest(server string, projectId string, body AgentServiceCreateAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceCreateAgentRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewAgentServiceCreateAgentRequestWithBody constructs an http.Request for the AgentServiceCreateAgent method, with any body, and a specified content type
+func NewAgentServiceCreateAgentRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServiceDeleteAgentRequest constructs an http.Request for the AgentServiceDeleteAgent method
+func NewAgentServiceDeleteAgentRequest(server string, projectId string, agentId string, params *AgentServiceDeleteAgentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Deployment != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "deployment", *params.Deployment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceGetAgentRequest constructs an http.Request for the AgentServiceGetAgent method
+func NewAgentServiceGetAgentRequest(server string, projectId string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceListAgentSecretsRequest constructs an http.Request for the AgentServiceListAgentSecrets method
+func NewAgentServiceListAgentSecretsRequest(server string, projectId string, agentId string, params *AgentServiceListAgentSecretsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/secrets", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceUpdateAgentSecretsRequest calls the generic AgentServiceUpdateAgentSecrets builder with application/json body
+func NewAgentServiceUpdateAgentSecretsRequest(server string, projectId string, agentId string, body AgentServiceUpdateAgentSecretsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceUpdateAgentSecretsRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServiceUpdateAgentSecretsRequestWithBody constructs an http.Request for the AgentServiceUpdateAgentSecrets method, with any body, and a specified content type
+func NewAgentServiceUpdateAgentSecretsRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/secrets", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServiceListAgentVersionsRequest constructs an http.Request for the AgentServiceListAgentVersions method
+func NewAgentServiceListAgentVersionsRequest(server string, projectId string, agentId string, params *AgentServiceListAgentVersionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/versions", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceGetAgentBuildLogRequest constructs an http.Request for the AgentServiceGetAgentBuildLog method
+func NewAgentServiceGetAgentBuildLogRequest(server string, projectId string, agentId string, version string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/versions/%s/build-log", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceDeployAgentRequest calls the generic AgentServiceDeployAgent builder with application/json body
+func NewAgentServiceDeployAgentRequest(server string, projectId string, agentId string, body AgentServiceDeployAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceDeployAgentRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServiceDeployAgentRequestWithBody constructs an http.Request for the AgentServiceDeployAgent method, with any body, and a specified content type
+func NewAgentServiceDeployAgentRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s:deploy", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServicePromoteAgentRequest calls the generic AgentServicePromoteAgent builder with application/json body
+func NewAgentServicePromoteAgentRequest(server string, projectId string, agentId string, body AgentServicePromoteAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServicePromoteAgentRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServicePromoteAgentRequestWithBody constructs an http.Request for the AgentServicePromoteAgent method, with any body, and a specified content type
+func NewAgentServicePromoteAgentRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s:promote", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServiceRestartAgentRequest constructs an http.Request for the AgentServiceRestartAgent method
+func NewAgentServiceRestartAgentRequest(server string, projectId string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s:restart", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceRollbackAgentRequest calls the generic AgentServiceRollbackAgent builder with application/json body
+func NewAgentServiceRollbackAgentRequest(server string, projectId string, agentId string, body AgentServiceRollbackAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceRollbackAgentRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServiceRollbackAgentRequestWithBody constructs an http.Request for the AgentServiceRollbackAgent method, with any body, and a specified content type
+func NewAgentServiceRollbackAgentRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s:rollback", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServiceStartAgentBuildRequest calls the generic AgentServiceStartAgentBuild builder with application/json body
+func NewAgentServiceStartAgentBuildRequest(server string, projectId string, agentId string, body AgentServiceStartAgentBuildJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceStartAgentBuildRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServiceStartAgentBuildRequestWithBody constructs an http.Request for the AgentServiceStartAgentBuild method, with any body, and a specified content type
+func NewAgentServiceStartAgentBuildRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s:startBuild", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -23091,6 +25820,208 @@ func NewTelephonyServiceSearchPhoneNumbersRequest(server string, projectId strin
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceListPrivateLinksRequest constructs an http.Request for the AgentServiceListPrivateLinks method
+func NewAgentServiceListPrivateLinksRequest(server string, projectId string, params *AgentServiceListPrivateLinksParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/private-links", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceCreatePrivateLinkRequest calls the generic AgentServiceCreatePrivateLink builder with application/json body
+func NewAgentServiceCreatePrivateLinkRequest(server string, projectId string, body AgentServiceCreatePrivateLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceCreatePrivateLinkRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewAgentServiceCreatePrivateLinkRequestWithBody constructs an http.Request for the AgentServiceCreatePrivateLink method, with any body, and a specified content type
+func NewAgentServiceCreatePrivateLinkRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/private-links", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAgentServiceDeletePrivateLinkRequest constructs an http.Request for the AgentServiceDeletePrivateLink method
+func NewAgentServiceDeletePrivateLinkRequest(server string, projectId string, privateLinkId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "privateLinkId", privateLinkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/private-links/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceGetPrivateLinkStatusRequest constructs an http.Request for the AgentServiceGetPrivateLinkStatus method
+func NewAgentServiceGetPrivateLinkStatusRequest(server string, projectId string, privateLinkId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "privateLinkId", privateLinkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/private-links/%s/status", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -27675,6 +30606,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/agent-builder/agents/{agentId}/code-url (the `AgentBuilderServiceGetAgentCodeURL` operationId).
 	AgentBuilderServiceGetAgentCodeURLWithResponse(ctx context.Context, projectId string, agentId string, params *AgentBuilderServiceGetAgentCodeURLParams, reqEditors ...RequestEditorFn) (*AgentBuilderServiceGetAgentCodeURLResponse, error)
 
+	// AgentBuilderServiceUpdateAgentSecretsWithBodyWithResponse UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an Agent Builder agent. The secrets that the
+	//  request does not name keep their values. The update makes no new version
+	//  and does not deploy the agent. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. To list the
+	//  secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+	//  the agent. A request that is not valid fails with `InvalidArgument` and a
+	//  `google.rpc.BadRequest` detail, with a field violation for each problem,
+	//  such as `set[0].name`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+	AgentBuilderServiceUpdateAgentSecretsWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentBuilderServiceUpdateAgentSecretsResponse, error)
+
+	// AgentBuilderServiceUpdateAgentSecretsWithResponse UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an Agent Builder agent. The secrets that the
+	//  request does not name keep their values. The update makes no new version
+	//  and does not deploy the agent. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. To list the
+	//  secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+	//  the agent. A request that is not valid fails with `InvalidArgument` and a
+	//  `google.rpc.BadRequest` detail, with a field violation for each problem,
+	//  such as `set[0].name`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+	AgentBuilderServiceUpdateAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentBuilderServiceUpdateAgentSecretsResponse, error)
+
 	// AgentBuilderServiceListAgentVersionsWithResponse ListAgentVersions
 	//
 	// Lists the versions of an Agent Builder agent, newest first, each with its
@@ -27714,6 +30677,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/agent-builder/agents/{agentId}:deploy (the `AgentBuilderServiceDeployAgent` operationId).
 	AgentBuilderServiceDeployAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentBuilderServiceDeployAgentResponse, error)
 
+	// AgentServiceGetAgentClientSettingsWithResponse GetAgentClientSettings
+	//
+	// Returns the settings that a client reads before it creates or deploys an
+	//  agent on LiveKit Cloud, such as the regions where the project can deploy
+	//  an agent.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agent-client-settings (the `AgentServiceGetAgentClientSettings` operationId).
+	AgentServiceGetAgentClientSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentClientSettingsResponse, error)
+
 	// AnalyticsServiceGetAgentInsightsWithResponse Returns the agent insights of a project over a time range: the totals and
 	//  latencies of its agents, one item for each agent, and one item for each
 	//  model that the agents used. This is the data that the agent dashboards of
@@ -27735,6 +30709,266 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v0/projects/{projectId}/agent-insights (the `AnalyticsServiceGetAgentInsights` operationId).
 	AnalyticsServiceGetAgentInsightsWithResponse(ctx context.Context, projectId string, params *AnalyticsServiceGetAgentInsightsParams, reqEditors ...RequestEditorFn) (*AnalyticsServiceGetAgentInsightsResponse, error)
+
+	// AgentServiceListAgentsWithResponse ListAgents
+	//
+	// Lists the agents of the project that run on LiveKit Cloud, in ID order,
+	//  with their deployments. The list does not include self-hosted agents. The
+	//  list is always one page.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents (the `AgentServiceListAgents` operationId).
+	AgentServiceListAgentsWithResponse(ctx context.Context, projectId string, params *AgentServiceListAgentsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentsResponse, error)
+
+	// AgentServiceCreateAgentWithBodyWithResponse CreateAgent
+	//
+	// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+	//  deploy its code, call `DeployAgent`, upload the source, then call
+	//  `StartAgentBuild`. A project at an agent limit of its plan returns
+	//  `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+	AgentServiceCreateAgentWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceCreateAgentResponse, error)
+
+	// AgentServiceCreateAgentWithResponse CreateAgent
+	//
+	// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+	//  deploy its code, call `DeployAgent`, upload the source, then call
+	//  `StartAgentBuild`. A project at an agent limit of its plan returns
+	//  `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+	AgentServiceCreateAgentWithResponse(ctx context.Context, projectId string, body AgentServiceCreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceCreateAgentResponse, error)
+
+	// AgentServiceDeleteAgentWithResponse DeleteAgent
+	//
+	// Deletes an agent that runs on LiveKit Cloud, with all of its deployments
+	//  and versions, or deletes one deployment of it. An agent or a deployment
+	//  that is not in the project returns `NotFound`. An Agent Builder agent
+	//  returns `FailedPrecondition`: delete it with
+	//  `AgentBuilderService.DeleteAgent`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceDeleteAgent` operationId).
+	AgentServiceDeleteAgentWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceDeleteAgentParams, reqEditors ...RequestEditorFn) (*AgentServiceDeleteAgentResponse, error)
+
+	// AgentServiceGetAgentWithResponse GetAgent
+	//
+	// Returns an agent of the project that runs on LiveKit Cloud, with its
+	//  deployments. It does not return self-hosted agents. An agent that is not in
+	//  the project returns `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
+	AgentServiceGetAgentWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentResponse, error)
+
+	// AgentServiceListAgentSecretsWithResponse ListAgentSecrets
+	//
+	// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
+	//  Returns the names, kinds and times of the secrets, never their values.
+	//  The list is always one page. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceListAgentSecrets` operationId).
+	AgentServiceListAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentSecretsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentSecretsResponse, error)
+
+	// AgentServiceUpdateAgentSecretsWithBodyWithResponse UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+	//  secrets that the request does not name keep their values. Updating
+	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
+	//  a secret value. A request that is not valid fails with `InvalidArgument`
+	//  and a `google.rpc.BadRequest` detail, with a field violation for each
+	//  problem, such as `set[0].name`. An Agent Builder agent returns
+	//  `FailedPrecondition`: update its secrets with
+	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+	AgentServiceUpdateAgentSecretsWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentSecretsResponse, error)
+
+	// AgentServiceUpdateAgentSecretsWithResponse UpdateAgentSecrets
+	//
+	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+	//  secrets that the request does not name keep their values. Updating
+	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
+	//  a secret value. A request that is not valid fails with `InvalidArgument`
+	//  and a `google.rpc.BadRequest` detail, with a field violation for each
+	//  problem, such as `set[0].name`. An Agent Builder agent returns
+	//  `FailedPrecondition`: update its secrets with
+	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+	AgentServiceUpdateAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentSecretsResponse, error)
+
+	// AgentServiceListAgentVersionsWithResponse ListAgentVersions
+	//
+	// Lists the versions of an agent that runs on LiveKit Cloud, newest first.
+	//  Each deploy makes a version. The list is always one page. An agent that
+	//  is not in the project returns `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions (the `AgentServiceListAgentVersions` operationId).
+	AgentServiceListAgentVersionsWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentVersionsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentVersionsResponse, error)
+
+	// AgentServiceGetAgentBuildLogWithResponse GetAgentBuildLog
+	//
+	// Returns the build log of a version of an agent that runs on LiveKit
+	//  Cloud. The log exists after the build ends. A version that is still
+	//  building, or that has no build log, returns `NotFound`. An agent that is
+	//  not in the project returns `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions/{version}/build-log (the `AgentServiceGetAgentBuildLog` operationId).
+	AgentServiceGetAgentBuildLogWithResponse(ctx context.Context, projectId string, agentId string, version string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentBuildLogResponse, error)
+
+	// AgentServiceDeployAgentWithBodyWithResponse DeployAgent
+	//
+	// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+	//  Returns where to upload the source, and the tag of the version that the
+	//  build makes. Upload the source, then call `StartAgentBuild` with `tag`
+	//  and the same `deployment`. A deployment that runs a version continues
+	//  to run it until the build succeeds. From this call until a build ends,
+	//  the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+	//  for the production deployment. It stays Building until you call
+	//  `StartAgentBuild`: when the upload fails, call `DeployAgent` and
+	//  `StartAgentBuild` again. An Agent Builder agent returns
+	//  `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+	AgentServiceDeployAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceDeployAgentResponse, error)
+
+	// AgentServiceDeployAgentWithResponse DeployAgent
+	//
+	// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+	//  Returns where to upload the source, and the tag of the version that the
+	//  build makes. Upload the source, then call `StartAgentBuild` with `tag`
+	//  and the same `deployment`. A deployment that runs a version continues
+	//  to run it until the build succeeds. From this call until a build ends,
+	//  the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+	//  for the production deployment. It stays Building until you call
+	//  `StartAgentBuild`: when the upload fails, call `DeployAgent` and
+	//  `StartAgentBuild` again. An Agent Builder agent returns
+	//  `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+	AgentServiceDeployAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceDeployAgentResponse, error)
+
+	// AgentServicePromoteAgentWithBodyWithResponse PromoteAgent
+	//
+	// Promotes the version that a deployment of an agent runs to the
+	//  production deployment. A deployment that the agent does not have returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+	AgentServicePromoteAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServicePromoteAgentResponse, error)
+
+	// AgentServicePromoteAgentWithResponse PromoteAgent
+	//
+	// Promotes the version that a deployment of an agent runs to the
+	//  production deployment. A deployment that the agent does not have returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+	AgentServicePromoteAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServicePromoteAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServicePromoteAgentResponse, error)
+
+	// AgentServiceRestartAgentWithResponse RestartAgent
+	//
+	// Restarts an agent that runs on LiveKit Cloud. The agent keeps its
+	//  version and its secrets. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`, because
+	//  the API cannot restart it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:restart (the `AgentServiceRestartAgent` operationId).
+	AgentServiceRestartAgentWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceRestartAgentResponse, error)
+
+	// AgentServiceRollbackAgentWithBodyWithResponse RollbackAgent
+	//
+	// Puts another version of an agent on its production deployment, such as
+	//  an earlier version. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+	//  another version of it, call `AgentBuilderService.DeployAgent` with that
+	//  version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+	AgentServiceRollbackAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceRollbackAgentResponse, error)
+
+	// AgentServiceRollbackAgentWithResponse RollbackAgent
+	//
+	// Puts another version of an agent on its production deployment, such as
+	//  an earlier version. An agent that is not in the project returns
+	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+	//  another version of it, call `AgentBuilderService.DeployAgent` with that
+	//  version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+	AgentServiceRollbackAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceRollbackAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceRollbackAgentResponse, error)
+
+	// AgentServiceStartAgentBuildWithBodyWithResponse StartAgentBuild
+	//
+	// Builds the source that you uploaded after `DeployAgent` as a new version
+	//  of the agent, and deploys the version when the build succeeds. Returns
+	//  when the build is queued, and the build continues after that. To follow
+	//  it, poll `ListAgentVersions` until the version with `tag` has the status
+	//  `Available` or `Failed`, or until the deployment no longer builds, as
+	//  `GetAgent` shows: some builds end without a version, such as a build that
+	//  a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+	//  When the version exists, read its log with `GetAgentBuildLog`. Too
+	//  many builds in a short time return `ResourceExhausted`: try again later.
+	//  A build that does not start returns `FailedPrecondition`: call
+	//  `DeployAgent` again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+	AgentServiceStartAgentBuildWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceStartAgentBuildResponse, error)
+
+	// AgentServiceStartAgentBuildWithResponse StartAgentBuild
+	//
+	// Builds the source that you uploaded after `DeployAgent` as a new version
+	//  of the agent, and deploys the version when the build succeeds. Returns
+	//  when the build is queued, and the build continues after that. To follow
+	//  it, poll `ListAgentVersions` until the version with `tag` has the status
+	//  `Available` or `Failed`, or until the deployment no longer builds, as
+	//  `GetAgent` shows: some builds end without a version, such as a build that
+	//  a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+	//  When the version exists, read its log with `GetAgentBuildLog`. Too
+	//  many builds in a short time return `ResourceExhausted`: try again later.
+	//  A build that does not start returns `FailedPrecondition`: call
+	//  `DeployAgent` again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+	AgentServiceStartAgentBuildWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceStartAgentBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceStartAgentBuildResponse, error)
 
 	// EvalServiceGetEvalDefaultsWithResponse GetEvalDefaults
 	//
@@ -27787,7 +31021,10 @@ type ClientWithResponsesInterface interface {
 	//
 	//  Errors: a range longer than 60 days, a range whose `startTime` is not
 	//  before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`.
+	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+	//  filter that counts no sessions while user data recording is off returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit scores
+	//  a session only from its recording.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -28421,6 +31658,63 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/phone-numbers:search (the `TelephonyServiceSearchPhoneNumbers` operationId).
 	TelephonyServiceSearchPhoneNumbersWithResponse(ctx context.Context, projectId string, params *TelephonyServiceSearchPhoneNumbersParams, reqEditors ...RequestEditorFn) (*TelephonyServiceSearchPhoneNumbersResponse, error)
 
+	// AgentServiceListPrivateLinksWithResponse ListPrivateLinks
+	//
+	// Lists the private links of the project, in name order, with the health
+	//  of each one. The list is always one page.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/private-links (the `AgentServiceListPrivateLinks` operationId).
+	AgentServiceListPrivateLinksWithResponse(ctx context.Context, projectId string, params *AgentServiceListPrivateLinksParams, reqEditors ...RequestEditorFn) (*AgentServiceListPrivateLinksResponse, error)
+
+	// AgentServiceCreatePrivateLinkWithBodyWithResponse CreatePrivateLink
+	//
+	// Creates a private link from the agents of the project in a LiveKit Cloud
+	//  region to a service in your AWS or Azure network. Agents reach the
+	//  service at the `connectionEndpoint` of the link. A project that has the
+	//  maximum number of private links in the region, or a cloud region where
+	//  private links are not available, returns `FailedPrecondition`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+	AgentServiceCreatePrivateLinkWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceCreatePrivateLinkResponse, error)
+
+	// AgentServiceCreatePrivateLinkWithResponse CreatePrivateLink
+	//
+	// Creates a private link from the agents of the project in a LiveKit Cloud
+	//  region to a service in your AWS or Azure network. Agents reach the
+	//  service at the `connectionEndpoint` of the link. A project that has the
+	//  maximum number of private links in the region, or a cloud region where
+	//  private links are not available, returns `FailedPrecondition`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+	AgentServiceCreatePrivateLinkWithResponse(ctx context.Context, projectId string, body AgentServiceCreatePrivateLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceCreatePrivateLinkResponse, error)
+
+	// AgentServiceDeletePrivateLinkWithResponse DeletePrivateLink
+	//
+	// Deletes a private link of the project. Agents can no longer reach the
+	//  service through it. A private link that is not in the project returns
+	//  `NotFound`. Deleting a private link a second time succeeds.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v0/projects/{projectId}/private-links/{privateLinkId} (the `AgentServiceDeletePrivateLink` operationId).
+	AgentServiceDeletePrivateLinkWithResponse(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*AgentServiceDeletePrivateLinkResponse, error)
+
+	// AgentServiceGetPrivateLinkStatusWithResponse GetPrivateLinkStatus
+	//
+	// Returns the health of a private link of the project. A private link that
+	//  is not in the project returns `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/private-links/{privateLinkId}/status (the `AgentServiceGetPrivateLinkStatus` operationId).
+	AgentServiceGetPrivateLinkStatusWithResponse(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*AgentServiceGetPrivateLinkStatusResponse, error)
+
 	// SimulationServiceGenerateScenarioFromSessionWithBodyWithResponse GenerateScenarioFromSession
 	//
 	// Generates a scenario (label, instructions, and expectations) from a
@@ -28468,7 +31762,10 @@ type ClientWithResponsesInterface interface {
 	//
 	//  Errors: a range longer than 60 days, a range whose `startTime` is not
 	//  before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`.
+	//  `intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+	//  filter that counts no sessions while user data recording is off returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit labels
+	//  a session only from its recording.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -30285,6 +33582,54 @@ func (r AgentBuilderServiceGetAgentCodeURLResponse) ContentType() string {
 	return ""
 }
 
+type AgentBuilderServiceUpdateAgentSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) GetJSON200() *LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentBuilderServiceUpdateAgentSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AgentBuilderServiceListAgentVersionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30381,6 +33726,54 @@ func (r AgentBuilderServiceDeployAgentResponse) ContentType() string {
 	return ""
 }
 
+type AgentServiceGetAgentClientSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentClientSettingsGetResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetAgentClientSettingsResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentClientSettingsGetResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetAgentClientSettingsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetAgentClientSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetAgentClientSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetAgentClientSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetAgentClientSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AnalyticsServiceGetAgentInsightsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30423,6 +33816,630 @@ func (r AnalyticsServiceGetAgentInsightsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AnalyticsServiceGetAgentInsightsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceListAgentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsListResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceListAgentsResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsListResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceListAgentsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceListAgentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceListAgentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceListAgentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceListAgentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceCreateAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsCreateResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceCreateAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsCreateResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceCreateAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceCreateAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceCreateAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceCreateAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceCreateAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceDeleteAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsDeleteResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceDeleteAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsDeleteResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceDeleteAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceDeleteAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceDeleteAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceDeleteAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceDeleteAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceGetAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsGetResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsGetResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceListAgentSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentSecretsListResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceListAgentSecretsResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentSecretsListResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceListAgentSecretsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceListAgentSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceListAgentSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceListAgentSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceListAgentSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceUpdateAgentSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentSecretsUpdateResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceUpdateAgentSecretsResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentSecretsUpdateResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceUpdateAgentSecretsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceUpdateAgentSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceUpdateAgentSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceUpdateAgentSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceUpdateAgentSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceListAgentVersionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentVersionsListResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceListAgentVersionsResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentVersionsListResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceListAgentVersionsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceListAgentVersionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceListAgentVersionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceListAgentVersionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceListAgentVersionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceGetAgentBuildLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentBuildLogGetResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetAgentBuildLogResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentBuildLogGetResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetAgentBuildLogResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetAgentBuildLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetAgentBuildLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetAgentBuildLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetAgentBuildLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceDeployAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsDeployResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceDeployAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsDeployResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceDeployAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceDeployAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceDeployAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceDeployAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceDeployAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServicePromoteAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsPromoteResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServicePromoteAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsPromoteResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServicePromoteAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServicePromoteAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServicePromoteAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServicePromoteAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServicePromoteAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceRestartAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsRestartResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceRestartAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsRestartResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceRestartAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceRestartAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceRestartAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceRestartAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceRestartAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceRollbackAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentsRollbackResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceRollbackAgentResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentsRollbackResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceRollbackAgentResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceRollbackAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceRollbackAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceRollbackAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceRollbackAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceStartAgentBuildResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentBuildsStartResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceStartAgentBuildResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentBuildsStartResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceStartAgentBuildResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceStartAgentBuildResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceStartAgentBuildResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceStartAgentBuildResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceStartAgentBuildResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32199,6 +36216,198 @@ func (r TelephonyServiceSearchPhoneNumbersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TelephonyServiceSearchPhoneNumbersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceListPrivateLinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1PrivateLinksListResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceListPrivateLinksResponse) GetJSON200() *LivekitPublicapiAgentsV1PrivateLinksListResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceListPrivateLinksResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceListPrivateLinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceListPrivateLinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceListPrivateLinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceListPrivateLinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceCreatePrivateLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1PrivateLinksCreateResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceCreatePrivateLinkResponse) GetJSON200() *LivekitPublicapiAgentsV1PrivateLinksCreateResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceCreatePrivateLinkResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceCreatePrivateLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceCreatePrivateLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceCreatePrivateLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceCreatePrivateLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceDeletePrivateLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1PrivateLinksDeleteResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceDeletePrivateLinkResponse) GetJSON200() *LivekitPublicapiAgentsV1PrivateLinksDeleteResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceDeletePrivateLinkResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceDeletePrivateLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceDeletePrivateLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceDeletePrivateLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceDeletePrivateLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceGetPrivateLinkStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetPrivateLinkStatusResponse) GetJSON200() *LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetPrivateLinkStatusResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetPrivateLinkStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetPrivateLinkStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetPrivateLinkStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetPrivateLinkStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36048,6 +40257,52 @@ func (c *ClientWithResponses) AgentBuilderServiceGetAgentCodeURLWithResponse(ctx
 	return ParseAgentBuilderServiceGetAgentCodeURLResponse(rsp)
 }
 
+// AgentBuilderServiceUpdateAgentSecretsWithBodyWithResponse UpdateAgentSecrets
+//
+// Sets and removes secrets of an Agent Builder agent. The secrets that the
+//
+//	request does not name keep their values. The update makes no new version
+//	and does not deploy the agent. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. To list the
+//	secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+//	the agent. A request that is not valid fails with `InvalidArgument` and a
+//	`google.rpc.BadRequest` detail, with a field violation for each problem,
+//	such as `set[0].name`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+func (c *ClientWithResponses) AgentBuilderServiceUpdateAgentSecretsWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentBuilderServiceUpdateAgentSecretsResponse, error) {
+	rsp, err := c.AgentBuilderServiceUpdateAgentSecretsWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentBuilderServiceUpdateAgentSecretsResponse(rsp)
+}
+
+// AgentBuilderServiceUpdateAgentSecretsWithResponse UpdateAgentSecrets
+//
+// Sets and removes secrets of an Agent Builder agent. The secrets that the
+//
+//	request does not name keep their values. The update makes no new version
+//	and does not deploy the agent. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. To list the
+//	secrets, call `AgentService.ListAgentSecrets` with the `cloudAgentId` of
+//	the agent. A request that is not valid fails with `InvalidArgument` and a
+//	`google.rpc.BadRequest` detail, with a field violation for each problem,
+//	such as `set[0].name`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agent-builder/agents/{agentId}/secrets (the `AgentBuilderServiceUpdateAgentSecrets` operationId).
+func (c *ClientWithResponses) AgentBuilderServiceUpdateAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentBuilderServiceUpdateAgentSecretsResponse, error) {
+	rsp, err := c.AgentBuilderServiceUpdateAgentSecrets(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentBuilderServiceUpdateAgentSecretsResponse(rsp)
+}
+
 // AgentBuilderServiceListAgentVersionsWithResponse ListAgentVersions
 //
 // Lists the versions of an Agent Builder agent, newest first, each with its
@@ -36108,6 +40363,24 @@ func (c *ClientWithResponses) AgentBuilderServiceDeployAgentWithResponse(ctx con
 	return ParseAgentBuilderServiceDeployAgentResponse(rsp)
 }
 
+// AgentServiceGetAgentClientSettingsWithResponse GetAgentClientSettings
+//
+// Returns the settings that a client reads before it creates or deploys an
+//
+//	agent on LiveKit Cloud, such as the regions where the project can deploy
+//	an agent.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agent-client-settings (the `AgentServiceGetAgentClientSettings` operationId).
+func (c *ClientWithResponses) AgentServiceGetAgentClientSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentClientSettingsResponse, error) {
+	rsp, err := c.AgentServiceGetAgentClientSettings(ctx, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetAgentClientSettingsResponse(rsp)
+}
+
 // AnalyticsServiceGetAgentInsightsWithResponse Returns the agent insights of a project over a time range: the totals and
 //
 //	latencies of its agents, one item for each agent, and one item for each
@@ -36136,6 +40409,399 @@ func (c *ClientWithResponses) AnalyticsServiceGetAgentInsightsWithResponse(ctx c
 		return nil, err
 	}
 	return ParseAnalyticsServiceGetAgentInsightsResponse(rsp)
+}
+
+// AgentServiceListAgentsWithResponse ListAgents
+//
+// Lists the agents of the project that run on LiveKit Cloud, in ID order,
+//
+//	with their deployments. The list does not include self-hosted agents. The
+//	list is always one page.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents (the `AgentServiceListAgents` operationId).
+func (c *ClientWithResponses) AgentServiceListAgentsWithResponse(ctx context.Context, projectId string, params *AgentServiceListAgentsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentsResponse, error) {
+	rsp, err := c.AgentServiceListAgents(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceListAgentsResponse(rsp)
+}
+
+// AgentServiceCreateAgentWithBodyWithResponse CreateAgent
+//
+// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+//
+//	deploy its code, call `DeployAgent`, upload the source, then call
+//	`StartAgentBuild`. A project at an agent limit of its plan returns
+//	`FailedPrecondition`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+func (c *ClientWithResponses) AgentServiceCreateAgentWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceCreateAgentResponse, error) {
+	rsp, err := c.AgentServiceCreateAgentWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceCreateAgentResponse(rsp)
+}
+
+// AgentServiceCreateAgentWithResponse CreateAgent
+//
+// Creates an agent that runs on LiveKit Cloud, with nothing deployed. To
+//
+//	deploy its code, call `DeployAgent`, upload the source, then call
+//	`StartAgentBuild`. A project at an agent limit of its plan returns
+//	`FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents (the `AgentServiceCreateAgent` operationId).
+func (c *ClientWithResponses) AgentServiceCreateAgentWithResponse(ctx context.Context, projectId string, body AgentServiceCreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceCreateAgentResponse, error) {
+	rsp, err := c.AgentServiceCreateAgent(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceCreateAgentResponse(rsp)
+}
+
+// AgentServiceDeleteAgentWithResponse DeleteAgent
+//
+// Deletes an agent that runs on LiveKit Cloud, with all of its deployments
+//
+//	and versions, or deletes one deployment of it. An agent or a deployment
+//	that is not in the project returns `NotFound`. An Agent Builder agent
+//	returns `FailedPrecondition`: delete it with
+//	`AgentBuilderService.DeleteAgent`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceDeleteAgent` operationId).
+func (c *ClientWithResponses) AgentServiceDeleteAgentWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceDeleteAgentParams, reqEditors ...RequestEditorFn) (*AgentServiceDeleteAgentResponse, error) {
+	rsp, err := c.AgentServiceDeleteAgent(ctx, projectId, agentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceDeleteAgentResponse(rsp)
+}
+
+// AgentServiceGetAgentWithResponse GetAgent
+//
+// Returns an agent of the project that runs on LiveKit Cloud, with its
+//
+//	deployments. It does not return self-hosted agents. An agent that is not in
+//	the project returns `NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
+func (c *ClientWithResponses) AgentServiceGetAgentWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentResponse, error) {
+	rsp, err := c.AgentServiceGetAgent(ctx, projectId, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetAgentResponse(rsp)
+}
+
+// AgentServiceListAgentSecretsWithResponse ListAgentSecrets
+//
+// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
+//
+//	Returns the names, kinds and times of the secrets, never their values.
+//	The list is always one page. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceListAgentSecrets` operationId).
+func (c *ClientWithResponses) AgentServiceListAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentSecretsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentSecretsResponse, error) {
+	rsp, err := c.AgentServiceListAgentSecrets(ctx, projectId, agentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceListAgentSecretsResponse(rsp)
+}
+
+// AgentServiceUpdateAgentSecretsWithBodyWithResponse UpdateAgentSecrets
+//
+// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+//
+//	secrets that the request does not name keep their values. Updating
+//	secrets restarts the agent, as `RestartAgent` does. The API never returns
+//	a secret value. A request that is not valid fails with `InvalidArgument`
+//	and a `google.rpc.BadRequest` detail, with a field violation for each
+//	problem, such as `set[0].name`. An Agent Builder agent returns
+//	`FailedPrecondition`: update its secrets with
+//	`AgentBuilderService.UpdateAgentSecrets`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+func (c *ClientWithResponses) AgentServiceUpdateAgentSecretsWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentSecretsResponse, error) {
+	rsp, err := c.AgentServiceUpdateAgentSecretsWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceUpdateAgentSecretsResponse(rsp)
+}
+
+// AgentServiceUpdateAgentSecretsWithResponse UpdateAgentSecrets
+//
+// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
+//
+//	secrets that the request does not name keep their values. Updating
+//	secrets restarts the agent, as `RestartAgent` does. The API never returns
+//	a secret value. A request that is not valid fails with `InvalidArgument`
+//	and a `google.rpc.BadRequest` detail, with a field violation for each
+//	problem, such as `set[0].name`. An Agent Builder agent returns
+//	`FailedPrecondition`: update its secrets with
+//	`AgentBuilderService.UpdateAgentSecrets`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/secrets (the `AgentServiceUpdateAgentSecrets` operationId).
+func (c *ClientWithResponses) AgentServiceUpdateAgentSecretsWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentSecretsJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentSecretsResponse, error) {
+	rsp, err := c.AgentServiceUpdateAgentSecrets(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceUpdateAgentSecretsResponse(rsp)
+}
+
+// AgentServiceListAgentVersionsWithResponse ListAgentVersions
+//
+// Lists the versions of an agent that runs on LiveKit Cloud, newest first.
+//
+//	Each deploy makes a version. The list is always one page. An agent that
+//	is not in the project returns `NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions (the `AgentServiceListAgentVersions` operationId).
+func (c *ClientWithResponses) AgentServiceListAgentVersionsWithResponse(ctx context.Context, projectId string, agentId string, params *AgentServiceListAgentVersionsParams, reqEditors ...RequestEditorFn) (*AgentServiceListAgentVersionsResponse, error) {
+	rsp, err := c.AgentServiceListAgentVersions(ctx, projectId, agentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceListAgentVersionsResponse(rsp)
+}
+
+// AgentServiceGetAgentBuildLogWithResponse GetAgentBuildLog
+//
+// Returns the build log of a version of an agent that runs on LiveKit
+//
+//	Cloud. The log exists after the build ends. A version that is still
+//	building, or that has no build log, returns `NotFound`. An agent that is
+//	not in the project returns `NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/versions/{version}/build-log (the `AgentServiceGetAgentBuildLog` operationId).
+func (c *ClientWithResponses) AgentServiceGetAgentBuildLogWithResponse(ctx context.Context, projectId string, agentId string, version string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentBuildLogResponse, error) {
+	rsp, err := c.AgentServiceGetAgentBuildLog(ctx, projectId, agentId, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetAgentBuildLogResponse(rsp)
+}
+
+// AgentServiceDeployAgentWithBodyWithResponse DeployAgent
+//
+// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+//
+//	Returns where to upload the source, and the tag of the version that the
+//	build makes. Upload the source, then call `StartAgentBuild` with `tag`
+//	and the same `deployment`. A deployment that runs a version continues
+//	to run it until the build succeeds. From this call until a build ends,
+//	the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+//	for the production deployment. It stays Building until you call
+//	`StartAgentBuild`: when the upload fails, call `DeployAgent` and
+//	`StartAgentBuild` again. An Agent Builder agent returns
+//	`FailedPrecondition`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+func (c *ClientWithResponses) AgentServiceDeployAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceDeployAgentResponse, error) {
+	rsp, err := c.AgentServiceDeployAgentWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceDeployAgentResponse(rsp)
+}
+
+// AgentServiceDeployAgentWithResponse DeployAgent
+//
+// Starts a deploy of new code to an agent that runs on LiveKit Cloud.
+//
+//	Returns where to upload the source, and the tag of the version that the
+//	build makes. Upload the source, then call `StartAgentBuild` with `tag`
+//	and the same `deployment`. A deployment that runs a version continues
+//	to run it until the build succeeds. From this call until a build ends,
+//	the deployment has the status Building, which is `AGENT_STATUS_BUILDING`
+//	for the production deployment. It stays Building until you call
+//	`StartAgentBuild`: when the upload fails, call `DeployAgent` and
+//	`StartAgentBuild` again. An Agent Builder agent returns
+//	`FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:deploy (the `AgentServiceDeployAgent` operationId).
+func (c *ClientWithResponses) AgentServiceDeployAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceDeployAgentResponse, error) {
+	rsp, err := c.AgentServiceDeployAgent(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceDeployAgentResponse(rsp)
+}
+
+// AgentServicePromoteAgentWithBodyWithResponse PromoteAgent
+//
+// Promotes the version that a deployment of an agent runs to the
+//
+//	production deployment. A deployment that the agent does not have returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+func (c *ClientWithResponses) AgentServicePromoteAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServicePromoteAgentResponse, error) {
+	rsp, err := c.AgentServicePromoteAgentWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServicePromoteAgentResponse(rsp)
+}
+
+// AgentServicePromoteAgentWithResponse PromoteAgent
+//
+// Promotes the version that a deployment of an agent runs to the
+//
+//	production deployment. A deployment that the agent does not have returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:promote (the `AgentServicePromoteAgent` operationId).
+func (c *ClientWithResponses) AgentServicePromoteAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServicePromoteAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServicePromoteAgentResponse, error) {
+	rsp, err := c.AgentServicePromoteAgent(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServicePromoteAgentResponse(rsp)
+}
+
+// AgentServiceRestartAgentWithResponse RestartAgent
+//
+// Restarts an agent that runs on LiveKit Cloud. The agent keeps its
+//
+//	version and its secrets. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`, because
+//	the API cannot restart it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:restart (the `AgentServiceRestartAgent` operationId).
+func (c *ClientWithResponses) AgentServiceRestartAgentWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceRestartAgentResponse, error) {
+	rsp, err := c.AgentServiceRestartAgent(ctx, projectId, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceRestartAgentResponse(rsp)
+}
+
+// AgentServiceRollbackAgentWithBodyWithResponse RollbackAgent
+//
+// Puts another version of an agent on its production deployment, such as
+//
+//	an earlier version. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+//	another version of it, call `AgentBuilderService.DeployAgent` with that
+//	version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+func (c *ClientWithResponses) AgentServiceRollbackAgentWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceRollbackAgentResponse, error) {
+	rsp, err := c.AgentServiceRollbackAgentWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceRollbackAgentResponse(rsp)
+}
+
+// AgentServiceRollbackAgentWithResponse RollbackAgent
+//
+// Puts another version of an agent on its production deployment, such as
+//
+//	an earlier version. An agent that is not in the project returns
+//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`: to run
+//	another version of it, call `AgentBuilderService.DeployAgent` with that
+//	version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:rollback (the `AgentServiceRollbackAgent` operationId).
+func (c *ClientWithResponses) AgentServiceRollbackAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceRollbackAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceRollbackAgentResponse, error) {
+	rsp, err := c.AgentServiceRollbackAgent(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceRollbackAgentResponse(rsp)
+}
+
+// AgentServiceStartAgentBuildWithBodyWithResponse StartAgentBuild
+//
+// Builds the source that you uploaded after `DeployAgent` as a new version
+//
+//	of the agent, and deploys the version when the build succeeds. Returns
+//	when the build is queued, and the build continues after that. To follow
+//	it, poll `ListAgentVersions` until the version with `tag` has the status
+//	`Available` or `Failed`, or until the deployment no longer builds, as
+//	`GetAgent` shows: some builds end without a version, such as a build that
+//	a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+//	When the version exists, read its log with `GetAgentBuildLog`. Too
+//	many builds in a short time return `ResourceExhausted`: try again later.
+//	A build that does not start returns `FailedPrecondition`: call
+//	`DeployAgent` again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+func (c *ClientWithResponses) AgentServiceStartAgentBuildWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceStartAgentBuildResponse, error) {
+	rsp, err := c.AgentServiceStartAgentBuildWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceStartAgentBuildResponse(rsp)
+}
+
+// AgentServiceStartAgentBuildWithResponse StartAgentBuild
+//
+// Builds the source that you uploaded after `DeployAgent` as a new version
+//
+//	of the agent, and deploys the version when the build succeeds. Returns
+//	when the build is queued, and the build continues after that. To follow
+//	it, poll `ListAgentVersions` until the version with `tag` has the status
+//	`Available` or `Failed`, or until the deployment no longer builds, as
+//	`GetAgent` shows: some builds end without a version, such as a build that
+//	a later deploy replaces. Stop after a timeout too, such as 15 minutes.
+//	When the version exists, read its log with `GetAgentBuildLog`. Too
+//	many builds in a short time return `ResourceExhausted`: try again later.
+//	A build that does not start returns `FailedPrecondition`: call
+//	`DeployAgent` again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/agents/{agentId}:startBuild (the `AgentServiceStartAgentBuild` operationId).
+func (c *ClientWithResponses) AgentServiceStartAgentBuildWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceStartAgentBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceStartAgentBuildResponse, error) {
+	rsp, err := c.AgentServiceStartAgentBuild(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceStartAgentBuildResponse(rsp)
 }
 
 // EvalServiceGetEvalDefaultsWithResponse GetEvalDefaults
@@ -36214,7 +40880,10 @@ func (c *ClientWithResponses) EvalServiceUpdateEvalDefaultsWithResponse(ctx cont
 //
 //	Errors: a range longer than 60 days, a range whose `startTime` is not
 //	before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-//	`intentIds`, or `outcomeIds` returns `InvalidArgument`.
+//	`intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+//	filter that counts no sessions while user data recording is off returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit scores
+//	a session only from its recording.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -37195,6 +41864,98 @@ func (c *ClientWithResponses) TelephonyServiceSearchPhoneNumbersWithResponse(ctx
 	return ParseTelephonyServiceSearchPhoneNumbersResponse(rsp)
 }
 
+// AgentServiceListPrivateLinksWithResponse ListPrivateLinks
+//
+// Lists the private links of the project, in name order, with the health
+//
+//	of each one. The list is always one page.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/private-links (the `AgentServiceListPrivateLinks` operationId).
+func (c *ClientWithResponses) AgentServiceListPrivateLinksWithResponse(ctx context.Context, projectId string, params *AgentServiceListPrivateLinksParams, reqEditors ...RequestEditorFn) (*AgentServiceListPrivateLinksResponse, error) {
+	rsp, err := c.AgentServiceListPrivateLinks(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceListPrivateLinksResponse(rsp)
+}
+
+// AgentServiceCreatePrivateLinkWithBodyWithResponse CreatePrivateLink
+//
+// Creates a private link from the agents of the project in a LiveKit Cloud
+//
+//	region to a service in your AWS or Azure network. Agents reach the
+//	service at the `connectionEndpoint` of the link. A project that has the
+//	maximum number of private links in the region, or a cloud region where
+//	private links are not available, returns `FailedPrecondition`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+func (c *ClientWithResponses) AgentServiceCreatePrivateLinkWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceCreatePrivateLinkResponse, error) {
+	rsp, err := c.AgentServiceCreatePrivateLinkWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceCreatePrivateLinkResponse(rsp)
+}
+
+// AgentServiceCreatePrivateLinkWithResponse CreatePrivateLink
+//
+// Creates a private link from the agents of the project in a LiveKit Cloud
+//
+//	region to a service in your AWS or Azure network. Agents reach the
+//	service at the `connectionEndpoint` of the link. A project that has the
+//	maximum number of private links in the region, or a cloud region where
+//	private links are not available, returns `FailedPrecondition`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/private-links (the `AgentServiceCreatePrivateLink` operationId).
+func (c *ClientWithResponses) AgentServiceCreatePrivateLinkWithResponse(ctx context.Context, projectId string, body AgentServiceCreatePrivateLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceCreatePrivateLinkResponse, error) {
+	rsp, err := c.AgentServiceCreatePrivateLink(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceCreatePrivateLinkResponse(rsp)
+}
+
+// AgentServiceDeletePrivateLinkWithResponse DeletePrivateLink
+//
+// Deletes a private link of the project. Agents can no longer reach the
+//
+//	service through it. A private link that is not in the project returns
+//	`NotFound`. Deleting a private link a second time succeeds.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v0/projects/{projectId}/private-links/{privateLinkId} (the `AgentServiceDeletePrivateLink` operationId).
+func (c *ClientWithResponses) AgentServiceDeletePrivateLinkWithResponse(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*AgentServiceDeletePrivateLinkResponse, error) {
+	rsp, err := c.AgentServiceDeletePrivateLink(ctx, projectId, privateLinkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceDeletePrivateLinkResponse(rsp)
+}
+
+// AgentServiceGetPrivateLinkStatusWithResponse GetPrivateLinkStatus
+//
+// Returns the health of a private link of the project. A private link that
+//
+//	is not in the project returns `NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/private-links/{privateLinkId}/status (the `AgentServiceGetPrivateLinkStatus` operationId).
+func (c *ClientWithResponses) AgentServiceGetPrivateLinkStatusWithResponse(ctx context.Context, projectId string, privateLinkId string, reqEditors ...RequestEditorFn) (*AgentServiceGetPrivateLinkStatusResponse, error) {
+	rsp, err := c.AgentServiceGetPrivateLinkStatus(ctx, projectId, privateLinkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetPrivateLinkStatusResponse(rsp)
+}
+
 // SimulationServiceGenerateScenarioFromSessionWithBodyWithResponse GenerateScenarioFromSession
 //
 // Generates a scenario (label, instructions, and expectations) from a
@@ -37258,7 +42019,10 @@ func (c *ClientWithResponses) SimulationServiceGenerateScenarioFromSessionWithRe
 //
 //	Errors: a range longer than 60 days, a range whose `startTime` is not
 //	before its `endTime`, or more than 25 entries in `agentNames`, `evalIds`,
-//	`intentIds`, or `outcomeIds` returns `InvalidArgument`.
+//	`intentIds`, or `outcomeIds` returns `InvalidArgument`. A read with no
+//	filter that counts no sessions while user data recording is off returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail: LiveKit labels
+//	a session only from its recording.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -39534,6 +44298,39 @@ func ParseAgentBuilderServiceGetAgentCodeURLResponse(rsp *http.Response) (*Agent
 	return response, nil
 }
 
+// ParseAgentBuilderServiceUpdateAgentSecretsResponse parses an HTTP response from a AgentBuilderServiceUpdateAgentSecretsWithResponse call
+func ParseAgentBuilderServiceUpdateAgentSecretsResponse(rsp *http.Response) (*AgentBuilderServiceUpdateAgentSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentBuilderServiceUpdateAgentSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAgentBuilderServiceListAgentVersionsResponse parses an HTTP response from a AgentBuilderServiceListAgentVersionsWithResponse call
 func ParseAgentBuilderServiceListAgentVersionsResponse(rsp *http.Response) (*AgentBuilderServiceListAgentVersionsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -39600,6 +44397,39 @@ func ParseAgentBuilderServiceDeployAgentResponse(rsp *http.Response) (*AgentBuil
 	return response, nil
 }
 
+// ParseAgentServiceGetAgentClientSettingsResponse parses an HTTP response from a AgentServiceGetAgentClientSettingsWithResponse call
+func ParseAgentServiceGetAgentClientSettingsResponse(rsp *http.Response) (*AgentServiceGetAgentClientSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetAgentClientSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentClientSettingsGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAnalyticsServiceGetAgentInsightsResponse parses an HTTP response from a AnalyticsServiceGetAgentInsightsWithResponse call
 func ParseAnalyticsServiceGetAgentInsightsResponse(rsp *http.Response) (*AnalyticsServiceGetAgentInsightsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -39616,6 +44446,435 @@ func ParseAnalyticsServiceGetAgentInsightsResponse(rsp *http.Response) (*Analyti
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiAnalyticsV1AgentInsightsGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceListAgentsResponse parses an HTTP response from a AgentServiceListAgentsWithResponse call
+func ParseAgentServiceListAgentsResponse(rsp *http.Response) (*AgentServiceListAgentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceListAgentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceCreateAgentResponse parses an HTTP response from a AgentServiceCreateAgentWithResponse call
+func ParseAgentServiceCreateAgentResponse(rsp *http.Response) (*AgentServiceCreateAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceCreateAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsCreateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceDeleteAgentResponse parses an HTTP response from a AgentServiceDeleteAgentWithResponse call
+func ParseAgentServiceDeleteAgentResponse(rsp *http.Response) (*AgentServiceDeleteAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceDeleteAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsDeleteResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceGetAgentResponse parses an HTTP response from a AgentServiceGetAgentWithResponse call
+func ParseAgentServiceGetAgentResponse(rsp *http.Response) (*AgentServiceGetAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceListAgentSecretsResponse parses an HTTP response from a AgentServiceListAgentSecretsWithResponse call
+func ParseAgentServiceListAgentSecretsResponse(rsp *http.Response) (*AgentServiceListAgentSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceListAgentSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentSecretsListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceUpdateAgentSecretsResponse parses an HTTP response from a AgentServiceUpdateAgentSecretsWithResponse call
+func ParseAgentServiceUpdateAgentSecretsResponse(rsp *http.Response) (*AgentServiceUpdateAgentSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceUpdateAgentSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentSecretsUpdateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceListAgentVersionsResponse parses an HTTP response from a AgentServiceListAgentVersionsWithResponse call
+func ParseAgentServiceListAgentVersionsResponse(rsp *http.Response) (*AgentServiceListAgentVersionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceListAgentVersionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentVersionsListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceGetAgentBuildLogResponse parses an HTTP response from a AgentServiceGetAgentBuildLogWithResponse call
+func ParseAgentServiceGetAgentBuildLogResponse(rsp *http.Response) (*AgentServiceGetAgentBuildLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetAgentBuildLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentBuildLogGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceDeployAgentResponse parses an HTTP response from a AgentServiceDeployAgentWithResponse call
+func ParseAgentServiceDeployAgentResponse(rsp *http.Response) (*AgentServiceDeployAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceDeployAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsDeployResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServicePromoteAgentResponse parses an HTTP response from a AgentServicePromoteAgentWithResponse call
+func ParseAgentServicePromoteAgentResponse(rsp *http.Response) (*AgentServicePromoteAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServicePromoteAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsPromoteResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceRestartAgentResponse parses an HTTP response from a AgentServiceRestartAgentWithResponse call
+func ParseAgentServiceRestartAgentResponse(rsp *http.Response) (*AgentServiceRestartAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceRestartAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsRestartResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceRollbackAgentResponse parses an HTTP response from a AgentServiceRollbackAgentWithResponse call
+func ParseAgentServiceRollbackAgentResponse(rsp *http.Response) (*AgentServiceRollbackAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceRollbackAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentsRollbackResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceStartAgentBuildResponse parses an HTTP response from a AgentServiceStartAgentBuildWithResponse call
+func ParseAgentServiceStartAgentBuildResponse(rsp *http.Response) (*AgentServiceStartAgentBuildResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceStartAgentBuildResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentBuildsStartResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -40837,6 +46096,138 @@ func ParseTelephonyServiceSearchPhoneNumbersResponse(rsp *http.Response) (*Telep
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiTelephonyV1PhoneNumbersSearchResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceListPrivateLinksResponse parses an HTTP response from a AgentServiceListPrivateLinksWithResponse call
+func ParseAgentServiceListPrivateLinksResponse(rsp *http.Response) (*AgentServiceListPrivateLinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceListPrivateLinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1PrivateLinksListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceCreatePrivateLinkResponse parses an HTTP response from a AgentServiceCreatePrivateLinkWithResponse call
+func ParseAgentServiceCreatePrivateLinkResponse(rsp *http.Response) (*AgentServiceCreatePrivateLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceCreatePrivateLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1PrivateLinksCreateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceDeletePrivateLinkResponse parses an HTTP response from a AgentServiceDeletePrivateLinkWithResponse call
+func ParseAgentServiceDeletePrivateLinkResponse(rsp *http.Response) (*AgentServiceDeletePrivateLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceDeletePrivateLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1PrivateLinksDeleteResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceGetPrivateLinkStatusResponse parses an HTTP response from a AgentServiceGetPrivateLinkStatusWithResponse call
+func ParseAgentServiceGetPrivateLinkStatusResponse(rsp *http.Response) (*AgentServiceGetPrivateLinkStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetPrivateLinkStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
