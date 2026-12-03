@@ -310,6 +310,30 @@ func TestUserAuthUpdateAgentSecretsOverwrite(t *testing.T) {
 	}, *got)
 }
 
+// lk promotes only to production today, but a target that a caller names
+// reaches AgentService, with no bridge: a call to it would panic.
+func TestUserAuthPromoteAgent(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"version":"v2"}`)
+	}))
+	t.Cleanup(srv.Close)
+	client, err := public.New(srv.URL, "st_1")
+	require.NoError(t, err)
+	a := &userAuthAgentAPI{client: client, projectID: "p_1"}
+	ctx := context.Background()
+
+	require.NoError(t, a.PromoteAgent(ctx, "CA_1", "staging", ""))
+	require.NoError(t, a.PromoteAgent(ctx, "CA_1", "staging", "canary"))
+	require.Equal(t, []string{
+		`POST /v0/projects/p_1/agents/CA_1:promote {"sourceDeployment":"staging"}`,
+		`POST /v0/projects/p_1/agents/CA_1:promote {"sourceDeployment":"staging","targetDeployment":"canary"}`,
+	}, got)
+}
+
 // Each field violation names the secret, not its index in the request.
 func TestSecretsError(t *testing.T) {
 	set := []*livekit.AgentSecret{{Name: "1KEY"}, {Name: "EMPTY"}}

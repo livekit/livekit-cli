@@ -331,7 +331,7 @@ func TestAgentWrites(t *testing.T) {
 		},
 		"promote": {
 			call: func(c *Client) error {
-				version, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging")
+				version, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "")
 				if version != "v2" {
 					return fmt.Errorf("version %q", version)
 				}
@@ -339,6 +339,14 @@ func TestAgentWrites(t *testing.T) {
 			},
 			response: `{"version":"v2"}`,
 			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"sourceDeployment":"staging"}`,
+		},
+		"promote to a deployment": {
+			call: func(c *Client) error {
+				_, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "canary")
+				return err
+			},
+			response: `{"version":"v2"}`,
+			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"sourceDeployment":"staging","targetDeployment":"canary"}`,
 		},
 		"delete": {
 			call:   func(c *Client) error { return c.DeleteAgent(ctx, "p_1", "CA_1", "") },
@@ -453,6 +461,6 @@ func TestAgentBuilderID(t *testing.T) {
 
 func TestPromoteAgentMissingVersion(t *testing.T) {
 	c, _ := telephonyServer(t, http.StatusOK, `{}`)
-	_, err := c.PromoteAgent(context.Background(), "p_1", "CA_1", "staging")
+	_, err := c.PromoteAgent(context.Background(), "p_1", "CA_1", "staging", "")
 	require.EqualError(t, err, "unexpected response from server: missing version")
 }

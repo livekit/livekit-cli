@@ -238,12 +238,16 @@ func (c *Client) RollbackAgent(ctx context.Context, projectID, agentID, version 
 	return okOrError(resp.StatusCode(), resp.Body)
 }
 
-// PromoteAgent points the production deployment of the project's cloud
-// agent agentID at the version that deployment runs, and returns that
-// version.
-func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, deployment string) (string, error) {
-	resp, err := c.gen.AgentServicePromoteAgentWithResponse(ctx, projectID, agentID,
-		oapi.AgentServicePromoteAgentJSONRequestBody{SourceDeployment: &deployment})
+// PromoteAgent points the deployment target of the project's cloud agent
+// agentID, production when target is "", at the version that the deployment
+// source runs, and returns that version. The API refuses production as the
+// source, and one deployment as both.
+func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, source, target string) (string, error) {
+	body := oapi.AgentServicePromoteAgentJSONRequestBody{SourceDeployment: &source}
+	if target != "" {
+		body.TargetDeployment = &target
+	}
+	resp, err := c.gen.AgentServicePromoteAgentWithResponse(ctx, projectID, agentID, body)
 	if err != nil {
 		return "", err
 	}
