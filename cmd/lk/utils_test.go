@@ -409,3 +409,23 @@ func TestParseKeyValuePairsKeepsDollarSigns(t *testing.T) {
 		"COMMENT":     "v",
 	}, got)
 }
+
+// A value's bytes reach the API as given, UTF-8 or not, with a $ or without,
+// quoted or not. Shells can pass any bytes, and a secret may be binary.
+func TestParseKeyValuePairsKeepsBytes(t *testing.T) {
+	got, err := parsePairs(t,
+		"SINGLE='pa$s\xe9'",
+		"DOUBLE=\"pa$s\xe9\"",
+		"UNQUOTED=pa$s\xe9",
+		"NO_DOLLAR=\xe9\xff\xfe",
+		"VALID=café � \U000F0000 \U000F0101 $X",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"SINGLE":    "pa$s\xe9",
+		"DOUBLE":    "pa$s\xe9",
+		"UNQUOTED":  "pa$s\xe9",
+		"NO_DOLLAR": "\xe9\xff\xfe",
+		"VALID":     "café � \U000F0000 \U000F0101 $X",
+	}, got)
+}
