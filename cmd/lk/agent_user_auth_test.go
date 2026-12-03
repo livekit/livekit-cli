@@ -292,32 +292,22 @@ func TestUserAuthUpdateAgentSecrets(t *testing.T) {
 	}, *got)
 }
 
-// The Public API only merges secrets, so an overwrite goes through the
-// token bridge, which needs a project admin.
-func TestUserAuthUpdateAgentSecretsOverwriteUsesBridge(t *testing.T) {
+// An overwrite goes to AgentService too, as overwrite and with no remove,
+// which cloud agents ignores on an overwrite. This API has no bridge: a call
+// to it would panic.
+func TestUserAuthUpdateAgentSecretsOverwrite(t *testing.T) {
 	client, got := recordingPublicAPI(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = io.WriteString(w, `{"code":7,"message":"this needs ADMIN on the project"}`)
-	}))
-	t.Cleanup(srv.Close)
-	t.Setenv("LK_AGENTS_URL", srv.URL)
-	tokens, err := public.New(srv.URL, "st_1")
-	require.NoError(t, err)
-	pc := &config.ProjectConfig{ProjectId: "p_1", URL: srv.URL, APIKey: tokenauth.PlaceholderAPIKey, APISecret: tokenauth.PlaceholderAPISecret}
-	sessionTokenSources[pc.ProjectId] = tokenauth.NewCachingTokenSource(&publicAPITokenSource{client: tokens, projectID: pc.ProjectId})
-	t.Cleanup(func() { delete(sessionTokenSources, pc.ProjectId) })
-	bridge, err := newAgentsClient(pc)
-	require.NoError(t, err)
-	a := &userAuthAgentAPI{client: client, projectID: pc.ProjectId, bridge: bridge}
+	a := &userAuthAgentAPI{client: client, projectID: "p_1"}
 
-	_, err = a.UpdateAgentSecrets(context.Background(), &livekit.UpdateAgentSecretsRequest{
-		AgentId: "CA_1", Overwrite: true,
-		Secrets: []*livekit.AgentSecret{{Name: "API_TOKEN", Value: []byte("v")}},
+	res, err := a.UpdateAgentSecrets(context.Background(), &livekit.UpdateAgentSecretsRequest{
+		AgentId: "CA_1", Overwrite: true, Remove: []string{"OLD"},
+		Secrets: []*livekit.AgentSecret{{Name: "API_TOKEN", Value: []byte("v"), Kind: livekit.AgentSecretKind_AGENT_SECRET_KIND_ENVIRONMENT}},
 	})
-	require.EqualError(t, err, wantAdminRefusal)
-	require.Empty(t, *got, "nothing reached AgentService")
+	require.NoError(t, err)
+	require.True(t, res.Success)
+	require.Equal(t, []string{
+		`PATCH /v0/projects/p_1/agents/CA_1/secrets {"overwrite":true,"set":[{"kind":"AGENT_SECRET_KIND_ENVIRONMENT","name":"API_TOKEN","value":"dg=="}]}`,
+	}, *got)
 }
 
 // Each field violation names the secret, not its index in the request.

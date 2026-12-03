@@ -210,16 +210,18 @@ func (a *userAuthAgentAPI) ListAgentSecrets(ctx context.Context, req *livekit.Li
 }
 
 // UpdateAgentSecrets sets req.Secrets and removes req.Remove through
-// AgentService, which lets only a project admin change secrets. AgentService
-// only merges, so an update with req.Overwrite, which replaces every secret,
-// goes through the bridge, which also needs a project admin.
+// AgentService, which lets only a project admin change secrets. With
+// req.Overwrite it replaces the agent's secrets with req.Secrets, and, as
+// cloud agents does, ignores req.Remove.
 func (a *userAuthAgentAPI) UpdateAgentSecrets(ctx context.Context, req *livekit.UpdateAgentSecretsRequest) (*livekit.UpdateAgentSecretsResponse, error) {
+	var err error
 	if req.GetOverwrite() {
-		res, err := a.bridge.UpdateAgentSecrets(ctx, req)
-		return res, bridgeError(err)
+		err = a.client.ReplaceAgentSecrets(ctx, a.projectID, req.GetAgentId(), req.GetSecrets())
+	} else {
+		err = a.client.UpdateAgentSecrets(ctx, a.projectID, req.GetAgentId(), req.GetSecrets(), req.GetRemove())
 	}
-	if err := a.updateSecrets(ctx, req.GetAgentId(), req.GetSecrets(), req.GetRemove()); err != nil {
-		return nil, err
+	if err != nil {
+		return nil, secretsWriteError(err, req.GetAgentId(), req.GetSecrets(), req.GetRemove())
 	}
 	return &livekit.UpdateAgentSecretsResponse{Success: true}, nil
 }
@@ -239,14 +241,16 @@ func (a *userAuthAgentAPI) UpdateAgent(ctx context.Context, req *livekit.UpdateA
 		}
 		return &livekit.UpdateAgentResponse{Success: true}, nil
 	}
-	if err := a.updateSecrets(ctx, req.GetAgentId(), req.GetSecrets(), nil); err != nil {
-		return nil, err
+	if err := a.client.UpdateAgentSecrets(ctx, a.projectID, req.GetAgentId(), req.GetSecrets(), nil); err != nil {
+		return nil, secretsWriteError(err, req.GetAgentId(), req.GetSecrets(), nil)
 	}
 	return &livekit.UpdateAgentResponse{Success: true}, nil
 }
 
-func (a *userAuthAgentAPI) updateSecrets(ctx context.Context, agentID string, set []*livekit.AgentSecret, remove []string) error {
-	err := a.client.UpdateAgentSecrets(ctx, a.projectID, agentID, set, remove)
+// secretsWriteError is err, AgentService's refusal to set set and remove
+// remove on agentID: secretsError for invalid secrets, and agentWriteError
+// for the rest.
+func secretsWriteError(err error, agentID string, set []*livekit.AgentSecret, remove []string) error {
 	if violations := public.FieldViolations(err); len(violations) > 0 {
 		return secretsError(err, violations, set, remove)
 	}
