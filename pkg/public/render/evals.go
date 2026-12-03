@@ -29,8 +29,8 @@ import (
 )
 
 // This file prints evals and session labels (`lk agent eval`) and their
-// results (`lk analytics evals`, `eval-sessions`, `labels` and
-// `session evals`). Any project writer can name an eval or a label, and an
+// results (`lk analytics evals`, `eval-sessions`, `labels`,
+// `failure-clusters` and `session evals`). Any project writer can name an eval or a label, and an
 // LLM writes a judge's answer and a failure reason, so all of that text is
 // untrusted and prints through oneLine.
 
@@ -666,6 +666,67 @@ func evalSessionDetail(e oapi.LivekitPublicapiObservabilityV1EvalSessionResult) 
 		return "-"
 	}
 	return clip(strings.Join(parts, "; "), descriptionWidth)
+}
+
+// FailureClusters prints a project's failure clusters, one row for each
+// cluster in each category, the most failures first, then on stderr the
+// failures in the range and, when showUnclustered is set, how many have no
+// cluster. --json prints the API's response. empty says why there are no
+// clusters, on stderr in both modes, and then no table prints.
+func FailureClusters(p *util.Printer, asJSON bool, resp oapi.LivekitPublicapiObservabilityV1FailureClustersListResponse, showUnclustered bool, empty string) error {
+	if asJSON {
+		if err := util.PrintJSONTo(p.ResultWriter(), resp); err != nil {
+			return err
+		}
+	}
+	if empty != "" {
+		p.Status(empty)
+		return nil
+	}
+	if asJSON {
+		return nil
+	}
+
+	t := util.CreateTable().Headers("Category", "Cluster", "Cause", "Failures", "Last Failure", "Stale")
+	for _, category := range util.Deref(resp.Items) {
+		categoryName := clip(oneLine(util.Deref(category.Name)), evalNameWidth)
+		for _, c := range util.Deref(category.Clusters) {
+			t.Row(util.Dash(categoryName), clip(dashText(c.Name), descriptionWidth), FailureCauseName(c.Cause),
+				failureCountChange(c.FailureCount, c.PreviousFailureCount), util.FormatTime(c.LastFailureAt), yesOrDash(c.Stale))
+		}
+	}
+	p.Result(t)
+
+	p.Statusf("%s failures in the range, %s in the period before",
+		formatCount(resp.FailureCount), formatCount(resp.PreviousFailureCount))
+	if showUnclustered {
+		p.Statusf("%s failures have no cluster yet; LiveKit updates the clusters once a day, and --json lists them",
+			formatCount(util.Deref(resp.Unclustered).Count))
+	}
+	if util.Deref(resp.SearchTruncated) {
+		p.Status("The query matched more failures than one search reads; the clusters count only the closest matches")
+	}
+	return nil
+}
+
+// FailureCauseName names what a failure cluster blames as --cause takes it:
+// agent or eval, or a dash when the cause is unspecified.
+func FailureCauseName(c *oapi.LivekitPublicapiObservabilityV1FailureCause) string {
+	if c == nil || *c == oapi.FAILURECAUSEUNSPECIFIED {
+		return "-"
+	}
+	return strings.ToLower(strings.TrimPrefix(string(*c), "FAILURE_CAUSE_"))
+}
+
+// failureCountChange renders a cluster's failures with the change from the
+// period before, such as "12 (+3)". The API leaves the previous count unset
+// when LiveKit did not cluster that whole period, and then there is no change
+// to show.
+func failureCountChange(count, previous *string) string {
+	if previous == nil {
+		return formatCount(count)
+	}
+	return fmt.Sprintf("%s (%+d)", formatCount(count), countOf(count)-countOf(previous))
 }
 
 // SessionEvals prints a session's eval results: for each eval on each agent

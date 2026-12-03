@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -37,6 +38,8 @@ func TestAnalyticsEvalCommands(t *testing.T) {
 		"evals":         {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
 		"labels":        {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
 		"eval-sessions": {"since", "start", "end", "eval-id", "verdict", "criterion-id", "agent-name", "intent-id", "outcome-id", "sort-order", "limit", "cursor", "json"},
+		"failure-clusters": {"since", "start", "end", "eval-id", "eval-version", "agent-name", "intent-id", "outcome-id",
+			"query", "cause", "include-unclustered", "json"},
 	} {
 		sub := findCommandByName(analyticsCmd.Commands, name)
 		require.NotNil(t, sub, "'analytics %s' must exist", name)
@@ -174,6 +177,118 @@ func TestFetchEvalSessionsNeedsAdmin(t *testing.T) {
 	client, _ := projectAPI(t, "/v0/projects/p1/eval-sessions", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
 	err := fetchEvalSessions(context.Background(), client, "p1", evalSessionRead{}, false)
 	require.ErrorContains(t, err, "reading a project's eval sessions requires being a project admin")
+}
+
+func TestFailureClusterOptions(t *testing.T) {
+	_, err := cmdOptions(t, failureClusterFlags(), failureClusterOptions, "--cause", "user")
+	require.ErrorContains(t, err, `invalid cause "user"`)
+
+	_, err = cmdOptions(t, failureClusterFlags(), failureClusterOptions, "--eval-version", " ")
+	require.ErrorContains(t, err, "eval version must not be empty")
+
+	got, err := cmdOptions(t, failureClusterFlags(), failureClusterOptions,
+		"--cause", "Agent", "--query", " date ", "--include-unclustered", "--intent-id", "unlabeled")
+	require.NoError(t, err)
+	assert.Equal(t, oapi.FAILURECAUSEAGENT, got.cause)
+	assert.Equal(t, "date", got.Query)
+	assert.True(t, got.IncludeUnclustered)
+	assert.True(t, got.defaultRange)
+}
+
+// failureClustersBody has two categories: one with a cluster that blames the
+// agent and one that blames the eval, and one with only an eval cluster.
+const failureClustersBody = `{"items":[` +
+	`{"name":"Booking","clusters":[` +
+	`{"id":"c1","name":"Did not confirm the date","failureCount":"12","previousFailureCount":"9",` +
+	`"lastFailureAt":"2026-11-30T10:00:00Z","cause":"FAILURE_CAUSE_AGENT"},` +
+	`{"id":"c2","name":"Question does not fit the call","failureCount":"4","stale":true,"cause":"FAILURE_CAUSE_EVAL"}]},` +
+	`{"name":"Judging","clusters":[{"id":"c3","name":"Judges split on tone","failureCount":"2","cause":"FAILURE_CAUSE_EVAL"}]}],` +
+	`"failureCount":"20","previousFailureCount":"15","unclustered":{"count":"2"},"searchTruncated":true}`
+
+func TestFetchFailureClusters(t *testing.T) {
+	client, query := projectAPI(t, "/v0/projects/p1/failure-clusters", http.StatusOK, failureClustersBody)
+	stdout, stderr := captureOut(t)
+
+	r := failureClusterRead{FailureClusterOptions: public.FailureClusterOptions{
+		EvalIDs: []string{"EVAL_1"}, EvalVersions: []string{"0123abcd"}, OutcomeIDs: []string{"unlabeled"},
+		Query: "the agent did not confirm", IncludeUnclustered: true,
+	}}
+	require.NoError(t, fetchFailureClusters(context.Background(), client, "p1", r, false))
+
+	assert.Equal(t, url.Values{
+		"evalIds": {"EVAL_1"}, "evalVersions": {"0123abcd"}, "outcomeIds": {""},
+		"query": {"the agent did not confirm"}, "includeUnclustered": {"true"},
+	}, *query)
+	for _, want := range []string{"Booking", "Did not confirm the date", "agent", "12 (+3)", "Question does not fit the call", "eval", "yes", "Judging"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+	assert.Contains(t, stderr.String(), "20 failures in the range, 15 in the period before")
+	assert.Contains(t, stderr.String(), "2 failures have no cluster yet")
+	assert.Contains(t, stderr.String(), "count only the closest matches")
+}
+
+// TestFetchFailureClustersByCause checks --cause keeps only the clusters that
+// blame it, and drops a category left with none, in the table and in --json.
+func TestFetchFailureClustersByCause(t *testing.T) {
+	client, query := projectAPI(t, "/v0/projects/p1/failure-clusters", http.StatusOK, failureClustersBody)
+	stdout, stderr := captureOut(t)
+	r := failureClusterRead{cause: oapi.FAILURECAUSEAGENT}
+	require.NoError(t, fetchFailureClusters(context.Background(), client, "p1", r, false))
+
+	assert.Equal(t, url.Values{}, *query, "the API has no cause filter")
+	assert.Contains(t, stdout.String(), "Did not confirm the date")
+	assert.NotContains(t, stdout.String(), "Question does not fit the call")
+	assert.NotContains(t, stdout.String(), "Judging")
+	assert.NotContains(t, stderr.String(), "no cluster yet", "only --include-unclustered prints the count")
+
+	client, _ = projectAPI(t, "/v0/projects/p1/failure-clusters", http.StatusOK, failureClustersBody)
+	stdout, _ = captureOut(t)
+	r.cause = oapi.FAILURECAUSEEVAL
+	require.NoError(t, fetchFailureClusters(context.Background(), client, "p1", r, true))
+	var resp oapi.LivekitPublicapiObservabilityV1FailureClustersListResponse
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &resp))
+	require.Len(t, *resp.Items, 2)
+	assert.Len(t, *(*resp.Items)[0].Clusters, 1)
+	assert.Equal(t, "c2", *(*(*resp.Items)[0].Clusters)[0].Id)
+}
+
+func TestEmptyFailureClustersReason(t *testing.T) {
+	tests := []struct {
+		name        string
+		r           failureClusterRead
+		unclustered *string
+		want        string
+	}{
+		{name: "cause", r: failureClusterRead{cause: oapi.FAILURECAUSEEVAL}, want: "No failure clusters in the range blame the eval"},
+		{name: "filters", r: failureClusterRead{FailureClusterOptions: public.FailureClusterOptions{Query: "date"}},
+			want: "No failure clusters in the range match the filters"},
+		{name: "not clustered yet", r: failureClusterRead{defaultRange: true}, unclustered: ptrTo("3"),
+			want: "No failure clusters in the range yet: 3 failures have no cluster"},
+		{name: "default range", r: failureClusterRead{defaultRange: true}, unclustered: ptrTo("0"),
+			want: "No failure clusters in the last 7 days"},
+		{name: "explicit range", want: "No failure clusters in the range"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Contains(t, emptyFailureClustersReason(tt.r, tt.unclustered), tt.want)
+		})
+	}
+}
+
+func TestFetchFailureClustersEmpty(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/failure-clusters", http.StatusOK, `{"unclustered":{}}`)
+	stdout, stderr := captureOut(t)
+	require.NoError(t, fetchFailureClusters(context.Background(), client, "p1", failureClusterRead{defaultRange: true}, false))
+	assert.Empty(t, stdout.String())
+	assert.Contains(t, stderr.String(), "No failure clusters in the last 7 days")
+}
+
+// TestFetchFailureClustersNeedsAdmin checks a 403 says the read needs a
+// project admin.
+func TestFetchFailureClustersNeedsAdmin(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/failure-clusters", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
+	err := fetchFailureClusters(context.Background(), client, "p1", failureClusterRead{}, false)
+	require.ErrorContains(t, err, "reading a project's failure clusters requires being a project admin")
 }
 
 func TestFetchSessionEvals(t *testing.T) {

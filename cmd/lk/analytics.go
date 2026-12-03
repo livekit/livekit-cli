@@ -212,6 +212,7 @@ var (
 				analyticsInsightsCommand,
 				analyticsEvalsCommand,
 				analyticsEvalSessionsCommand,
+				analyticsFailureClustersCommand,
 				analyticsLabelsCommand,
 			},
 		},

@@ -26,7 +26,8 @@ import (
 // page of the dashboard shows (GetEvalResults, GetSessionLabelResults), the
 // sessions behind them (ListEvalSessions), and one session's results
 // (GetSessionEvals). Each count is a number of sessions, selected by their end
-// time. Simulated sessions are left out.
+// time. Simulated sessions are left out. ListFailureClusters reads the failed
+// criteria of those sessions, grouped by the meaning of their reasons.
 
 // LabelOther and LabelNone are the label IDs, beside LBL_..., that the label
 // filters of the eval reads take: LabelOther matches the sessions that no
@@ -289,6 +290,85 @@ func (c *Client) ListEvalSessions(ctx context.Context, projectID string, opts Ev
 // them requires being a project admin.
 func (c *Client) GetSessionEvals(ctx context.Context, projectID, sessionID string) (*oapi.LivekitPublicapiObservabilityV1SessionEvalsGetResponse, error) {
 	resp, err := c.gen.ObservabilityServiceGetSessionEvalsWithResponse(ctx, projectID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+// FailureClusterOptions filters ListFailureClusters. Zero values read the
+// failures of the last 7 days. The response is always one page.
+type FailureClusterOptions struct {
+	// Range bounds the session end times. The server refuses a range longer
+	// than 60 days.
+	Range TimeRange
+	// EvalIDs, AgentNames, IntentIDs and OutcomeIDs keep failures as in
+	// EvalFilters.
+	EvalIDs    []string
+	AgentNames []string
+	IntentIDs  []string
+	OutcomeIDs []string
+	// EvalVersions keeps the failures of these eval versions, the hashes that
+	// an eval result names as its evalVersion.
+	EvalVersions []string
+	// Query keeps the failures whose reasons are closest in meaning to this
+	// search in natural language, at most 200. The server refuses one longer
+	// than 500 characters.
+	Query string
+	// IncludeUnclustered lists the newest failures that have no cluster yet.
+	IncludeUnclustered bool
+}
+
+// listFailureClustersParams translates opts into the generated query params,
+// rejecting a blank list entry before any request is sent.
+func listFailureClustersParams(opts FailureClusterOptions) (*oapi.ObservabilityServiceListFailureClustersParams, error) {
+	l, err := EvalFilters{
+		AgentNames: opts.AgentNames, EvalIDs: opts.EvalIDs, IntentIDs: opts.IntentIDs, OutcomeIDs: opts.OutcomeIDs,
+	}.lists()
+	if err != nil {
+		return nil, err
+	}
+	evalVersions, err := nonBlankList(opts.EvalVersions, "eval version")
+	if err != nil {
+		return nil, err
+	}
+	params := &oapi.ObservabilityServiceListFailureClustersParams{
+		AgentNames: l.agentNames, EvalIds: l.evalIDs, IntentIds: l.intentIDs, OutcomeIds: l.outcomeIDs,
+		EvalVersions: evalVersions,
+	}
+	params.RangeStartTime, params.RangeEndTime = opts.Range.params()
+	if query := strings.TrimSpace(opts.Query); query != "" {
+		params.Query = ptr(query)
+	}
+	if opts.IncludeUnclustered {
+		params.IncludeUnclustered = ptr(true)
+	}
+	return params, nil
+}
+
+// Validate reports what ListFailureClusters refuses before sending a
+// request: a blank list entry. Callers can run it earlier.
+func (o FailureClusterOptions) Validate() error {
+	_, err := listFailureClustersParams(o)
+	return err
+}
+
+// ListFailureClusters returns the failure clusters of a project, in
+// categories, the most failures first. A failure is a criterion that failed
+// in a failed eval, or a question that the judges could not decide, with the
+// reason that LiveKit wrote from the transcript; a cluster groups failures
+// whose reasons mean nearly the same thing. LiveKit updates the clusters once
+// a day. Reading them requires being a project admin, since a failure reason
+// can quote the session.
+func (c *Client) ListFailureClusters(ctx context.Context, projectID string, opts FailureClusterOptions) (*oapi.LivekitPublicapiObservabilityV1FailureClustersListResponse, error) {
+	params, err := listFailureClustersParams(opts)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.gen.ObservabilityServiceListFailureClustersWithResponse(ctx, projectID, params)
 	if err != nil {
 		return nil, err
 	}

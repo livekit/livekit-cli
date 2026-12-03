@@ -31,7 +31,8 @@ import (
 // counts that the evals page of the dashboard shows, the sessions behind
 // them, and one session's results. An eval is a set of criteria that LiveKit
 // checks on each finished live session; a session label is the intent or the
-// outcome that an LLM assigns to each finished session. `lk agent eval`
+// outcome that an LLM assigns to each finished session. `failure-clusters`
+// groups the reasons that evals failed by meaning. `lk agent eval`
 // (agent_eval.go) reads the evals and labels themselves.
 
 // evalResultsRangeHelp says how the eval reads select sessions by time.
@@ -342,6 +343,164 @@ func emptyEvalSessionsReason(opts evalSessionRead) string {
 			util.Accented("--since DURATION"), util.Accented("--start TIME"))
 	default:
 		return "No scored sessions in the range"
+	}
+}
+
+// analyticsFailureClustersCommand reads a project's failure clusters.
+var analyticsFailureClustersCommand = &cli.Command{
+	Name:     "failure-clusters",
+	Hidden:   true,
+	Metadata: userAuthUnlisted,
+	Usage:    "List a project's eval failures, grouped into clusters by the meaning of their reasons (requires --user-auth)",
+	UsageText: "lk analytics failure-clusters [--since DURATION | --start TIME [--end TIME]] [--eval-id EVAL_ID ...] " +
+		"[--eval-version VERSION ...] [--agent-name NAME ...] [--intent-id ID ...] [--outcome-id ID ...] " +
+		"[--query TEXT] [--cause agent|eval] [--include-unclustered]",
+	Description: "Prints the failure clusters that the evals page of the dashboard shows, one row for each cluster, " +
+		"the most failures first: its category, its name, what it blames, its failures in the range with the change " +
+		"from the period of the same length before, its newest failure, and whether it is stale (no new failure joined it " +
+		"for a long time). A failure is a criterion that failed in a failed eval, or a question that the judges could not " +
+		"decide, with the reason that LiveKit wrote from the transcript. LiveKit groups the failures into clusters by the " +
+		"meaning of their reasons once a day, so a newer failure has no cluster until the next update. " +
+		"--json prints the API's response, with each cluster's newest failures.\n\n" +
+		"--query keeps the failures whose reasons are closest in meaning to a search in natural language. " +
+		"--cause agent or eval prints only the clusters that blame the agent (or the user or a tool) or the eval; " +
+		"the totals still count every failure. --include-unclustered also says how many failures have no cluster, " +
+		"and --json then lists them.\n\n" +
+		"The range selects failures by the end time of their session. It reads the 7 days before --end (default now), " +
+		"unless --since or --start sets the start. The range can be at most 60 days.\n\n" +
+		evalLabelFilterHelp + "\n\n" +
+		"Reading the failure clusters requires being a project admin, since a failure reason can quote the session.",
+	Action: projectRead(failureClusterOptions, fetchFailureClusters),
+	Flags:  append([]cli.Flag{jsonFlag}, failureClusterFlags()...),
+}
+
+// failureClusterFlags returns fresh instances of the failure clusters' own
+// flags (the --json flag is shared).
+func failureClusterFlags() []cli.Flag {
+	flags := append(timeRangeFlags("7d"),
+		&cli.StringSliceFlag{
+			Name:  "eval-id",
+			Usage: "Count only the failures of the eval `EVAL_ID`; repeatable, matches any (default every eval)",
+		},
+		&cli.StringSliceFlag{
+			Name:  "eval-version",
+			Usage: "Count only the failures of the eval version `VERSION`, the full hash in evalVersion of `lk analytics evals --json`; repeatable, matches any",
+		},
+	)
+	flags = append(flags, sessionFilterFlags()...)
+	return append(flags,
+		&cli.StringFlag{
+			Name:  "query",
+			Usage: "Count only the failures whose reasons are closest in meaning to `TEXT`, such as \"the agent did not confirm the date\"",
+		},
+		&cli.StringFlag{
+			Name:  "cause",
+			Usage: "Print only the clusters that blame `CAUSE`: agent or eval",
+		},
+		&cli.BoolFlag{
+			Name:  "include-unclustered",
+			Usage: "Also say how many failures have no cluster yet; --json lists them",
+		},
+	)
+}
+
+// failureClusterRead is what `analytics failure-clusters` reads, the cause
+// that the clusters it prints must blame (empty for every cluster), and
+// whether it reads the default range, so an empty read can say how to read
+// further back.
+type failureClusterRead struct {
+	public.FailureClusterOptions
+	cause        oapi.LivekitPublicapiObservabilityV1FailureCause
+	defaultRange bool
+}
+
+// failureClusterOptions reads the failure clusters flags. A bad range or
+// cause, or a blank entry, fails here, before the project lookup.
+func failureClusterOptions(cmd *cli.Command) (failureClusterRead, error) {
+	timeRange, err := timeRangeOptions(cmd)
+	if err != nil {
+		return failureClusterRead{}, err
+	}
+	var cause oapi.LivekitPublicapiObservabilityV1FailureCause
+	switch strings.ToLower(strings.TrimSpace(cmd.String("cause"))) {
+	case "":
+	case "agent":
+		cause = oapi.FAILURECAUSEAGENT
+	case "eval":
+		cause = oapi.FAILURECAUSEEVAL
+	default:
+		return failureClusterRead{}, fmt.Errorf("invalid cause %q (expected agent or eval)", cmd.String("cause"))
+	}
+	opts := public.FailureClusterOptions{
+		Range:              timeRange,
+		EvalIDs:            cmd.StringSlice("eval-id"),
+		EvalVersions:       cmd.StringSlice("eval-version"),
+		AgentNames:         cmd.StringSlice("agent-name"),
+		IntentIDs:          cmd.StringSlice("intent-id"),
+		OutcomeIDs:         cmd.StringSlice("outcome-id"),
+		Query:              strings.TrimSpace(cmd.String("query")),
+		IncludeUnclustered: cmd.Bool("include-unclustered"),
+	}
+	if err := opts.Validate(); err != nil {
+		return failureClusterRead{}, err
+	}
+	return failureClusterRead{FailureClusterOptions: opts, cause: cause, defaultRange: usesDefaultWindow(cmd)}, nil
+}
+
+// fetchFailureClusters reads a project's failure clusters, keeps the clusters
+// that blame the cause in r, and prints them, saying why when there are none.
+func fetchFailureClusters(ctx context.Context, client *public.Client, projectID string, r failureClusterRead, asJSON bool) error {
+	resp, err := client.ListFailureClusters(ctx, projectID, r.FailureClusterOptions)
+	if err != nil {
+		return projectReadError(err, "failure clusters", projectAdminAccess)
+	}
+	if r.cause != "" {
+		resp.Items = clustersWithCause(util.Deref(resp.Items), r.cause)
+	}
+	var empty string
+	if len(util.Deref(resp.Items)) == 0 {
+		empty = emptyFailureClustersReason(r, util.Deref(resp.Unclustered).Count)
+	}
+	return render.FailureClusters(out, asJSON, *resp, r.IncludeUnclustered, empty)
+}
+
+// clustersWithCause keeps the clusters that blame cause, and the categories
+// that still have a cluster. The API has no cause filter, so the CLI filters.
+func clustersWithCause(categories []oapi.LivekitPublicapiObservabilityV1FailureClusterCategory, cause oapi.LivekitPublicapiObservabilityV1FailureCause) *[]oapi.LivekitPublicapiObservabilityV1FailureClusterCategory {
+	var kept []oapi.LivekitPublicapiObservabilityV1FailureClusterCategory
+	for _, category := range categories {
+		var clusters []oapi.LivekitPublicapiObservabilityV1FailureCluster
+		for _, c := range util.Deref(category.Clusters) {
+			if util.Deref(c.Cause) == cause {
+				clusters = append(clusters, c)
+			}
+		}
+		if len(clusters) > 0 {
+			category.Clusters = &clusters
+			kept = append(kept, category)
+		}
+	}
+	return &kept
+}
+
+// emptyFailureClustersReason explains a read with no clusters. unclustered is
+// the API's count of failures in the range that have no cluster yet.
+func emptyFailureClustersReason(r failureClusterRead, unclustered *string) string {
+	filtered := r.Query != "" || len(r.EvalIDs) > 0 || len(r.EvalVersions) > 0 || len(r.AgentNames) > 0 ||
+		len(r.IntentIDs) > 0 || len(r.OutcomeIDs) > 0
+	switch {
+	case r.cause != "":
+		return fmt.Sprintf("No failure clusters in the range blame the %s", render.FailureCauseName(&r.cause))
+	case filtered:
+		return "No failure clusters in the range match the filters"
+	case !countIsZero(unclustered):
+		return fmt.Sprintf("No failure clusters in the range yet: %s failures have no cluster. LiveKit updates the "+
+			"clusters once a day; %s lists the failures", util.Deref(unclustered), util.Accented("--include-unclustered --json"))
+	case r.defaultRange:
+		return fmt.Sprintf("No failure clusters in the last 7 days — re-run with %s or %s to read further back (at most 60 days)",
+			util.Accented("--since DURATION"), util.Accented("--start TIME"))
+	default:
+		return "No failure clusters in the range"
 	}
 }
 
