@@ -1,6 +1,6 @@
-# Webhooks, users and workspaces have no API-key implementation, so a
-# refusal for the user's role doesn't suggest re-running without
-# --user-auth.
+# Webhooks, users, workspaces, members and invites have no API-key
+# implementation, so a refusal for the user's role doesn't suggest
+# re-running without --user-auth. (Keys: key-commands-refused.txtar.)
 respond GET http://publicapi.test/v0/projects/p_1/webhooks 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
 ! exec lk --user-auth project webhook list --project one
 ! stdout .
@@ -11,6 +11,18 @@ respond GET http://publicapi.test/v0/workspaces/w_1 403 '{"code":7,"message":"pe
 ! exec lk --user-auth workspace get w_1
 ! stdout .
 stderr '^permission denied: this needs ADMIN on the workspace — your account doesn''t have access to this project or action$'
+
+respond GET http://publicapi.test/v0/projects/p_1/members 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
+! exec lk --user-auth project member list --project one
+! stdout .
+stderr '^permission denied: this needs ADMIN on the project — your account doesn''t have access to this project or action$'
+! stderr 'without'
+
+respond GET http://publicapi.test/v0/projects/p_1/invites 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
+! exec lk --user-auth project invite list --project one
+! stdout .
+stderr '^permission denied: this needs ADMIN on the project — your account doesn''t have access to this project or action$'
+! stderr 'without'
 
 -- home/.livekit/cli-config.yaml --
 default_user: u_1

@@ -162,7 +162,7 @@ func listProjectMembers(ctx context.Context, cmd *cli.Command) error {
 	}
 	members, err := client.ListProjectMembers(ctx, projectID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectMembers(out, cmd.Bool("json"), members)
 }
@@ -182,7 +182,7 @@ func getProjectMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.GetProjectMember(ctx, projectID, userID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectMember(out, cmd.Bool("json"), *member)
 }
@@ -206,7 +206,7 @@ func updateProjectMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.UpdateProjectMember(ctx, projectID, userID, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated member %s", util.Accented(userID))
 	return render.ProjectMember(out, cmd.Bool("json"), *member)
@@ -229,7 +229,7 @@ func removeProjectMember(ctx context.Context, cmd *cli.Command) error {
 		return client.RemoveProjectMember(ctx, projectID, userID, confirmedNumKeys)
 	})
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return renderMemberRemoved(cmd, userID, numKeys)
 }
@@ -254,7 +254,7 @@ func addProjectMembers(ctx context.Context, cmd *cli.Command) error {
 	}
 	members, err := client.AddWorkspaceMembersToProject(ctx, projectID, userIDs, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Added %d member(s) to project", len(members))
 	return render.ProjectMembers(out, cmd.Bool("json"), members)
@@ -271,7 +271,7 @@ func listProjectInvites(ctx context.Context, cmd *cli.Command) error {
 	}
 	invites, err := client.ListProjectInvites(ctx, projectID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectInvites(out, cmd.Bool("json"), invites)
 }
@@ -287,7 +287,7 @@ func getProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	invite, err := client.GetProjectInvite(ctx, token)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectInvite(out, cmd.Bool("json"), *invite)
 }
@@ -311,7 +311,7 @@ func createProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	resp, err := client.InviteProjectMember(ctx, projectID, email, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 
 	if cmd.Bool("json") {
@@ -347,7 +347,7 @@ func updateProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	invite, err := client.UpdateProjectInvite(ctx, projectID, email, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated invite for %s", util.Accented(email))
 	return render.ProjectInvite(out, cmd.Bool("json"), *invite)
@@ -367,7 +367,7 @@ func deleteProjectInvite(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	if err := client.DeleteProjectInvite(ctx, projectID, email); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return util.RenderAction(out, cmd.Bool("json"), "email", email, "deleted", fmt.Sprintf("Revoked invite for %s", util.Accented(email)))
 }
@@ -384,7 +384,7 @@ func answerProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	accept := !cmd.Bool("decline")
 	member, err := client.AnswerProjectInvitation(ctx, token, accept)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	if !accept {
 		out.Status("Declined invite.")
