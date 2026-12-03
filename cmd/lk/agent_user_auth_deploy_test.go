@@ -324,6 +324,34 @@ func TestUserAuthDeployAgentCanceledBeforeBuild(t *testing.T) {
 	require.NotContains(t, f.requests, "POST /v0/projects/p_1/agents/CA_1:startBuild")
 }
 
+// ctx ending during a request that comes before the build is queued is not
+// a build that continues either: the request may not have reached the
+// Public API. Each error says what that request may have left behind.
+func TestUserAuthDeployAgentCanceledDuringRequest(t *testing.T) {
+	for path, want := range map[string]string{
+		"/v0/projects/p_1/agents": "interrupted before the build started: nothing was built or deployed, " +
+			"and the agent may have been created: run `lk agent list` to check (context canceled)",
+		"/v0/projects/p_1/agents/CA_1:deploy": "created agent CA_1, but interrupted before the build started: no version was built or deployed, " +
+			"but the secrets this deploy sent may be set, and the agent's status may show Building (context canceled)",
+		"/v0/projects/p_1/agents/CA_1:startBuild": "created agent CA_1, but interrupted while the build of version T1 started: " +
+			"run `lk agent status` to see whether it is building (context canceled)",
+	} {
+		t.Run(path, func(t *testing.T) {
+			f := &fakeBuild{t: t}
+			a := f.start()
+			ctx, cancel := context.WithCancel(context.Background())
+			a.client = cancelDuring(t, f, cancel, path)
+
+			_, err := a.CreateAgent(ctx, agentSource, nil, []string{"us-east"}, nil, agentExcludes, io.Discard)
+			require.EqualError(t, err, want)
+			require.False(t, errors.Is(err, context.Canceled), "lk would say the build continues")
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			require.Zero(t, f.polls, "it followed no build")
+		})
+	}
+}
+
 // expiringContext is a context that ends as one whose deadline passed when
 // expire is called, rather than at a time.
 type expiringContext struct {
@@ -373,6 +401,26 @@ func cancelAfterUpload(t *testing.T, f *fakeBuild, cancel context.CancelFunc) *p
 		if r.URL.Path == "/upload" {
 			cancel()
 		}
+	}))
+	t.Cleanup(srv.Close)
+	client, err := public.New(srv.URL, "st_1")
+	require.NoError(t, err)
+	return client
+}
+
+// cancelDuring serves f, except that it calls cancel when a request for
+// path arrives, and never answers that request.
+func cancelDuring(t *testing.T, f *fakeBuild, cancel context.CancelFunc, path string) *public.Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != path {
+			f.serve(w, r)
+			return
+		}
+		// The server notices that the client hung up only once it has read
+		// the request's body.
+		_, _ = io.Copy(io.Discard, r.Body)
+		cancel()
+		<-r.Context().Done()
 	}))
 	t.Cleanup(srv.Close)
 	client, err := public.New(srv.URL, "st_1")
