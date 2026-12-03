@@ -106,6 +106,14 @@ func TestWaitForBuilderDeployment(t *testing.T) {
 			"deployment of Agent Builder agent ab_1 failed: BUILD_FAILED"},
 		{"a previous deployment's failure doesn't end the wait", before, after, failedBefore, []string{"BUILD_FAILED", "BUILDING", "RUNNING"}, ""},
 		{"after an earlier failure, a failure after temporary errors waits for a build", before, after, failedBefore, []string{"503", "BUILD_FAILED", "BUILDING", "RUNNING"}, ""},
+		{"DELETING ends the wait", before, after, upBefore, []string{"BUILDING", "DELETING"},
+			"stopped waiting: Agent Builder agent ab_1 is being deleted"},
+		{"DELETING before a build ends the wait too", before, after, upBefore, []string{"DELETING"},
+			"stopped waiting: Agent Builder agent ab_1 is being deleted"},
+		{"NOT_DEPLOYED after building ends the wait", before, after, upBefore, []string{"BUILDING", "NOT_DEPLOYED"},
+			"stopped waiting: Agent Builder agent ab_1 is no longer deployed"},
+		{"NOT_DEPLOYED before the build shows doesn't end the wait", before, after, upBefore, []string{"NOT_DEPLOYED", "BUILDING", "RUNNING"}, ""},
+		{"UNSPECIFIED doesn't end the wait", before, after, upBefore, []string{"UNSPECIFIED", "BUILDING", "UNSPECIFIED", "RUNNING"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, reads := statusServer(t, tc.deployedAt, tc.statuses...)
@@ -163,9 +171,14 @@ func TestWaitForBuilderDeploymentEndsEarly(t *testing.T) {
 		assert.EqualError(t, err, "Service Unavailable\n"+following)
 	})
 	t.Run("an error that won't pass stops the wait at once", func(t *testing.T) {
+		client := flaky(t, 1, http.StatusBadRequest)
+		_, err := waitForBuilderDeployment(context.Background(), client, "p_1", "ab_1", deployBaseline{after: after})
+		assert.EqualError(t, err, "Bad Request\n"+following)
+	})
+	t.Run("an agent deleted during the wait stops it, without the hint", func(t *testing.T) {
 		client := flaky(t, 1, http.StatusNotFound)
 		_, err := waitForBuilderDeployment(context.Background(), client, "p_1", "ab_1", deployBaseline{after: after})
-		assert.EqualError(t, err, "Not Found\n"+following)
+		assert.EqualError(t, err, "stopped waiting: Agent Builder agent ab_1 no longer exists")
 	})
 	t.Run("cancel isn't the timeout", func(t *testing.T) {
 		client, _ := statusServer(t, after, "BUILDING")

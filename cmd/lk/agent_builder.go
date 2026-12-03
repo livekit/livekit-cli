@@ -525,7 +525,9 @@ func mayHaveFailed(d *oapi.LivekitPublicapiAgentbuilderV1Deployment) bool {
 // failure whose BUILDING went unseen, such as while reads failed, isn't
 // mistaken for a timeout. After an earlier failure, a failure read without a
 // BUILDING or STARTING may be the old one, and the API has no field that
-// tells them apart, so the wait goes on.
+// tells them apart, so the wait goes on. An agent that is deleted, or whose
+// deployment goes away after a build, ends the wait as well; UNSPECIFIED
+// doesn't.
 func waitForBuilderDeployment(ctx context.Context, client *public.Client, projectID, id string, base deployBaseline) (*public.AgentBuilderAgent, error) {
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
@@ -545,6 +547,11 @@ func waitForBuilderDeployment(ctx context.Context, client *public.Client, projec
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, stopped()
+			}
+			// The deploy found the agent, so it was deleted since, and no
+			// deployment continues.
+			if public.IsNotFound(err) {
+				return nil, fmt.Errorf("stopped waiting: Agent Builder agent %s no longer exists", id)
 			}
 			failures++
 			if !temporaryPollError(err) || failures > builderPollRetries {
@@ -579,6 +586,17 @@ func waitForBuilderDeployment(ctx context.Context, client *public.Client, projec
 			if inProgress || !base.failedBefore {
 				return nil, fmt.Errorf("deployment of Agent Builder agent %s failed: %s", id, render.DeploymentStatus(agent.Deployment))
 			}
+		case oapi.DEPLOYMENTSTATUSDELETING:
+			return nil, fmt.Errorf("stopped waiting: Agent Builder agent %s is being deleted", id)
+		case oapi.DEPLOYMENTSTATUSNOTDEPLOYED:
+			// Until the build shows, NOT_DEPLOYED can be the state before
+			// it; after, the deployment is gone.
+			if inProgress {
+				return nil, fmt.Errorf("stopped waiting: Agent Builder agent %s is no longer deployed", id)
+			}
+		default:
+			// UNSPECIFIED, or a status this lk doesn't know, keeps the wait
+			// going: it may pass, and the timeout bounds it.
 		}
 		select {
 		case <-ctx.Done():
