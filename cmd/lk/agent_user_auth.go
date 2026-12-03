@@ -330,15 +330,10 @@ func (a *userAuthAgentAPI) RollbackAgent(ctx context.Context, req *livekit.Rollb
 	return &livekit.RollbackAgentResponse{Success: true}, nil
 }
 
-// PromoteAgent promotes the version that srcDeployment runs to production
-// through AgentService, which a WRITE member may call. AgentService promotes
-// only to production, so a promote to another deployment, which lk doesn't
-// make, goes through the bridge.
+// PromoteAgent makes dstDeployment, production when "", run the version that
+// srcDeployment runs, through AgentService, which a WRITE member may call.
 func (a *userAuthAgentAPI) PromoteAgent(ctx context.Context, agentID, srcDeployment, dstDeployment string) error {
-	if deploymentName(dstDeployment) != productionDeployment {
-		return bridgeError(a.bridge.PromoteAgent(ctx, agentID, srcDeployment, dstDeployment))
-	}
-	if _, err := a.client.PromoteAgent(ctx, a.projectID, agentID, srcDeployment); err != nil {
+	if _, err := a.client.PromoteAgent(ctx, a.projectID, agentID, srcDeployment, dstDeployment); err != nil {
 		return agentWriteError(err, agentID, projectWriter, builderDeployVersion)
 	}
 	return nil
