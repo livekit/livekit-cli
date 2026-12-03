@@ -1,7 +1,11 @@
 [
   {
+    "message": "LiveKit CLI 3.0 is out: sign in once, and your coding agent can run evals, read logs and deploy agents. If your CI or scripts use API keys, read this before you run lk update. Docs: https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/",
+    "versions": ">= 2.19.1, < 3.0.0"
+  },
+  {
     "message": "LiveKit CLI 3.0 is out: sign in once, and your coding agent can run evals, read logs and deploy agents. If your CI or scripts use API keys, read this before you update. Docs: https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/",
-    "versions": "< 3.0.0"
+    "versions": "< 2.19.1"
   },
   {
     "message": "New in LiveKit Cloud: Agent Evaluations. Measure agent quality on every session. Your coding agent can set them up, through lk and the LiveKit MCP. Docs: https://docs.livekit.io/testing/evals/",
