@@ -9536,9 +9536,9 @@ type SimulationServiceListSimulationRunsParams struct {
 // SimulationServiceCreateSimulationRunJSONBody defines parameters for SimulationServiceCreateSimulationRun.
 type SimulationServiceCreateSimulationRunJSONBody struct {
 	// AgentName The name of the agent under test. Each job dispatches this agent into
-	//  the simulation room, so the agent must be deployed or running as a
-	//  worker. When empty, the run uses the default agent of the project. The
-	//  run records the name, and `ListSimulationRuns` can filter on it.
+	//  the simulation room, so the agent must be deployed or running before
+	//  the run starts. When empty, the run uses the default agent of the
+	//  project. Ignored when `sipCallTo` is set.
 	AgentName *string `json:"agentName,omitempty"`
 
 	// BackgroundNoise When true, the simulated user has background noise. Applies only in
@@ -9555,6 +9555,10 @@ type SimulationServiceCreateSimulationRunJSONBody struct {
 	//  default.
 	Concurrency *int32 `json:"concurrency,omitempty"`
 
+	// Deployment The named deployment of `agentName` to dispatch to. When empty,
+	//  dispatches to the production deployment.
+	Deployment *string `json:"deployment,omitempty"`
+
 	// LowQualityMicrophone When true, the simulated user has a low-quality microphone. Applies
 	//  only in `AUDIO` mode.
 	LowQualityMicrophone *bool `json:"lowQualityMicrophone,omitempty"`
@@ -9563,21 +9567,53 @@ type SimulationServiceCreateSimulationRunJSONBody struct {
 	Mode *LivekitSimulationMode `json:"mode,omitempty"`
 
 	// NumSimulations The number of scenarios to generate from the agent source when
-	//  `scenarioGroup` is unset.
+	//  `scenarioGroup` is unset. Defaults to 20. Maximum is 250; a larger
+	//  value returns `InvalidArgument`.
 	NumSimulations *int32 `json:"numSimulations,omitempty"`
 
 	// PacketLoss When true, the audio of the simulated user has packet loss. Applies
 	//  only in `AUDIO` mode.
 	PacketLoss *bool `json:"packetLoss,omitempty"`
 
+	// PersonaModel The model that plays the simulated user: `general` or `usim-v1`. When
+	//  empty, uses `general`. Any other value returns `InvalidArgument`.
+	PersonaModel *string `json:"personaModel,omitempty"`
+
 	// Region Reserved. Must be empty. The API chooses where the run happens.
 	Region *string `json:"region,omitempty"`
 
+	// Sampling Per-scenario sampling settings. Requires a non-empty `scenarioGroup`.
+	//  `samples` must be odd and at most 3, and `passRate` must be greater
+	//  than 0 and at most 1. When unset, each scenario runs once and must
+	//  pass.
+	Sampling *LivekitSimulationRunSamplingOptions `json:"sampling,omitempty"`
+
 	// ScenarioGroup The scenarios to run, with the contents of a `scenarios.yaml` file.
-	//  When set, the run plays only these scenarios and does not generate
-	//  `numSimulations` scenarios. The run needs no source upload and starts
-	//  immediately.
+	//  When non-empty, the run plays only these scenarios and does not
+	//  generate `numSimulations` scenarios. The run needs no source upload and
+	//  starts immediately. The total number of jobs (scenarios multiplied by
+	//  `sampling.samples`) can be at most 250; a larger run returns
+	//  `InvalidArgument`.
 	ScenarioGroup *LivekitScenarioGroup `json:"scenarioGroup,omitempty"`
+
+	// SipCallTo The phone number or SIP user to call instead of dispatching
+	//  `agentName`. The call goes to the host of the outbound trunk, so a
+	//  full SIP URI is rejected. Requires `AUDIO` mode, a non-empty
+	//  `scenarioGroup`, and `sipTrunkId` or `sipNumber`.
+	SipCallTo *string `json:"sipCallTo,omitempty"`
+
+	// SipNumber The caller phone number for `sipCallTo` calls: a LiveKit phone number
+	//  owned by the project, or a number on `sipTrunkId`. Requires
+	//  `sipCallTo`. Each job checks the number when it places its call, so
+	//  a number that the project does not own fails every job, not the
+	//  create.
+	SipNumber *string `json:"sipNumber,omitempty"`
+
+	// SipTrunkId The outbound trunk ID (`ST_...`) to place `sipCallTo` calls through.
+	//  Requires `sipCallTo`. When empty, calls go out from `sipNumber`, which
+	//  must be a LiveKit phone number owned by the project. Calls from a
+	//  LiveKit phone number need the Enterprise plan.
+	SipTrunkId *string `json:"sipTrunkId,omitempty"`
 }
 
 // SimulationServiceConfirmSimulationSourceUploadJSONBody defines parameters for SimulationServiceConfirmSimulationSourceUpload.
@@ -16394,8 +16430,10 @@ type ClientInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithBody CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -16409,8 +16447,10 @@ type ClientInterface interface {
 
 	// TelephonyServiceCreateSIPParticipant CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -20524,9 +20564,11 @@ func (c *Client) TelephonyServiceUpdateOutboundTrunk(ctx context.Context, projec
 
 // TelephonyServiceCreateSIPParticipantWithBody CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -20550,9 +20592,11 @@ func (c *Client) TelephonyServiceCreateSIPParticipantWithBody(ctx context.Contex
 
 // TelephonyServiceCreateSIPParticipant CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -32426,8 +32470,10 @@ type ClientWithResponsesInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithBodyWithResponse CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -32441,8 +32487,10 @@ type ClientWithResponsesInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithResponse CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -43040,9 +43088,11 @@ func (c *ClientWithResponses) TelephonyServiceUpdateOutboundTrunkWithResponse(ct
 
 // TelephonyServiceCreateSIPParticipantWithBodyWithResponse CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -43062,9 +43112,11 @@ func (c *ClientWithResponses) TelephonyServiceCreateSIPParticipantWithBodyWithRe
 
 // TelephonyServiceCreateSIPParticipantWithResponse CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
