@@ -223,15 +223,12 @@ func (c *Client) RestartAgent(ctx context.Context, projectID, agentID string) er
 }
 
 // RollbackAgent points the production deployment of the project's cloud
-// agent agentID at version, or at the version before the current one when
-// version is "". A version the agent doesn't have is NotFound, and one whose
-// build didn't succeed is FailedPrecondition.
+// agent agentID at version, which the API requires. A version the agent
+// doesn't have is NotFound, and one whose build didn't succeed is
+// FailedPrecondition.
 func (c *Client) RollbackAgent(ctx context.Context, projectID, agentID, version string) error {
-	body := oapi.AgentServiceRollbackAgentJSONRequestBody{}
-	if version != "" {
-		body.Version = &version
-	}
-	resp, err := c.gen.AgentServiceRollbackAgentWithResponse(ctx, projectID, agentID, body)
+	resp, err := c.gen.AgentServiceRollbackAgentWithResponse(ctx, projectID, agentID,
+		oapi.AgentServiceRollbackAgentJSONRequestBody{Version: &version})
 	if err != nil {
 		return err
 	}
