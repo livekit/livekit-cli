@@ -526,7 +526,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 		},
 	}
 	subdomainPattern = regexp.MustCompile(`^(?:https?|wss?)://([^.]+)\.`)
-	agentsClient     *cloudagents.Client
+	agentsClient     agentAPI
 	ignoredSecrets   = []string{
 		"LIVEKIT_API_KEY",
 		"LIVEKIT_API_SECRET",
@@ -552,7 +552,7 @@ func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, 
 	if _, err := requireProjectForSDK(ctx, cmd); err != nil {
 		return ctx, err
 	}
-	return createAgentClientForDir(ctx)
+	return createAgentClientForDir(ctx, cmd)
 }
 
 // createInitAgentClient is the Before of `agent init`, whose argument names
@@ -568,12 +568,13 @@ func createInitAgentClient(ctx context.Context, cmd *cli.Command) (context.Conte
 		workingDir = cmd.Args().First()
 		lkConfig = nil
 	}
-	return createAgentClientForDir(ctx)
+	return createAgentClientForDir(ctx, cmd)
 }
 
-// createAgentClientForDir creates agentsClient for the resolved project,
-// once it's checked against the livekit.toml in workingDir, if any.
-func createAgentClientForDir(ctx context.Context) (context.Context, error) {
+// createAgentClientForDir creates agentsClient and privateLinksClient for the
+// resolved project, once it's checked against the livekit.toml in workingDir,
+// if any. cmd picks their backend (see newAgentAPI).
+func createAgentClientForDir(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	// If a project has been manually selected that conflicts with the agent's config,
 	// or if the config file is malformed, this is an error. If the config does not exist,
 	// we assume it gets created later.
@@ -591,7 +592,7 @@ func createAgentClientForDir(ctx context.Context) (context.Context, error) {
 		}
 	}
 
-	agentsClient, err = newAgentsClient(project)
+	agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 	if err != nil {
 		return ctx, err
 	}
@@ -709,7 +710,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 			(&resolvedProject{project: project, source: sourceSelected}).announce()
 			var err error
 			// Recreate the client with the new project
-			agentsClient, err = newAgentsClient(project)
+			agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 			if err != nil {
 				return err
 			}
@@ -852,6 +853,9 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		).Run(); err != nil {
 			return err
 		} else if viewLogs {
+			if len(resp.ServerRegions) == 0 {
+				return fmt.Errorf("agent [%s] was created, but no region was returned to stream its logs from; view them with `lk agent logs`", resp.AgentId)
+			}
 			out.Status("Tailing runtime logs...safe to exit at any time")
 			return agentsClient.StreamLogs(ctx, "deploy", lkConfig.Agent.ID, "", os.Stdout, resp.ServerRegions[0])
 		}
@@ -1357,7 +1361,7 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if len(response.Agents) == 0 {
+	if len(response.Agents) == 0 || len(response.Agents[0].AgentDeployments) == 0 {
 		return fmt.Errorf("no agent deployments found")
 	}
 
