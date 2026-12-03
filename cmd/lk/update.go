@@ -137,7 +137,8 @@ func updateCommandFor(exe string) []string {
 	case strings.Contains(lower, "/winget/packages/livekit.livekitcli"):
 		return []string{"winget", "upgrade", "--id", "LiveKit.LiveKitCLI", "--exact"}
 	case lower == "/usr/local/bin/lk":
-		return []string{"bash", "-c", "curl -sSL https://get.livekit.io/cli | bash"}
+		// `lk update` means latest, so drop any LK_INSTALL_VERSION pin left in the shell.
+		return []string{"bash", "-c", "curl -sSL https://get.livekit.io/cli | env -u LK_INSTALL_VERSION bash"}
 	}
 	return nil
 }
