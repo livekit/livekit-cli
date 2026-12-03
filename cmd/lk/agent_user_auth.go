@@ -426,7 +426,8 @@ func (a *userAuthAgentAPI) CreateAgent(ctx context.Context, source fs.FS, secret
 	}
 	agentID, err := a.client.CreateAgent(ctx, a.projectID, regions[0], secrets)
 	if err != nil {
-		return nil, deployError(err, "", secrets)
+		return nil, interruptedError(ctx, deployError(err, "", secrets), "interrupted before the build started: "+
+			"nothing was built or deployed, and the agent may have been created: run `lk agent list` to check")
 	}
 	info, err := a.deploy(ctx, agentID, source, nil, attributes, "", excludeFiles, buildLog)
 	if err != nil {
@@ -462,9 +463,13 @@ func (a *userAuthAgentAPI) DeployAgentV2(ctx context.Context, agentID string, so
 // build with StartAgentBuild, and follows it with awaitBuild. It returns the
 // agent once the build succeeds.
 func (a *userAuthAgentAPI) deploy(ctx context.Context, agentID string, source fs.FS, secrets []*livekit.AgentSecret, attributes map[string]string, deployment string, excludeFiles []string, w io.Writer) (*livekit.AgentInfo, error) {
+	// lk reads an error that is a done ctx's as a build that continues on
+	// LiveKit Cloud, which isn't so until StartAgentBuild has queued the
+	// build. Until then, interruptedError says what the deploy left behind.
 	d, err := a.client.DeployAgent(ctx, a.projectID, agentID, deployment, secrets)
 	if err != nil {
-		return nil, deployError(err, agentID, secrets)
+		return nil, interruptedError(ctx, deployError(err, agentID, secrets), "interrupted before the build started: "+
+			"no version was built or deployed, but the secrets this deploy sent may be set, and the agent's status may show Building")
 	}
 	var tarball bytes.Buffer
 	if err := cloudagents.CreateSourceTarball(source, excludeFiles, &tarball); err != nil {
@@ -473,17 +478,27 @@ func (a *userAuthAgentAPI) deploy(ctx context.Context, agentID string, source fs
 	if err := cloudagents.MultipartUpload(d.UploadURL, d.UploadFields, &tarball); err != nil {
 		return nil, fmt.Errorf("multipart upload failed: %w", err)
 	}
-	// lk reads a canceled ctx as a build that continues on LiveKit Cloud,
-	// which isn't so before StartAgentBuild. DeployAgent has already set the
-	// secrets, and cloud agents shows production as Building from then.
+	// DeployAgent has already set the secrets, and cloud agents shows the
+	// deployment as Building from then.
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("interrupted before the build started: no version was built or deployed, "+
-			"but the secrets this deploy sent are set, and the agent's status may show Building (%v)", err)
+		return nil, interruptedError(ctx, err, "interrupted before the build started: no version was built or deployed, "+
+			"but the secrets this deploy sent are set, and the agent's status may show Building")
 	}
 	if err := a.client.StartAgentBuild(ctx, a.projectID, agentID, deployment, d.Tag, attributes); err != nil {
-		return nil, agentServiceError(err, projectWriter)
+		return nil, interruptedError(ctx, agentServiceError(err, projectWriter), "interrupted while the build of version "+d.Tag+
+			" started: run `lk agent status` to see whether it is building")
 	}
 	return a.awaitBuild(ctx, agentID, deployment, d.Tag, w)
+}
+
+// interruptedError is err, unless err is the error of ctx, which is done:
+// then it is an error that reads as what, and that doesn't unwrap to ctx's
+// error.
+func interruptedError(ctx context.Context, err error, what string) error {
+	if ctx.Err() == nil || !errors.Is(err, ctx.Err()) {
+		return err
+	}
+	return fmt.Errorf("%s (%v)", what, ctx.Err())
 }
 
 // buildPollInterval is how often awaitBuild reads the status of a build.
