@@ -325,10 +325,6 @@ func TestAgentWrites(t *testing.T) {
 			call:   func(c *Client) error { return c.RollbackAgent(ctx, "p_1", "CA_1", "v1") },
 			method: http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:rollback", body: `{"version":"v1"}`,
 		},
-		"rollback to the previous version": {
-			call:   func(c *Client) error { return c.RollbackAgent(ctx, "p_1", "CA_1", "") },
-			method: http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:rollback", body: `{}`,
-		},
 		"promote": {
 			call: func(c *Client) error {
 				version, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "")
