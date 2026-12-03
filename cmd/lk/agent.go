@@ -449,6 +449,11 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						idFlag(false),
 						logTypeFlag,
 						deploymentFlag,
+						userAuthOnlyFlag(&cli.StringFlag{
+							Name:   "version",
+							Usage:  "`VERSION` whose build log to read, as listed by lk agent versions; with --log-type build (requires --user-auth)",
+							Hidden: true,
+						}),
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -1366,10 +1371,42 @@ func rollbackAgent(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
+// agentLogsModeFlags: only the Public API reads a build log by its version.
+// With an API key, cloud agents reads the log of the version that the
+// deployment runs, and the SDK's log request names no version.
+var agentLogsModeFlags = authModeFlags{
+	userAuthOnly: []string{"version"},
+}
+
 func getLogs(ctx context.Context, cmd *cli.Command) error {
+	if err := agentLogsModeFlags.validate(cmd); err != nil {
+		return err
+	}
+	// A version has one build log, whichever deployments run it, and no
+	// runtime log: that one is the log of what a deployment runs now.
+	version := cmd.String("version")
+	if version != "" {
+		if cmd.String("log-type") != buildLogType {
+			return errors.New("--version reads a build log: pass --log-type build")
+		}
+		if cmd.IsSet("deployment") {
+			return errors.New("--version can't be used with --deployment")
+		}
+	}
+
 	agentID, err := getAgentID(ctx, cmd, workingDir, tomlFilename, true)
 	if err != nil {
 		return err
+	}
+
+	if version != "" {
+		// agentLogsModeFlags admits --version only under --user-auth. Any
+		// other client would print the log of the version a deployment runs.
+		api, ok := agentsClient.(*userAuthAgentAPI)
+		if !ok {
+			return errors.New("--version is only supported with --user-auth")
+		}
+		return api.writeBuildLog(ctx, agentID, version, os.Stdout)
 	}
 
 	// Under --user-auth, lk reads a build log from the Public API by the

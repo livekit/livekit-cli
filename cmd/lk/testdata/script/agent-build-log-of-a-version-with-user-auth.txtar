@@ -1,0 +1,58 @@
+# Under --user-auth, lk agent logs --log-type build --version reads the build
+# log of any version that lk agent versions lists, such as a failed build's,
+# which no deployment runs. lk asks the Public API for that version's log
+# and doesn't read the agent first.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions 200 '{"items":[{"version":"v20261121","createdAt":"2026-11-21T09:00:00Z","status":"Failed"},{"version":"v20261120","current":true,"active":true,"createdAt":"2026-11-20T09:00:00Z","deployedAt":"2026-11-20T10:00:00Z","status":"Succeeded"}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v20261121/build-log 200 '{"text":"#5 ERROR: process \"pip install\" did not complete successfully\nBUILD ERROR: an error occurred while building your agent; please see the build output above.\n"}'
+exec lk --user-auth agent versions --id CA_1
+stdout 'v20261121 .* Failed '
+exec lk --user-auth agent logs --id CA_1 --log-type build --version v20261121
+cmp stdout want-failed-build-log
+
+# A version that the agent doesn't have, or one without a stored log.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v1/build-log 404 '{"code":5,"message":"build log not found"}'
+! exec lk --user-auth agent logs --id CA_1 --log-type build --version v1
+stderr '^build log not found$'
+
+# --version names a build log, of one version, whichever deployments run it.
+# lk refuses the rest before it asks the API for anything.
+! exec lk --user-auth agent logs --id CA_1 --version v20261121
+stderr '^--version reads a build log: pass --log-type build$'
+! exec lk --user-auth agent logs --id CA_1 --log-type build --version v20261121 --deployment staging
+stderr '^--version can''t be used with --deployment$'
+
+# With an API key, cloud agents reads the log of the version that the
+# deployment runs, so lk refuses --version and doesn't print another
+# version's log.
+! exec lk agent logs --id CA_1 --log-type build --version v20261121
+stderr '^--version is only supported with --user-auth$'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-failed-build-log --
+#5 ERROR: process "pip install" did not complete successfully
+BUILD ERROR: an error occurred while building your agent; please see the build output above.
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v20261121/build-log bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v1/build-log bearer=st_1 project=p_1

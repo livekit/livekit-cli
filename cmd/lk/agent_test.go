@@ -705,3 +705,45 @@ func TestGetLogsNeedsADeployment(t *testing.T) {
 		})
 	}
 }
+
+// `lk agent logs --version` reads one version's build log, which only the
+// Public API serves. Every other use is refused, and none of them streams
+// the log of the version that a deployment runs in its place.
+func TestGetLogsVersionRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "API key", args: []string{"--log-type", "build", "--version", "v1"},
+			wantErr: "--version is only supported with --user-auth"},
+		{name: "runtime log", args: []string{"--user-auth", "--version", "v1"},
+			wantErr: "--version reads a build log: pass --log-type build"},
+		{name: "with a deployment", args: []string{"--user-auth", "--log-type", "build", "--version", "v1", "--deployment", "staging"},
+			wantErr: "--version can't be used with --deployment"},
+		{name: "a client that reads no version", args: []string{"--user-auth", "--log-type", "build", "--version", "v1"},
+			wantErr: "--version is only supported with --user-auth"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeAgentLogs{agents: []*lkproto.AgentInfo{{AgentId: "CA_1", AgentDeployments: []*lkproto.AgentDeployment{{ServerRegion: "osbxash1a"}}}}}
+			prev := agentsClient
+			t.Cleanup(func() { agentsClient = prev })
+			agentsClient = fake
+
+			app := &cli.Command{
+				Name: "logs",
+				Flags: []cli.Flag{
+					&cli.BoolFlag{Name: "user-auth"},
+					&cli.StringFlag{Name: "id"},
+					&cli.StringFlag{Name: "log-type", Value: "deploy"},
+					&cli.StringFlag{Name: "deployment"},
+					&cli.StringFlag{Name: "version"},
+				},
+				Action: getLogs,
+			}
+			err := app.Run(context.Background(), append([]string{"logs", "--id", "CA_1"}, tc.args...))
+			require.EqualError(t, err, tc.wantErr)
+			require.Empty(t, fake.streamed)
+		})
+	}
+}
