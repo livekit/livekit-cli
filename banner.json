@@ -1,6 +1,6 @@
 [
   {
-    "message": "LiveKit CLI 3.0 is out: sign in once, and your coding agent can run evals, read logs and deploy agents. API keys now need --legacy-auth, so check your CI and scripts before you update. Docs: https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/",
+    "message": "LiveKit CLI 3.0 is out: sign in once, and your coding agent can run evals, read logs and deploy agents. If your CI or scripts use API keys, read this before you update. Docs: https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/",
     "versions": "< 3.0.0"
   },
   {
