@@ -1,0 +1,80 @@
+# lk agent dev --user-auth with real @livekit/agents releases: the first with
+# token mode (node-min) and the one before it (node-old). See
+# scripts/install-agent-sdks.sh. No LiveKit server runs: the agent connects
+# to ws://127.0.0.1:1, which refuses. It stops when lk sends it the worker
+# token, or 2 s after its first failed attempt (main.js).
+mint st_1
+
+# The first release with token mode runs on the worker token, and not on the
+# key in .env.local. It reports token mode support, so lk sends it the token.
+symlink node_modules -> $SDKS/node-min/node_modules
+exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://127\.0\.0\.1:1 key=<> token=yes$'
+stdout '^agent got the worker token from lk$'
+! stdout 'key=<APIfile>'
+! stderr 'Falling back'
+requests
+cmp stdout want-requests-1
+
+# The release before it doesn't support token mode: lk restarts it on the key
+# in .env.local.
+rm node_modules
+symlink node_modules -> $SDKS/node-old/node_modules
+exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://127\.0\.0\.1:1 key=<> token=yes$'
+stderr '^Falling back to an API key: the agent''s SDK is older than @livekit/agents \(Node\.js\) '
+stdout '^agent ws://127\.0\.0\.1:1 key=<APIfile> token=no$'
+! stdout 'got the worker token'
+
+# Without a key, lk asks for an SDK upgrade, and creates no key.
+rm .env.local
+! exec lk --user-auth agent dev --no-reload
+stderr 'upgrade @livekit/agents \(Node\.js\) to .* lk found no API key to use instead'
+! stderr 'Falling back'
+! grep api_key home/.livekit/cli-config.yaml
+requests
+cmp stdout want-requests-3
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://127.0.0.1:1
+-- .env.local --
+LIVEKIT_URL=ws://127.0.0.1:1
+LIVEKIT_API_KEY=APIfile
+LIVEKIT_API_SECRET=secretfile
+-- package.json --
+{"name":"agent","private":true,"type":"module"}
+-- main.js --
+import { AgentServer, ServerOptions, cli, defineAgent } from '@livekit/agents';
+import { fileURLToPath } from 'node:url';
+
+const env = process.env;
+const token = env.LIVEKIT_TOKEN ? 'yes' : 'no';
+console.log(`agent ${env.LIVEKIT_URL} key=<${env.LIVEKIT_API_KEY ?? ''}> token=${token}`);
+
+// lk sends the worker token on the dev channel only to an agent that
+// reported token mode support. _updateWorkerToken is the SDK's private hook.
+AgentServer.prototype._updateWorkerToken = () => {
+  console.log('agent got the worker token from lk');
+  process.exit(0);
+};
+
+export default defineAgent({ entry: async () => {} });
+
+// Stop after the second failed connection attempt, 2 s after the first.
+cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), maxRetry: 1 }));
+-- want-requests-1 --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+-- want-requests-3 --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
