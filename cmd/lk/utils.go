@@ -152,18 +152,14 @@ var (
 		Name:  "cursor",
 		Usage: "Page `CURSOR` from a prior --json listing",
 	}
-	experimentalFlag = &cli.BoolFlag{
-		Name:  "experimental",
-		Usage: "Use the deprecated API-key analytics (only with an API key; a signed-in user doesn't need it)",
-		// Whether it's required depends on the auth mode, so a command checks
-		// for it (see requireExperimentalUnlessUserAuth). The Validator
-		// rejects an explicit --experimental=false.
-		Validator: func(enabled bool) error {
-			if !enabled {
-				return errors.New("--experimental must be enabled to use this command")
-			}
-			return nil
-		},
+	// acceptedExperimentalFlag is the --experimental that 2.x needed to read
+	// analytics with an API key, and accepted from a signed-in user. That
+	// API-key path is gone; the flag is still accepted, and does nothing, so
+	// that a 2.x command line keeps running once its user signs in.
+	acceptedExperimentalFlag = &cli.BoolFlag{
+		Name:   "experimental",
+		Usage:  "Does nothing; accepted so that commands written for lk 2.x still run",
+		Hidden: true,
 	}
 
 	// out is the process-wide sink for human-facing CLI output. It is initialized
