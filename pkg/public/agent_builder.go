@@ -163,15 +163,7 @@ func (c *Client) DeleteAgentBuilderAgent(ctx context.Context, projectID, agentBu
 // but it restarts the agent. An Agent Builder agent reads only environment
 // secrets, so the API refuses a file secret.
 func (c *Client) UpdateAgentBuilderAgentSecrets(ctx context.Context, projectID, agentBuilderAgentID string, set []*livekit.AgentSecret, remove []string) error {
-	body := oapi.AgentBuilderServiceUpdateAgentSecretsJSONRequestBody{}
-	if len(set) > 0 {
-		values := make([]oapi.LivekitPublicapiAgentsV1AgentSecretValue, len(set))
-		for i, secret := range set {
-			kind := oapi.LivekitAgentSecretKind(secret.GetKind().String())
-			values[i] = oapi.LivekitPublicapiAgentsV1AgentSecretValue{Name: &secret.Name, Value: &secret.Value, Kind: &kind}
-		}
-		body.Set = &values
-	}
+	body := oapi.AgentBuilderServiceUpdateAgentSecretsJSONRequestBody{Set: secretValues(set)}
 	if len(remove) > 0 {
 		body.Remove = &remove
 	}

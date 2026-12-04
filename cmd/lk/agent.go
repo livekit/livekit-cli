@@ -815,11 +815,28 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
 	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
+		// Under --user-auth, CreateAgent can fail after it created the agent.
+		// Save its ID then, as the --image path does once it registers the
+		// agent, so that `lk agent deploy` and `lk agent status` find it.
+		var created *agentCreatedError
+		if errors.As(err, &created) {
+			lkConfig.Agent.ID = created.agentID
+			if saveErr := lkConfig.SaveTOMLFile(workingDir, tomlFilename); saveErr != nil {
+				return errors.Join(fmt.Errorf("unable to create agent: %w", err), saveErr)
+			}
+			out.Statusf("Created agent with ID [%s]", util.Accented(created.agentID))
+		}
 		if errors.Is(err, context.Canceled) {
-			// The client disconnected (Ctrl-C). The agent is registered and its build runs
-			// to completion on the server, so this is not a failure. The agent ID was not
-			// saved locally (resp is nil here), so point at `list` rather than `status`.
-			out.Status("Disconnected. The build continues on the server; run `lk agent list` to find it.")
+			// The client disconnected (Ctrl-C). A build that the server has started runs
+			// to completion, so this is not a failure. With an API key, lk can't tell
+			// whether the request got that far, so the line doesn't say that it did.
+			// When no agent ID was saved locally (created is nil), `lk agent status`
+			// finds no agent, so point at `list`.
+			check := "list"
+			if created != nil {
+				check = "status"
+			}
+			out.Statusf("Disconnected. If the build started, it continues on the server; run `lk agent %s` to check.", check)
 			return nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -857,7 +874,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 				return fmt.Errorf("agent [%s] was created, but no region was returned to stream its logs from; view them with `lk agent logs`", resp.AgentId)
 			}
 			out.Status("Tailing runtime logs...safe to exit at any time")
-			return agentsClient.StreamLogs(ctx, "deploy", lkConfig.Agent.ID, "", os.Stdout, resp.ServerRegions[0])
+			return tailCreatedAgentLogs(ctx, agentsClient, lkConfig.Agent.ID, resp.ServerRegions[0], os.Stdout)
 		}
 	}
 	return nil
