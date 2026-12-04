@@ -59,9 +59,8 @@ const (
 	workerTokenRetry = 30 * time.Second
 
 	// The first releases of the agent SDKs that support token mode.
-	// TODO: placeholders; set them when the SDKs are released.
-	tokenModeMinPython = "X.Y.Z"
-	tokenModeMinNode   = "X.Y.Z"
+	tokenModeMinPython = "1.9.1"
+	tokenModeMinNode   = "1.11.1"
 )
 
 // workerTokenGrants are the grants of a worker token: the worker uses it only

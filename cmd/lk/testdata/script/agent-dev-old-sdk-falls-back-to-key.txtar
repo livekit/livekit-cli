@@ -8,7 +8,7 @@ mint st_1
 exec lk --user-auth agent dev --no-reload
 stdout '^agent ws://one.test key=<> token=yes$'
 stdout '^agent ws://one.test key=<APIfile> token=no$'
-stderr '^Falling back to an API key: the agent''s SDK is older than @livekit/agents \(Node\.js\) X\.Y\.Z$'
+stderr '^Falling back to an API key: the agent''s SDK is older than @livekit/agents \(Node\.js\) 1\.11\.1$'
 stderr '^Using API key \[APIfile\] from .*\.env\.local$'
 ! stderr 'Created API key'
 

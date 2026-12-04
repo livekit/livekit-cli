@@ -1,9 +1,8 @@
 # lk agent dev with --user-auth uses token mode also when API keys exist: in
 # the environment, in the agent's .env.local, and in the CLI config. The agent
 # gets LIVEKIT_TOKEN and an empty key and secret. lk creates no key. The agent
-# exits before it reports on the dev channel, and lk can't tell that its SDK
-# is too old for token mode, so lk reports that and doesn't restart it on a
-# key.
+# exits before it reports on the dev channel. Its SDK version is new enough
+# for token mode, so lk reports that and doesn't restart it on a key.
 [!exec:node] skip 'needs node to run the agent'
 mint st_1
 env LIVEKIT_API_KEY=APIenv
@@ -45,12 +44,12 @@ LIVEKIT_URL=ws://one.test
 LIVEKIT_API_KEY=APIfile
 LIVEKIT_API_SECRET=secretfile
 -- package.json --
-{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.11.1"}}
 -- src/main.js --
 const env = process.env;
 console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `secret=<${env.LIVEKIT_API_SECRET}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
 -- node_modules/@livekit/agents/package.json --
-{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+{"name":"@livekit/agents","version":"1.11.1","main":"index.js"}
 -- node_modules/@livekit/agents/index.js --
 -- want-requests --
 POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

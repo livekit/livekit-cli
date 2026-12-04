@@ -6,7 +6,7 @@ mint st_1
 ! exec lk --user-auth agent dev --no-reload
 stdout '^agent ws://one.test key=<> token=yes$'
 ! stdout 'token=no'
-stderr '^upgrade @livekit/agents \(Node\.js\) to X\.Y\.Z or later: lk agent dev runs the agent without an API key \(token mode\), which the agent''s SDK release doesn''t support, and lk found no API key to use instead$'
+stderr '^upgrade @livekit/agents \(Node\.js\) to 1\.11\.1 or later: lk agent dev runs the agent without an API key \(token mode\), which the agent''s SDK release doesn''t support, and lk found no API key to use instead$'
 ! stderr 'Falling back'
 ! stderr 're-run in a terminal'
 ! grep 'api_key' home/.livekit/cli-config.yaml
