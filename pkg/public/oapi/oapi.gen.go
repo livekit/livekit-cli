@@ -1711,6 +1711,8 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionJudgeExamplesVerdict) Valid() bool 
 
 // Defines values for LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar.
 const (
+	CloseReason                 LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "close_reason"
+	FailedToolCalls             LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "failed_tool_calls"
 	Handoffs                    LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "handoffs"
 	Intent                      LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "intent"
 	LatencyE2eLatencyMax        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.e2e_latency.max"
@@ -1719,8 +1721,6 @@ const (
 	LatencyEotDelayMean         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.eot_delay.mean"
 	LatencyLlmTtftMax           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.llm_ttft.max"
 	LatencyLlmTtftMean          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.llm_ttft.mean"
-	LatencyRealtimeTtftMax      LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.realtime_ttft.max"
-	LatencyRealtimeTtftMean     LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.realtime_ttft.mean"
 	LatencySttDelayMax          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.stt_delay.max"
 	LatencySttDelayMean         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.stt_delay.mean"
 	LatencyToolCallDurationMax  LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.tool_call_duration.max"
@@ -1731,19 +1731,29 @@ const (
 	OutcomeRating               LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "outcome_rating"
 	Tags                        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "tags"
 	ToolCalls                   LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "tool_calls"
-	UsageBackchannels           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.backchannels"
 	UsageCachedTokens           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.cached_tokens"
+	UsageErrors                 LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.errors"
+	UsageFailedToolCalls        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.failed_tool_calls"
 	UsageInputTokens            LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.input_tokens"
+	UsageInterruptionErrors     LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.interruption_errors"
 	UsageInterruptions          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.interruptions"
+	UsageLlmErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.llm_errors"
 	UsageOutputTokens           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.output_tokens"
+	UsageRealtimeErrors         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.realtime_errors"
 	UsageSessionDuration        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.session_duration"
+	UsageSttErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.stt_errors"
 	UsageTtsCharacters          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.tts_characters"
+	UsageTtsErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.tts_errors"
 	UsageTurns                  LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.turns"
 )
 
 // Valid indicates whether the value is a known member of the LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar enum.
 func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 	switch e {
+	case CloseReason:
+		return true
+	case FailedToolCalls:
+		return true
 	case Handoffs:
 		return true
 	case Intent:
@@ -1759,10 +1769,6 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 	case LatencyLlmTtftMax:
 		return true
 	case LatencyLlmTtftMean:
-		return true
-	case LatencyRealtimeTtftMax:
-		return true
-	case LatencyRealtimeTtftMean:
 		return true
 	case LatencySttDelayMax:
 		return true
@@ -1784,19 +1790,31 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 		return true
 	case ToolCalls:
 		return true
-	case UsageBackchannels:
-		return true
 	case UsageCachedTokens:
+		return true
+	case UsageErrors:
+		return true
+	case UsageFailedToolCalls:
 		return true
 	case UsageInputTokens:
 		return true
+	case UsageInterruptionErrors:
+		return true
 	case UsageInterruptions:
+		return true
+	case UsageLlmErrors:
 		return true
 	case UsageOutputTokens:
 		return true
+	case UsageRealtimeErrors:
+		return true
 	case UsageSessionDuration:
 		return true
+	case UsageSttErrors:
+		return true
 	case UsageTtsCharacters:
+		return true
+	case UsageTtsErrors:
 		return true
 	case UsageTurns:
 		return true
@@ -2069,6 +2087,27 @@ func (e LivekitPublicapiObservabilityV1EvalVerdict) Valid() bool {
 	case EVALVERDICTUNDECIDED:
 		return true
 	case EVALVERDICTUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitPublicapiObservabilityV1FailureCause.
+const (
+	FAILURECAUSEAGENT       LivekitPublicapiObservabilityV1FailureCause = "FAILURE_CAUSE_AGENT"
+	FAILURECAUSEEVAL        LivekitPublicapiObservabilityV1FailureCause = "FAILURE_CAUSE_EVAL"
+	FAILURECAUSEUNSPECIFIED LivekitPublicapiObservabilityV1FailureCause = "FAILURE_CAUSE_UNSPECIFIED"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPublicapiObservabilityV1FailureCause enum.
+func (e LivekitPublicapiObservabilityV1FailureCause) Valid() bool {
+	switch e {
+	case FAILURECAUSEAGENT:
+		return true
+	case FAILURECAUSEEVAL:
+		return true
+	case FAILURECAUSEUNSPECIFIED:
 		return true
 	default:
 		return false
@@ -6047,7 +6086,7 @@ type LivekitPublicapiEvalsV1EvalDefinitionRule struct {
 	GreaterThanEqual *LivekitPublicapiEvalsV1EvalDefinitionRuleCompare `json:">=,omitempty"`
 	And              *[]LivekitPublicapiEvalsV1EvalDefinitionRule      `json:"and,omitempty"`
 
-	// In [name, {"var": "tool_calls" | "handoffs" | "tags"}]: the list holds name. Or [{"var": "intent" | "outcome" | "outcome_rating"}, [names]]: the session's value is one of names.
+	// In [name, {"var": "tool_calls" | "failed_tool_calls" | "handoffs" | "tags"}]: the list holds name. Or [{"var": "intent" | "outcome" | "outcome_rating" | "close_reason"}, [names]]: the session's value is one of names.
 	In *[]interface{}                               `json:"in,omitempty"`
 	Or *[]LivekitPublicapiEvalsV1EvalDefinitionRule `json:"or,omitempty"`
 
@@ -6066,7 +6105,7 @@ type LivekitPublicapiEvalsV1EvalDefinitionRuleCompare_Item struct {
 	union json.RawMessage
 }
 
-// LivekitPublicapiEvalsV1EvalDefinitionRuleVar A session variable. tool_calls, handoffs and tags are lists of names. intent and outcome hold the session's label ID (LBL_*) or "other", and outcome_rating holds good, neutral or bad; each is empty when the session has no label of that kind. latency.* is in ms, rolled up per session by max or mean. usage.* are counts, except usage.session_duration in ms.
+// LivekitPublicapiEvalsV1EvalDefinitionRuleVar A session variable. tool_calls, failed_tool_calls, handoffs and tags are lists of names; failed_tool_calls holds the tools whose output the SDK marked is_error (the tool raised an error), once per failed call; usage.failed_tool_calls is their count. intent and outcome hold the session's label ID (LBL_*) or "other", and outcome_rating holds good, neutral or bad; each is empty when the session has no label of that kind. close_reason holds why the session closed: error, job_shutdown, participant_disconnected, user_initiated, completed or unknown; it is unset when the SDK sent none. latency.* is in ms, rolled up per session by max or mean. usage.* are counts, except usage.session_duration in ms. usage.errors counts the session's pipeline errors, and usage.<component>_errors counts one component's.
 type LivekitPublicapiEvalsV1EvalDefinitionRuleVar struct {
 	Var *LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar `json:"var,omitempty"`
 }
@@ -6536,6 +6575,45 @@ type LivekitPublicapiObservabilityV1DataStatus struct {
 	State *LivekitPublicapiObservabilityV1DataState `json:"state,omitempty"`
 }
 
+// LivekitPublicapiObservabilityV1EvalFailure One criterion that failed in a failed eval on a session, or one question
+//
+//	that the judges could not decide, as `ListFailurePatterns` returns it.
+type LivekitPublicapiObservabilityV1EvalFailure struct {
+	// AgentName The name of the agent that ran the session.
+	AgentName *string `json:"agentName,omitempty"`
+
+	// AttemptId The ID of the scoring attempt that failed the criterion.
+	AttemptId *string `json:"attemptId,omitempty"`
+
+	// Cause What the failure reason blames.
+	Cause *LivekitPublicapiObservabilityV1FailureCause `json:"cause,omitempty"`
+
+	// CriterionId The ID of the criterion in the definition of the eval.
+	CriterionId *string `json:"criterionId,omitempty"`
+
+	// EndedAt The time that the session ended.
+	EndedAt *GoogleProtobufTimestamp `json:"endedAt,omitempty"`
+
+	// EvalId The eval ID (`EVAL_...`).
+	EvalId *string `json:"evalId,omitempty"`
+
+	// FailureItemId The ID of the transcript item that the failure reason is about. Empty
+	//  when no single item applies.
+	FailureItemId *string `json:"failureItemId,omitempty"`
+
+	// FailureReason Why the criterion failed, or why the judges could not decide. LiveKit
+	//  writes it from the transcript, so it can quote the user or the agent.
+	FailureReason *string `json:"failureReason,omitempty"`
+
+	// Position The position of the failure on the failure map, with one coordinate for
+	//  each of the `dimensions` of the request. Empty for a failure that
+	//  LiveKit cannot place.
+	Position *[]float32 `json:"position,omitempty"`
+
+	// SessionId The session ID (`RM_...`).
+	SessionId *string `json:"sessionId,omitempty"`
+}
+
 // LivekitPublicapiObservabilityV1EvalJudgeAnswer The answer of one judge to a criterion. A judge is an LLM that answers the
 //
 //	criterion.
@@ -6632,6 +6710,101 @@ type LivekitPublicapiObservabilityV1EvalSessionsListResponse struct {
 
 // LivekitPublicapiObservabilityV1EvalVerdict A verdict of an eval or a criterion.
 type LivekitPublicapiObservabilityV1EvalVerdict string
+
+// LivekitPublicapiObservabilityV1FailureCause What a failure reason blames.
+type LivekitPublicapiObservabilityV1FailureCause string
+
+// LivekitPublicapiObservabilityV1FailurePattern A group of failures whose reasons have a similar meaning. A failure is a
+//
+//	criterion that failed in a failed eval, or a question that the judges could
+//	not decide.
+type LivekitPublicapiObservabilityV1FailurePattern struct {
+	// Cause What most of the failures of the pattern blame. Unspecified when as many
+	//  blame the agent as the eval, or when the failures have no cause.
+	Cause *LivekitPublicapiObservabilityV1FailureCause `json:"cause,omitempty"`
+
+	// Cohesion How similar the failures of the pattern are: their mean cosine similarity
+	//  to its center, from 0 to 1. A new failure joins a pattern at a similarity
+	//  of 0.78 or more, so the failures of a pattern below 0.78 are only loosely
+	//  related.
+	Cohesion *float32 `json:"cohesion,omitempty"`
+
+	// Description The description of the pattern. LiveKit writes it as it writes `name`.
+	Description *string `json:"description,omitempty"`
+
+	// FailureCount The number of failures of the pattern in the range.
+	FailureCount *string `json:"failureCount,omitempty"`
+
+	// Failures The newest failures of the pattern in the range, newest first. The
+	//  response lists at most 2000 failures, divided equally between the
+	//  patterns. Thus, a pattern can list fewer failures than `failureCount`.
+	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
+
+	// Id The ID of the pattern. When the API merges patterns whose centers are
+	//  close, it is the ID of the largest pattern.
+	Id *string `json:"id,omitempty"`
+
+	// LastFailureAt The time of the newest failure of the pattern at the last update, for
+	//  any range and filter.
+	LastFailureAt *GoogleProtobufTimestamp `json:"lastFailureAt,omitempty"`
+
+	// MergedIds The IDs of all the patterns that the API merged into this pattern,
+	//  including `id`.
+	MergedIds *[]string `json:"mergedIds,omitempty"`
+
+	// Name The name of the pattern. LiveKit writes it from the failure reasons, so it
+	//  can quote the user or the agent.
+	Name *string `json:"name,omitempty"`
+
+	// Position The position of the pattern on the failure map, with one coordinate for
+	//  each of the `dimensions` of the request.
+	Position *[]float32 `json:"position,omitempty"`
+
+	// PreviousFailureCount The number of failures of the pattern in the period of the same length
+	//  just before the range. Unset when LiveKit did not group that whole
+	//  period, or when the request has a `query`.
+	PreviousFailureCount *string `json:"previousFailureCount,omitempty"`
+
+	// Stale When true, no new failure joined the pattern for a long time.
+	Stale *bool `json:"stale,omitempty"`
+}
+
+// LivekitPublicapiObservabilityV1FailurePatternCategory A group of failure patterns whose names mean nearly the same thing, as
+//
+//	`ListFailurePatterns` returns it.
+type LivekitPublicapiObservabilityV1FailurePatternCategory struct {
+	// Description The description of the category. LiveKit writes it as it writes `name`.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the category. LiveKit writes it from the failure reasons, so
+	//  it can quote the user or the agent. A category with one pattern has the
+	//  name of that pattern.
+	Name *string `json:"name,omitempty"`
+
+	// Patterns The patterns of the category, the most failures first.
+	Patterns *[]LivekitPublicapiObservabilityV1FailurePattern `json:"patterns,omitempty"`
+}
+
+// LivekitPublicapiObservabilityV1FailurePatternsListResponse defines model for livekit.publicapi.observability.v1.FailurePatterns.List.Response.
+type LivekitPublicapiObservabilityV1FailurePatternsListResponse struct {
+	// FailureCount The number of failures in the range, with a pattern or not.
+	FailureCount *string `json:"failureCount,omitempty"`
+
+	// Items The categories of the patterns, the most failures first.
+	Items    *[]LivekitPublicapiObservabilityV1FailurePatternCategory `json:"items,omitempty"`
+	PageInfo *LivekitPublicapiCommonV1PageInfo                        `json:"pageInfo,omitempty"`
+
+	// PreviousFailureCount The number of failures in the period of the same length just before
+	//  the range.
+	PreviousFailureCount *string `json:"previousFailureCount,omitempty"`
+
+	// SearchTruncated True when `query` matched more failures than a search reads. The
+	//  response then has only the closest matches.
+	SearchTruncated *bool `json:"searchTruncated,omitempty"`
+
+	// Unpatterned The failures in the range that have no pattern.
+	Unpatterned *LivekitPublicapiObservabilityV1UnpatternedFailures `json:"unpatterned,omitempty"`
+}
 
 // LivekitPublicapiObservabilityV1LogLevel The level of a log record, as the logs panel on the dashboard shows and
 //
@@ -7343,6 +7516,19 @@ type LivekitPublicapiObservabilityV1TranscriptItemToolResult struct {
 
 	// Output What the tool returned.
 	Output *string `json:"output,omitempty"`
+}
+
+// LivekitPublicapiObservabilityV1UnpatternedFailures The failures in the range that have no pattern, such as a failure that
+//
+//	arrived after the last update of the patterns.
+type LivekitPublicapiObservabilityV1UnpatternedFailures struct {
+	// Count The number of failures in the range that have no pattern. With a `query`,
+	//  only the matches count.
+	Count *string `json:"count,omitempty"`
+
+	// Failures The newest of the failures that `count` counts, newest first, at most
+	//  2000. Empty unless the request sets `includeUnpatterned`.
+	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
 }
 
 // LivekitPublicapiProjectsV1AccessKey The metadata of a project API key. A list never includes the secret. Only
@@ -9089,6 +9275,63 @@ type EvalServiceRollbackEvalJSONBody struct {
 type EvalServiceValidateEvalJSONBody struct {
 	// Definition The definition to check.
 	Definition *LivekitPublicapiEvalsV1EvalDefinition `json:"definition,omitempty"`
+}
+
+// ObservabilityServiceListFailurePatternsParams defines parameters for ObservabilityServiceListFailurePatterns.
+type ObservabilityServiceListFailurePatternsParams struct {
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
+
+	// RangeStartTime The start of the range, included. Unset means a default length before the
+	//  end, which the RPC that takes the range gives.
+	RangeStartTime *time.Time `form:"range.startTime,omitempty" json:"range.startTime,omitempty"`
+
+	// RangeEndTime The end of the range. Unset means now. The RPC that takes the range says
+	//  whether the range includes it.
+	RangeEndTime *time.Time `form:"range.endTime,omitempty" json:"range.endTime,omitempty"`
+
+	// EvalIds The IDs of evals (`EVAL_...`). Returns only the failures of these
+	//  evals. The maximum is 25.
+	EvalIds *[]string `form:"evalIds,omitempty" json:"evalIds,omitempty"`
+
+	// EvalVersions The hashes of eval versions, as `evalVersion` of an eval result.
+	//  Returns only the failures of these versions. The maximum is 25.
+	EvalVersions *[]string `form:"evalVersions,omitempty" json:"evalVersions,omitempty"`
+
+	// AgentNames The names of agents. Returns only the failures of the sessions of
+	//  these agents. When empty, returns the failures of every agent. The
+	//  maximum is 25.
+	AgentNames *[]string `form:"agentNames,omitempty" json:"agentNames,omitempty"`
+
+	// IntentIds The IDs of intents (`LBL_...`). Returns only the failures of the
+	//  sessions with one of these intents. `other` matches the sessions that
+	//  no intent matched, and an empty string matches the sessions that have
+	//  no intent. The maximum is 25.
+	IntentIds *[]string `form:"intentIds,omitempty" json:"intentIds,omitempty"`
+
+	// OutcomeIds The IDs of outcomes (`LBL_...`). Returns only the failures of the
+	//  sessions with one of these outcomes. `other` and an empty string match
+	//  as in `intentIds`. The maximum is 25.
+	OutcomeIds *[]string `form:"outcomeIds,omitempty" json:"outcomeIds,omitempty"`
+
+	// Query A search in natural language, such as `the agent did not confirm the
+	//  date`. Returns only the failures whose reasons are closest in meaning
+	//  to the search, at most 200. It does not change `failureCount` or
+	//  `previousFailureCount`. At most 500 characters.
+	Query *string `form:"query,omitempty" json:"query,omitempty"`
+
+	// Dimensions The number of coordinates of each position on the failure map: 2 or
+	//  3. Defaults to 2.
+	Dimensions *int `form:"dimensions,omitempty" json:"dimensions,omitempty"`
+
+	// IncludeUnpatterned When true, the response lists the newest failures that have no
+	//  pattern in `unpatterned.failures`.
+	IncludeUnpatterned *bool `form:"includeUnpatterned,omitempty" json:"includeUnpatterned,omitempty"`
 }
 
 // ProjectServiceListInvitesParams defines parameters for ProjectServiceListInvites.
@@ -15568,6 +15811,38 @@ type ClientInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/evals:validate (the `EvalServiceValidateEval` operationId).
 	EvalServiceValidateEval(ctx context.Context, projectId string, body EvalServiceValidateEvalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ObservabilityServiceListFailurePatterns Lists the failure patterns of a project, in categories, the most failures
+	//  first. A failure is a criterion that failed in a failed eval, or a
+	//  question that the judges could not decide in any eval, with the reason
+	//  that LiveKit wrote from the transcript. Each reason blames the agent or
+	//  the eval, and each pattern has the `cause` that most of its failures
+	//  blame. LiveKit groups the failures of a project into patterns by the
+	//  meaning of their reasons, and names each pattern from its reasons. A
+	//  category holds the patterns whose names mean nearly the same thing. These
+	//  are the patterns that the evals page of the dashboard shows.
+	//
+	// LiveKit updates the patterns once a day. A failure that arrives after the
+	//  update has no pattern until the next update. The patterns are those of the
+	//  whole project. The range and the filters select the failures that each
+	//  pattern counts and lists. A criterion that failed in an eval that passed has
+	//  no reason, so it is not a failure.
+	//
+	//  The range selects failures by the end time of their session. When
+	//  `range.startTime` is unset, the range starts 7 days before its end. The
+	//  range can be at most 60 days.
+	//
+	//  Errors: a range longer than 60 days, a range whose `startTime` is not
+	//  before its `endTime`, more than 25 entries in `evalIds`, `evalVersions`,
+	//  `agentNames`, `intentIds`, or `outcomeIds`, a `query` longer than 500
+	//  characters, or a `dimensions` other than 2 or 3 returns `InvalidArgument`.
+	//  Too many reads with a `query` in a short time return `ResourceExhausted`.
+	//  Retry after a moment. A read with no filter and no `query` that returns no
+	//  failures while user data recording is off returns the
+	//  `ObservabilityDisabled` error.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+	ObservabilityServiceListFailurePatterns(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ProjectServiceListInvites ListInvites
 	//
 	// Lists the unexpired invites of a project, ordered by email.
@@ -18849,6 +19124,50 @@ func (c *Client) EvalServiceValidateEvalWithBody(ctx context.Context, projectId 
 // Corresponds with POST /v0/projects/{projectId}/evals:validate (the `EvalServiceValidateEval` operationId).
 func (c *Client) EvalServiceValidateEval(ctx context.Context, projectId string, body EvalServiceValidateEvalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEvalServiceValidateEvalRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ObservabilityServiceListFailurePatterns Lists the failure patterns of a project, in categories, the most failures
+//
+//	first. A failure is a criterion that failed in a failed eval, or a
+//	question that the judges could not decide in any eval, with the reason
+//	that LiveKit wrote from the transcript. Each reason blames the agent or
+//	the eval, and each pattern has the `cause` that most of its failures
+//	blame. LiveKit groups the failures of a project into patterns by the
+//	meaning of their reasons, and names each pattern from its reasons. A
+//	category holds the patterns whose names mean nearly the same thing. These
+//	are the patterns that the evals page of the dashboard shows.
+//
+// LiveKit updates the patterns once a day. A failure that arrives after the
+//
+//	update has no pattern until the next update. The patterns are those of the
+//	whole project. The range and the filters select the failures that each
+//	pattern counts and lists. A criterion that failed in an eval that passed has
+//	no reason, so it is not a failure.
+//
+//	The range selects failures by the end time of their session. When
+//	`range.startTime` is unset, the range starts 7 days before its end. The
+//	range can be at most 60 days.
+//
+//	Errors: a range longer than 60 days, a range whose `startTime` is not
+//	before its `endTime`, more than 25 entries in `evalIds`, `evalVersions`,
+//	`agentNames`, `intentIds`, or `outcomeIds`, a `query` longer than 500
+//	characters, or a `dimensions` other than 2 or 3 returns `InvalidArgument`.
+//	Too many reads with a `query` in a short time return `ResourceExhausted`.
+//	Retry after a moment. A read with no filter and no `query` that returns no
+//	failures while user data recording is off returns the
+//	`ObservabilityDisabled` error.
+//
+// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+func (c *Client) ObservabilityServiceListFailurePatterns(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObservabilityServiceListFailurePatternsRequest(c.Server, projectId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -24826,6 +25145,199 @@ func NewEvalServiceValidateEvalRequestWithBody(server string, projectId string, 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewObservabilityServiceListFailurePatternsRequest constructs an http.Request for the ObservabilityServiceListFailurePatterns method
+func NewObservabilityServiceListFailurePatternsRequest(server string, projectId string, params *ObservabilityServiceListFailurePatternsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/failure-patterns", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.RangeStartTime != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range.startTime", *params.RangeStartTime, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.RangeEndTime != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range.endTime", *params.RangeEndTime, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EvalIds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "evalIds", *params.EvalIds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EvalVersions != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "evalVersions", *params.EvalVersions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.AgentNames != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agentNames", *params.AgentNames, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IntentIds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "intentIds", *params.IntentIds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.OutcomeIds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "outcomeIds", *params.OutcomeIds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Query != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "query", *params.Query, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Dimensions != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dimensions", *params.Dimensions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeUnpatterned != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeUnpatterned", *params.IncludeUnpatterned, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -31764,6 +32276,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/evals:validate (the `EvalServiceValidateEval` operationId).
 	EvalServiceValidateEvalWithResponse(ctx context.Context, projectId string, body EvalServiceValidateEvalJSONRequestBody, reqEditors ...RequestEditorFn) (*EvalServiceValidateEvalResponse, error)
 
+	// ObservabilityServiceListFailurePatternsWithResponse Lists the failure patterns of a project, in categories, the most failures
+	//  first. A failure is a criterion that failed in a failed eval, or a
+	//  question that the judges could not decide in any eval, with the reason
+	//  that LiveKit wrote from the transcript. Each reason blames the agent or
+	//  the eval, and each pattern has the `cause` that most of its failures
+	//  blame. LiveKit groups the failures of a project into patterns by the
+	//  meaning of their reasons, and names each pattern from its reasons. A
+	//  category holds the patterns whose names mean nearly the same thing. These
+	//  are the patterns that the evals page of the dashboard shows.
+	//
+	// LiveKit updates the patterns once a day. A failure that arrives after the
+	//  update has no pattern until the next update. The patterns are those of the
+	//  whole project. The range and the filters select the failures that each
+	//  pattern counts and lists. A criterion that failed in an eval that passed has
+	//  no reason, so it is not a failure.
+	//
+	//  The range selects failures by the end time of their session. When
+	//  `range.startTime` is unset, the range starts 7 days before its end. The
+	//  range can be at most 60 days.
+	//
+	//  Errors: a range longer than 60 days, a range whose `startTime` is not
+	//  before its `endTime`, more than 25 entries in `evalIds`, `evalVersions`,
+	//  `agentNames`, `intentIds`, or `outcomeIds`, a `query` longer than 500
+	//  characters, or a `dimensions` other than 2 or 3 returns `InvalidArgument`.
+	//  Too many reads with a `query` in a short time return `ResourceExhausted`.
+	//  Retry after a moment. A read with no filter and no `query` that returns no
+	//  failures while user data recording is off returns the
+	//  `ObservabilityDisabled` error.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+	ObservabilityServiceListFailurePatternsWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailurePatternsResponse, error)
+
 	// ProjectServiceListInvitesWithResponse ListInvites
 	//
 	// Lists the unexpired invites of a project, ordered by email.
@@ -35813,6 +36359,54 @@ func (r EvalServiceValidateEvalResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EvalServiceValidateEvalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ObservabilityServiceListFailurePatternsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiObservabilityV1FailurePatternsListResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ObservabilityServiceListFailurePatternsResponse) GetJSON200() *LivekitPublicapiObservabilityV1FailurePatternsListResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ObservabilityServiceListFailurePatternsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ObservabilityServiceListFailurePatternsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ObservabilityServiceListFailurePatternsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ObservabilityServiceListFailurePatternsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ObservabilityServiceListFailurePatternsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41965,6 +42559,48 @@ func (c *ClientWithResponses) EvalServiceValidateEvalWithResponse(ctx context.Co
 	return ParseEvalServiceValidateEvalResponse(rsp)
 }
 
+// ObservabilityServiceListFailurePatternsWithResponse Lists the failure patterns of a project, in categories, the most failures
+//
+//	first. A failure is a criterion that failed in a failed eval, or a
+//	question that the judges could not decide in any eval, with the reason
+//	that LiveKit wrote from the transcript. Each reason blames the agent or
+//	the eval, and each pattern has the `cause` that most of its failures
+//	blame. LiveKit groups the failures of a project into patterns by the
+//	meaning of their reasons, and names each pattern from its reasons. A
+//	category holds the patterns whose names mean nearly the same thing. These
+//	are the patterns that the evals page of the dashboard shows.
+//
+// LiveKit updates the patterns once a day. A failure that arrives after the
+//
+//	update has no pattern until the next update. The patterns are those of the
+//	whole project. The range and the filters select the failures that each
+//	pattern counts and lists. A criterion that failed in an eval that passed has
+//	no reason, so it is not a failure.
+//
+//	The range selects failures by the end time of their session. When
+//	`range.startTime` is unset, the range starts 7 days before its end. The
+//	range can be at most 60 days.
+//
+//	Errors: a range longer than 60 days, a range whose `startTime` is not
+//	before its `endTime`, more than 25 entries in `evalIds`, `evalVersions`,
+//	`agentNames`, `intentIds`, or `outcomeIds`, a `query` longer than 500
+//	characters, or a `dimensions` other than 2 or 3 returns `InvalidArgument`.
+//	Too many reads with a `query` in a short time return `ResourceExhausted`.
+//	Retry after a moment. A read with no filter and no `query` that returns no
+//	failures while user data recording is off returns the
+//	`ObservabilityDisabled` error.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+func (c *ClientWithResponses) ObservabilityServiceListFailurePatternsWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailurePatternsResponse, error) {
+	rsp, err := c.ObservabilityServiceListFailurePatterns(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseObservabilityServiceListFailurePatternsResponse(rsp)
+}
+
 // ProjectServiceListInvitesWithResponse ListInvites
 //
 // Lists the unexpired invites of a project, ordered by email.
@@ -46145,6 +46781,39 @@ func ParseEvalServiceValidateEvalResponse(rsp *http.Response) (*EvalServiceValid
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiEvalsV1EvalsValidateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseObservabilityServiceListFailurePatternsResponse parses an HTTP response from a ObservabilityServiceListFailurePatternsWithResponse call
+func ParseObservabilityServiceListFailurePatternsResponse(rsp *http.Response) (*ObservabilityServiceListFailurePatternsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ObservabilityServiceListFailurePatternsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiObservabilityV1FailurePatternsListResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

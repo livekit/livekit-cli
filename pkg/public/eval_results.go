@@ -26,7 +26,8 @@ import (
 // page of the dashboard shows (GetEvalResults, GetSessionLabelResults), the
 // sessions behind them (ListEvalSessions), and one session's results
 // (GetSessionEvals). Each count is a number of sessions, selected by their end
-// time. Simulated sessions are left out.
+// time. Simulated sessions are left out. ListFailurePatterns reads the failed
+// criteria of those sessions, grouped by the meaning of their reasons.
 
 // LabelOther and LabelNone are the label IDs, beside LBL_..., that the label
 // filters of the eval reads take: LabelOther matches the sessions that no
@@ -289,6 +290,85 @@ func (c *Client) ListEvalSessions(ctx context.Context, projectID string, opts Ev
 // them requires being a project admin.
 func (c *Client) GetSessionEvals(ctx context.Context, projectID, sessionID string) (*oapi.LivekitPublicapiObservabilityV1SessionEvalsGetResponse, error) {
 	resp, err := c.gen.ObservabilityServiceGetSessionEvalsWithResponse(ctx, projectID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+// FailurePatternOptions filters ListFailurePatterns. Zero values read the
+// failures of the last 7 days. The response is always one page.
+type FailurePatternOptions struct {
+	// Range bounds the session end times. The server refuses a range longer
+	// than 60 days.
+	Range TimeRange
+	// EvalIDs, AgentNames, IntentIDs and OutcomeIDs keep failures as in
+	// EvalFilters.
+	EvalIDs    []string
+	AgentNames []string
+	IntentIDs  []string
+	OutcomeIDs []string
+	// EvalVersions keeps the failures of these eval versions, the hashes that
+	// an eval result names as its evalVersion.
+	EvalVersions []string
+	// Query keeps the failures whose reasons are closest in meaning to this
+	// search in natural language, at most 200. The server refuses one longer
+	// than 500 characters.
+	Query string
+	// IncludeUnpatterned lists the newest failures that have no pattern yet.
+	IncludeUnpatterned bool
+}
+
+// listFailurePatternsParams translates opts into the generated query params,
+// rejecting a blank list entry before any request is sent.
+func listFailurePatternsParams(opts FailurePatternOptions) (*oapi.ObservabilityServiceListFailurePatternsParams, error) {
+	l, err := EvalFilters{
+		AgentNames: opts.AgentNames, EvalIDs: opts.EvalIDs, IntentIDs: opts.IntentIDs, OutcomeIDs: opts.OutcomeIDs,
+	}.lists()
+	if err != nil {
+		return nil, err
+	}
+	evalVersions, err := nonBlankList(opts.EvalVersions, "eval version")
+	if err != nil {
+		return nil, err
+	}
+	params := &oapi.ObservabilityServiceListFailurePatternsParams{
+		AgentNames: l.agentNames, EvalIds: l.evalIDs, IntentIds: l.intentIDs, OutcomeIds: l.outcomeIDs,
+		EvalVersions: evalVersions,
+	}
+	params.RangeStartTime, params.RangeEndTime = opts.Range.params()
+	if query := strings.TrimSpace(opts.Query); query != "" {
+		params.Query = ptr(query)
+	}
+	if opts.IncludeUnpatterned {
+		params.IncludeUnpatterned = ptr(true)
+	}
+	return params, nil
+}
+
+// Validate reports what ListFailurePatterns refuses before sending a
+// request: a blank list entry. Callers can run it earlier.
+func (o FailurePatternOptions) Validate() error {
+	_, err := listFailurePatternsParams(o)
+	return err
+}
+
+// ListFailurePatterns returns the failure patterns of a project, in
+// categories, the most failures first. A failure is a criterion that failed
+// in a failed eval, or a question that the judges could not decide, with the
+// reason that LiveKit wrote from the transcript; a pattern groups failures
+// whose reasons mean nearly the same thing. LiveKit updates the patterns once
+// a day. Reading them requires being a project admin, since a failure reason
+// can quote the session.
+func (c *Client) ListFailurePatterns(ctx context.Context, projectID string, opts FailurePatternOptions) (*oapi.LivekitPublicapiObservabilityV1FailurePatternsListResponse, error) {
+	params, err := listFailurePatternsParams(opts)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.gen.ObservabilityServiceListFailurePatternsWithResponse(ctx, projectID, params)
 	if err != nil {
 		return nil, err
 	}

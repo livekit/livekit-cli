@@ -29,8 +29,8 @@ import (
 )
 
 // This file prints evals and session labels (`lk agent eval`) and their
-// results (`lk analytics evals`, `eval-sessions`, `labels` and
-// `session evals`). Any project writer can name an eval or a label, and an
+// results (`lk analytics evals`, `eval-sessions`, `labels`,
+// `failure-patterns` and `session evals`). Any project writer can name an eval or a label, and an
 // LLM writes a judge's answer and a failure reason, so all of that text is
 // untrusted and prints through oneLine.
 
@@ -666,6 +666,67 @@ func evalSessionDetail(e oapi.LivekitPublicapiObservabilityV1EvalSessionResult) 
 		return "-"
 	}
 	return clip(strings.Join(parts, "; "), descriptionWidth)
+}
+
+// FailurePatterns prints a project's failure patterns, one row for each
+// pattern in each category, the most failures first, then on stderr the
+// failures in the range and, when showUnpatterned is set, how many have no
+// pattern. --json prints the API's response. empty says why there are no
+// patterns, on stderr in both modes, and then no table prints.
+func FailurePatterns(p *util.Printer, asJSON bool, resp oapi.LivekitPublicapiObservabilityV1FailurePatternsListResponse, showUnpatterned bool, empty string) error {
+	if asJSON {
+		if err := util.PrintJSONTo(p.ResultWriter(), resp); err != nil {
+			return err
+		}
+	}
+	if empty != "" {
+		p.Status(empty)
+		return nil
+	}
+	if asJSON {
+		return nil
+	}
+
+	t := util.CreateTable().Headers("Category", "Pattern", "Cause", "Failures", "Last Failure", "Stale")
+	for _, category := range util.Deref(resp.Items) {
+		categoryName := clip(oneLine(util.Deref(category.Name)), evalNameWidth)
+		for _, c := range util.Deref(category.Patterns) {
+			t.Row(util.Dash(categoryName), clip(dashText(c.Name), descriptionWidth), FailureCauseName(c.Cause),
+				failureCountChange(c.FailureCount, c.PreviousFailureCount), util.FormatTime(c.LastFailureAt), yesOrDash(c.Stale))
+		}
+	}
+	p.Result(t)
+
+	p.Statusf("%s failures in the range, %s in the period before",
+		formatCount(resp.FailureCount), formatCount(resp.PreviousFailureCount))
+	if showUnpatterned {
+		p.Statusf("%s failures have no pattern yet; LiveKit updates the patterns once a day, and --json lists them",
+			formatCount(util.Deref(resp.Unpatterned).Count))
+	}
+	if util.Deref(resp.SearchTruncated) {
+		p.Status("The query matched more failures than one search reads; the patterns count only the closest matches")
+	}
+	return nil
+}
+
+// FailureCauseName names what a failure pattern blames as --cause takes it:
+// agent or eval, or a dash when the cause is unspecified.
+func FailureCauseName(c *oapi.LivekitPublicapiObservabilityV1FailureCause) string {
+	if c == nil || *c == oapi.FAILURECAUSEUNSPECIFIED {
+		return "-"
+	}
+	return strings.ToLower(strings.TrimPrefix(string(*c), "FAILURE_CAUSE_"))
+}
+
+// failureCountChange renders a pattern's failures with the change from the
+// period before, such as "12 (+3)". The API leaves the previous count unset
+// when LiveKit did not group that whole period, and then there is no change
+// to show.
+func failureCountChange(count, previous *string) string {
+	if previous == nil {
+		return formatCount(count)
+	}
+	return fmt.Sprintf("%s (%+d)", formatCount(count), countOf(count)-countOf(previous))
 }
 
 // SessionEvals prints a session's eval results: for each eval on each agent
