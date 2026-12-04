@@ -241,6 +241,23 @@ func TestUserAuthCreateAgentNeedsOneRegion(t *testing.T) {
 	require.Empty(t, f.requests)
 }
 
+// A source that lk can't archive stops create and deploy before their first
+// request, so neither leaves an agent, or a version, that has no source.
+func TestUserAuthDeployArchivesSourceFirst(t *testing.T) {
+	const want = "failed to sanitize source: failed to create pattern matcher: syntax error in pattern"
+	badExcludes := []string{"["}
+	f := &fakeBuild{t: t}
+	a := f.start()
+
+	_, err := a.CreateAgent(context.Background(), agentSource, agentSecrets, []string{"us-east"}, nil, badExcludes, io.Discard)
+	require.EqualError(t, err, want)
+	require.Empty(t, f.requests, "create")
+
+	err = a.DeployAgentV2(context.Background(), "CA_1", agentSource, agentSecrets, nil, "", badExcludes, io.Discard)
+	require.EqualError(t, err, want)
+	require.Empty(t, f.requests, "deploy")
+}
+
 // deploy to a deployment follows that deployment's status, and sends the
 // deployment, the secrets and the attributes.
 func TestUserAuthDeployAgent(t *testing.T) {
