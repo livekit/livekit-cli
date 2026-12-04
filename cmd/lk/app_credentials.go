@@ -240,10 +240,10 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	if tokenMode {
 		// Token mode ignores every key, except a pair given with --api-key
 		// and --api-secret: the command line wins, and the agent runs on it.
-		if !onCommandLine(cmd, "api-key", "LIVEKIT_API_KEY") {
+		if apiKeyEnv.fromEnv {
 			explicit.apiKey = ""
 		}
-		if !onCommandLine(cmd, "api-secret", "LIVEKIT_API_SECRET") {
+		if apiSecretEnv.fromEnv {
 			explicit.apiSecret = ""
 		}
 		tokenMode = explicit.apiKey == "" || explicit.apiSecret == ""
@@ -259,7 +259,9 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		return agentCredentials{}, err
 	}
 	if tokenMode {
-		fileCreds = agentCredentials{url: fileCreds.url}
+		// No key is used, so the first env file with a URL picks the project
+		// (envFileURL below), not the first one with a key.
+		fileCreds, file = agentCredentials{}, ""
 	}
 
 	// The URL the agent will connect to, when something names one: --url,
@@ -329,12 +331,6 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		}
 	}
 	return key, nil
-}
-
-// onCommandLine reports whether flag name was given on the command line, not
-// only through its environment variable env.
-func onCommandLine(cmd *cli.Command, name, env string) bool {
-	return cmd.IsSet(name) && cmd.String(name) != os.Getenv(env)
 }
 
 // wholeKeyPair drops half a key pair: an API key works only with its own

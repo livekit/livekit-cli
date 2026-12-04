@@ -181,14 +181,16 @@ var (
 			Validator: urlEnv.set,
 		},
 		&cli.StringFlag{
-			Name:    "api-key",
-			Usage:   "Your `KEY`",
-			Sources: cli.EnvVars("LIVEKIT_API_KEY"),
+			Name:      "api-key",
+			Usage:     "Your `KEY`",
+			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{apiKeyEnv}},
+			Validator: apiKeyEnv.set,
 		},
 		&cli.StringFlag{
-			Name:    "api-secret",
-			Usage:   "Your `SECRET`",
-			Sources: cli.EnvVars("LIVEKIT_API_SECRET"),
+			Name:      "api-secret",
+			Usage:     "Your `SECRET`",
+			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{apiSecretEnv}},
+			Validator: apiSecretEnv.set,
 		},
 		&cli.BoolFlag{
 			Name:  "dev",
@@ -709,26 +711,37 @@ func confirmAction(ctx context.Context, yes bool, title, description, refusal st
 // LIVEKIT_URL by looking it up and then setting it, and from the command line
 // by setting it alone (later, when --url follows the subcommand), and runs
 // the flag's Validator on every set.
-var urlEnv = &urlEnvSource{ValueSource: cli.EnvVar("LIVEKIT_URL")}
+//
+// apiKeyEnv and apiSecretEnv do the same for --api-key and --api-secret.
+var (
+	urlEnv       = newEnvSource("LIVEKIT_URL")
+	apiKeyEnv    = newEnvSource("LIVEKIT_API_KEY")
+	apiSecretEnv = newEnvSource("LIVEKIT_API_SECRET")
+)
 
-type urlEnvSource struct {
+type envSource struct {
 	cli.ValueSource
-	looked  bool // a lookup found LIVEKIT_URL, and its set is next
-	fromEnv bool // the flag's last set came from LIVEKIT_URL
+	key     string
+	looked  bool // a lookup found the variable, and its set is next
+	fromEnv bool // the flag's last set came from the variable
 }
 
-func (s *urlEnvSource) Lookup() (string, bool) {
+func newEnvSource(key string) *envSource {
+	return &envSource{ValueSource: cli.EnvVar(key), key: key}
+}
+
+func (s *envSource) Lookup() (string, bool) {
 	v, ok := s.ValueSource.Lookup()
 	s.looked = ok
 	return v, ok
 }
 
 // set is the flag's Validator: it runs on each set, last one winning.
-func (s *urlEnvSource) set(string) error {
+func (s *envSource) set(string) error {
 	s.fromEnv, s.looked = s.looked, false
 	return nil
 }
 
-// IsFromEnv and Key keep LIVEKIT_URL in the flag's help and EnvKeys.
-func (s *urlEnvSource) IsFromEnv() bool { return true }
-func (s *urlEnvSource) Key() string     { return "LIVEKIT_URL" }
+// IsFromEnv and Key keep the variable in the flag's help and EnvKeys.
+func (s *envSource) IsFromEnv() bool { return true }
+func (s *envSource) Key() string     { return s.key }

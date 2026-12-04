@@ -12,6 +12,13 @@ stdout '^agent ws://one.test key=<APIflag> token=no$'
 ! stderr 'worker token'
 ! stderr 'Created API key'
 
+# The flags win also when their values equal the environment's.
+env LIVEKIT_API_KEY=APIflag
+env LIVEKIT_API_SECRET=secretflag
+exec lk --user-auth agent dev --no-reload --api-key APIflag --api-secret secretflag
+stdout '^agent ws://one.test key=<APIflag> token=no$'
+! stderr 'worker token'
+
 requests
 cmp stdout want-requests
 
