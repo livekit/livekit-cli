@@ -1406,6 +1406,13 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 		agentMsg += fmt.Sprintf(" deployment [%s]", util.Accented(agentDeployment))
 	}
 
+	refusal := fmt.Sprintf("this deletes agent [%s], which can't be undone", agentID)
+	if agentDeployment != "" {
+		refusal = fmt.Sprintf("this deletes deployment [%s] of agent [%s], which can't be undone", agentDeployment, agentID)
+	}
+	if err := requireYesIfCantAsk(cmd, refusal); err != nil {
+		return err
+	}
 	if !SkipPrompts(cmd) {
 		var confirmDelete bool
 		if err := huh.NewForm(
@@ -1808,6 +1815,9 @@ func updateAgentSecrets(ctx context.Context, cmd *cli.Command) error {
 
 	var confirmOverwrite bool
 	if cmd.Bool("overwrite") {
+		if err := requireYesIfCantAsk(cmd, fmt.Sprintf("--overwrite removes every secret agent [%s] has before it sets these", agentID)); err != nil {
+			return err
+		}
 		confirmOverwrite = SkipPrompts(cmd)
 		if !SkipPrompts(cmd) {
 			if err := huh.NewForm(

@@ -118,6 +118,8 @@ lk project add --url <url> --api-key <key> --api-secret <secret> <project_name>
 
 Before 3.0, API keys were the default and signing in was behind `--user-auth`. See the [migration guide](https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/).
 
+Scripts and CI also need `--yes` on commands that delete for good: without a terminal, `lk agent delete`, `lk agent update-secrets --overwrite`, and the project, workspace, API key, webhook and Agent Builder deletes now stop instead of going ahead unasked. `lk number purchase` and `lk number release`, which had no confirmation, now ask in a terminal and need `--yes` without one. So do `lk project member remove` and `lk workspace member delete`, which asked only about a member who owned API keys.
+
 `lk analytics` now runs only as a signed-in user. Reading sessions with an API key (`lk analytics --experimental session list` and `get`) is gone, along with `session list --page`: sign in, and page with `--cursor`. `--experimental` is still accepted and does nothing.
 
 ## Bootstrapping an application

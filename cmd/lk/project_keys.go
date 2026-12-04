@@ -140,8 +140,9 @@ func deleteProjectKey(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Revoke API key %s? Anything using it will stop working.", apiKey)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Revoke API key %s? Anything using it will stop working.", apiKey),
+		fmt.Sprintf("this revokes API key %s, and anything using it stops working", apiKey)); err != nil {
+		return err
 	}
 	if err := client.DeleteKey(ctx, projectID, apiKey); err != nil {
 		return cloudOnlyAPIError(err)

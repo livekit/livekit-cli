@@ -253,6 +253,8 @@ var (
 
 // SkipPrompts returns true when the CLI should not prompt (e.g. --yes or non-interactive terminal).
 // When true, confirmations are treated as accepted; selects/inputs should use a default or return an error.
+// A change that can't be undone is the exception: without a terminal it needs --yes (see requireYesIfCantAsk
+// and confirmAction).
 func SkipPrompts(cmd *cli.Command) bool {
 	return cmd.Bool("yes") || !isatty.IsTerminal(os.Stdin.Fd())
 }
@@ -683,6 +685,18 @@ func int32Flag(cmd *cli.Command, name string) (int32, error) {
 		return 0, fmt.Errorf("%s must be at least %d", name, math.MinInt32)
 	}
 	return int32(v), nil
+}
+
+// requireYesIfCantAsk is the gate of a change that can't be undone, ahead of
+// its confirmation prompt: a run that can't ask (no terminal, or CI) goes
+// ahead only with --yes, and otherwise fails with refusal, which says what
+// the change does. Not being asked isn't agreeing: a script or a coding
+// agent has to say it means to.
+func requireYesIfCantAsk(cmd *cli.Command, refusal string) error {
+	if cmd.Bool("yes") || isInteractive() {
+		return nil
+	}
+	return errors.New(refusal + "; re-run with --yes to go ahead")
 }
 
 // confirmAction asks the user to agree to a change that is hard to undo,

@@ -488,8 +488,9 @@ func deleteUserProject(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", id),
+		fmt.Sprintf("this deletes project %s, which can't be undone", id)); err != nil {
+		return err
 	}
 
 	if err := client.DeleteProject(ctx, id); err != nil {
