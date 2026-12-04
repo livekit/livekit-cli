@@ -318,3 +318,114 @@ func TestHiddenFlag(t *testing.T) {
 		t.Error("hidden should return a new flag with Hidden set to true")
 	}
 }
+
+// TestInt32Flag checks a value that doesn't fit an int32 is refused rather
+// than wrapped to another value, such as 4294967346 to 50.
+func TestInt32Flag(t *testing.T) {
+	read := func(arg string) (int32, error) {
+		var v int32
+		var readErr error
+		cmd := &cli.Command{
+			Name:  "read",
+			Flags: []cli.Flag{&cli.IntFlag{Name: "limit"}},
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				v, readErr = int32Flag(cmd, "limit")
+				return nil
+			},
+		}
+		require.NoError(t, cmd.Run(context.Background(), []string{"read", "--limit", arg}))
+		return v, readErr
+	}
+
+	for arg, want := range map[string]int32{"50": 50, "0": 0, "-3": -3, "2147483647": 2147483647, "-2147483648": -2147483648} {
+		v, err := read(arg)
+		require.NoError(t, err, arg)
+		assert.Equal(t, want, v, arg)
+	}
+	for _, arg := range []string{"4294967346", "2147483648"} {
+		_, err := read(arg)
+		assert.EqualError(t, err, "limit must be at most 2147483647", arg)
+	}
+	_, err := read("-2147483649")
+	assert.EqualError(t, err, "limit must be at least -2147483648")
+}
+
+// parsePairs runs parseKeyValuePairs on a --secrets flag given args, one
+// value each, as the lk agent commands take them.
+func parsePairs(t *testing.T, args ...string) (map[string]string, error) {
+	t.Helper()
+	var got map[string]string
+	var parseErr error
+	cmd := &cli.Command{
+		Name:                      "parse",
+		Flags:                     []cli.Flag{&cli.StringSliceFlag{Name: "secrets"}},
+		DisableSliceFlagSeparator: true,
+		Action: func(_ context.Context, cmd *cli.Command) error {
+			got, parseErr = parseKeyValuePairs(cmd, "secrets")
+			return nil
+		},
+	}
+	argv := []string{"parse"}
+	for _, a := range args {
+		argv = append(argv, "--secrets", a)
+	}
+	require.NoError(t, cmd.Run(context.Background(), argv))
+	return got, parseErr
+}
+
+// A pair that dotenv can't parse names its position and key, never its
+// value, which may be a secret.
+func TestParseKeyValuePairsErrorHidesValue(t *testing.T) {
+	for arg, key := range map[string]string{`DB_PASSWORD="hunter2`: "DB_PASSWORD", `DB-PASSWORD=hunter2`: "DB-PASSWORD"} {
+		_, err := parsePairs(t, "OK=1", arg)
+		require.EqualError(t, err, "--secrets 2 ("+key+") isn't a KEY=VALUE pair that lk can read; check its quotes and its key", arg)
+	}
+	_, err := parsePairs(t, `"hunter2`)
+	require.EqualError(t, err, "--secrets 1 isn't a KEY=VALUE pair that lk can read; check its quotes and its key",
+		"without an =, the whole pair could be the value")
+}
+
+// A value keeps its dollar signs. godotenv expands $NAME from the pair
+// itself, where nothing is defined, so expansion could only erase part of
+// a value. The rest of dotenv's syntax still applies.
+func TestParseKeyValuePairsKeepsDollarSigns(t *testing.T) {
+	got, err := parsePairs(t,
+		`DB_PASSWORD=rotated$SUFFIX`,
+		`BRACED=a${B}c`,
+		`QUOTED="x$Y"`,
+		`SINGLE='x$Y'`,
+		`ESCAPED=\$Z`,
+		`TRAILING=cost$`,
+		`COMMENT=v #note`,
+	)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"DB_PASSWORD": "rotated$SUFFIX",
+		"BRACED":      "a${B}c",
+		"QUOTED":      "x$Y",
+		"SINGLE":      "x$Y",
+		"ESCAPED":     "$Z",
+		"TRAILING":    "cost$",
+		"COMMENT":     "v",
+	}, got)
+}
+
+// A value's bytes reach the API as given, UTF-8 or not, with a $ or without,
+// quoted or not. Shells can pass any bytes, and a secret may be binary.
+func TestParseKeyValuePairsKeepsBytes(t *testing.T) {
+	got, err := parsePairs(t,
+		"SINGLE='pa$s\xe9'",
+		"DOUBLE=\"pa$s\xe9\"",
+		"UNQUOTED=pa$s\xe9",
+		"NO_DOLLAR=\xe9\xff\xfe",
+		"VALID=café � \U000F0000 \U000F0101 $X",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"SINGLE":    "pa$s\xe9",
+		"DOUBLE":    "pa$s\xe9",
+		"UNQUOTED":  "pa$s\xe9",
+		"NO_DOLLAR": "\xe9\xff\xfe",
+		"VALID":     "café � \U000F0000 \U000F0101 $X",
+	}, got)
+}

@@ -272,11 +272,9 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 "secrets", "versions", "rollback", and the rest manage it.`,
 			Commands: []*cli.Command{
 				{
-					Name:  "init",
-					Usage: "Create a new agent project from a template",
-					Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-						return createAgentClientWithOpts(ctx, cmd, confirmProject)
-					},
+					Name:   "init",
+					Usage:  "Create a new agent project from a template",
+					Before: createInitAgentClient,
 					Action: initAgent,
 					Flags: []cli.Flag{
 						&cli.StringFlag{
@@ -528,7 +526,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 		},
 	}
 	subdomainPattern = regexp.MustCompile(`^(?:https?|wss?)://([^.]+)\.`)
-	agentsClient     *cloudagents.Client
+	agentsClient     agentAPI
 	ignoredSecrets   = []string{
 		"LIVEKIT_API_KEY",
 		"LIVEKIT_API_SECRET",
@@ -543,21 +541,40 @@ func noAgentError() error {
 		"To get started, see: https://docs.livekit.io/agents/quickstart")
 }
 
+// createAgentClient is the Before of the commands whose argument is an
+// existing agent's directory. The directory comes first: resolving the
+// project reads (and caches, see requireConfig) the livekit.toml in it, which
+// must be that agent's rather than the current directory's.
 func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	return createAgentClientWithOpts(ctx, cmd)
-}
-
-func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
-	var err error
-
-	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
-		return ctx, err
-	}
-
 	if cmd.NArg() > 0 {
 		workingDir = cmd.Args().First()
 	}
+	if _, err := requireProjectForSDK(ctx, cmd); err != nil {
+		return ctx, err
+	}
+	return createAgentClientForDir(ctx, cmd)
+}
 
+// createInitAgentClient is the Before of `agent init`, whose argument names
+// the directory it creates. The project comes from the current directory, as
+// for an agent made there; then the new agent's directory becomes the working
+// directory, without the current directory's livekit.toml, which belongs to
+// another agent.
+func createInitAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if _, err := requireProjectForSDK(ctx, cmd, confirmProject); err != nil {
+		return ctx, err
+	}
+	if cmd.NArg() > 0 {
+		workingDir = cmd.Args().First()
+		lkConfig = nil
+	}
+	return createAgentClientForDir(ctx, cmd)
+}
+
+// createAgentClientForDir creates agentsClient and privateLinksClient for the
+// resolved project, once it's checked against the livekit.toml in workingDir,
+// if any. cmd picks their backend (see newAgentAPI).
+func createAgentClientForDir(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	// If a project has been manually selected that conflicts with the agent's config,
 	// or if the config file is malformed, this is an error. If the config does not exist,
 	// we assume it gets created later.
@@ -575,7 +592,7 @@ func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...lo
 		}
 	}
 
-	agentsClient, err = newAgentsClient(project)
+	agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 	if err != nil {
 		return ctx, err
 	}
@@ -646,6 +663,11 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 	}); err != nil {
 		return err
 	}
+	// The new agent is in the directory just made (named by the argument, the
+	// project or the prompt), with its own livekit.toml: the current
+	// directory's, if any, is another agent's.
+	workingDir, lkConfig = appName, nil
+
 	// Deploy if requested
 	if shouldDeploy {
 		out.Status("Deploying agent...")
@@ -688,7 +710,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 			(&resolvedProject{project: project, source: sourceSelected}).announce()
 			var err error
 			// Recreate the client with the new project
-			agentsClient, err = newAgentsClient(project)
+			agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 			if err != nil {
 				return err
 			}
@@ -709,6 +731,14 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 
 	if configExists && lkConfig.Agent != nil {
 		out.Statusf("Using agent configuration [%s]", util.Accented(tomlFilename))
+		// The agent is created in the project chosen above, so that's the
+		// project its livekit.toml must name once it holds the new agent's
+		// ID. They differ when a template brought its own livekit.toml, or
+		// another project was selected above.
+		if sub := subdomainMatches[1]; lkConfig.Project.Subdomain != sub {
+			out.Statusf("Setting the project in [%s] to [%s], was [%s]", util.Accented(tomlFilename), util.Accented(sub), lkConfig.Project.Subdomain)
+			lkConfig.Project.Subdomain = sub
+		}
 	} else {
 		lkConfig = config.NewLiveKitTOML(subdomainMatches[1]).WithDefaultAgent()
 	}
@@ -785,11 +815,28 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
 	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
+		// Under --user-auth, CreateAgent can fail after it created the agent.
+		// Save its ID then, as the --image path does once it registers the
+		// agent, so that `lk agent deploy` and `lk agent status` find it.
+		var created *agentCreatedError
+		if errors.As(err, &created) {
+			lkConfig.Agent.ID = created.agentID
+			if saveErr := lkConfig.SaveTOMLFile(workingDir, tomlFilename); saveErr != nil {
+				return errors.Join(fmt.Errorf("unable to create agent: %w", err), saveErr)
+			}
+			out.Statusf("Created agent with ID [%s]", util.Accented(created.agentID))
+		}
 		if errors.Is(err, context.Canceled) {
-			// The client disconnected (Ctrl-C). The agent is registered and its build runs
-			// to completion on the server, so this is not a failure. The agent ID was not
-			// saved locally (resp is nil here), so point at `list` rather than `status`.
-			out.Status("Disconnected. The build continues on the server; run `lk agent list` to find it.")
+			// The client disconnected (Ctrl-C). A build that the server has started runs
+			// to completion, so this is not a failure. With an API key, lk can't tell
+			// whether the request got that far, so the line doesn't say that it did.
+			// When no agent ID was saved locally (created is nil), `lk agent status`
+			// finds no agent, so point at `list`.
+			check := "list"
+			if created != nil {
+				check = "status"
+			}
+			out.Statusf("Disconnected. If the build started, it continues on the server; run `lk agent %s` to check.", check)
 			return nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -823,8 +870,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		).Run(); err != nil {
 			return err
 		} else if viewLogs {
+			if len(resp.ServerRegions) == 0 {
+				return fmt.Errorf("agent [%s] was created, but no region was returned to stream its logs from; view them with `lk agent logs`", resp.AgentId)
+			}
 			out.Status("Tailing runtime logs...safe to exit at any time")
-			return agentsClient.StreamLogs(ctx, "deploy", lkConfig.Agent.ID, "", os.Stdout, resp.ServerRegions[0])
+			return tailCreatedAgentLogs(ctx, agentsClient, lkConfig.Agent.ID, resp.ServerRegions[0], os.Stdout)
 		}
 	}
 	return nil
@@ -1225,7 +1275,10 @@ func restartAgent(ctx context.Context, cmd *cli.Command) error {
 		AgentId: agentID,
 	})
 	if err != nil {
-		return err
+		if twerr, ok := err.(twirp.Error); ok {
+			return fmt.Errorf("unable to restart agent: %s", twerr.Msg())
+		}
+		return fmt.Errorf("unable to restart agent: %w", err)
 	}
 	if !resp.Success {
 		return fmt.Errorf("failed to restart agent: %s", resp.Message)
@@ -1273,9 +1326,11 @@ func updateAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if resp.Success {
+		// The agent's config is unchanged, so there's nothing to save: saving
+		// it to the current directory would overwrite another agent's when
+		// the agent's directory was given.
 		out.Statusf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID))
-		err = lkConfig.SaveTOMLFile("", tomlFilename)
-		return err
+		return nil
 	}
 
 	return fmt.Errorf("failed to update agent: %s", resp.Message)
@@ -1319,6 +1374,12 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	// Under --user-auth, lk reads a build log from the Public API by the
+	// agent's version, so it needs no deployment to stream from.
+	if logType := cmd.String("log-type"); logType == buildLogType && userAuthEnabled(cmd) {
+		return agentsClient.StreamLogs(ctx, logType, agentID, cmd.String("deployment"), os.Stdout, "")
+	}
+
 	response, err := agentsClient.ListAgents(ctx, &lkproto.ListAgentsRequest{
 		AgentId: agentID,
 	})
@@ -1326,7 +1387,7 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if len(response.Agents) == 0 {
+	if len(response.Agents) == 0 || len(response.Agents[0].AgentDeployments) == 0 {
 		return fmt.Errorf("no agent deployments found")
 	}
 

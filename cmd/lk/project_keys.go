@@ -91,7 +91,7 @@ func listProjectKeys(ctx context.Context, cmd *cli.Command) error {
 		// may not record.
 		me, err := client.GetCurrentUser(ctx)
 		if err != nil {
-			return cloudAPIError(err)
+			return cloudOnlyAPIError(err)
 		}
 		// An empty owner would list everyone's keys.
 		if filter.OwnerID = util.Deref(me.Id); filter.OwnerID == "" {
@@ -100,7 +100,7 @@ func listProjectKeys(ctx context.Context, cmd *cli.Command) error {
 	}
 	keys, err := client.ListKeys(ctx, projectID, filter)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.AccessKeys(out, cmd.Bool("json"), keys)
 }
@@ -116,7 +116,7 @@ func createProjectKey(ctx context.Context, cmd *cli.Command) error {
 	}
 	key, err := client.GenerateKey(ctx, projectID, cmd.String("description"), cmd.Bool("service-account"))
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	if cmd.Bool("json") {
 		util.PrintJSON(key)
@@ -145,7 +145,7 @@ func deleteProjectKey(ctx context.Context, cmd *cli.Command) error {
 		return errors.New("aborted")
 	}
 	if err := client.DeleteKey(ctx, projectID, apiKey); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return util.RenderAction(out, cmd.Bool("json"), "apiKey", apiKey, "deleted", fmt.Sprintf("Revoked API key %s", util.Accented(apiKey)))
 }

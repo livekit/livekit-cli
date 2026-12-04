@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/urfave/cli/v3"
 
@@ -56,26 +57,32 @@ func listUsers(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	// --workspace lists a workspace's users; otherwise, or with --project or
+	// --subdomain as well, the project comes from resolveProjectRef, as for
+	// every other project-scoped command.
 	var projectID, workspaceID string
-	if ref := cmd.String("project"); ref != "" {
-		if projectID, err = resolveProjectRef(ctx, cmd, conf, user, ref); err != nil {
-			return err
-		}
-	}
 	if ref := cmd.String("workspace"); ref != "" {
 		if workspaceID, err = resolveWorkspaceRef(ctx, cmd, conf, user, ref); err != nil {
 			return err
 		}
 	}
-	if projectID == "" && workspaceID == "" {
-		projectID = useDefaultUserProject(ctx, conf, user)
+	named := cmd.String("project") != "" || cmd.String("subdomain") != ""
+	if workspaceID == "" || named {
+		if projectID, err = resolveProjectRef(ctx, cmd, conf, user, ""); err != nil {
+			if errors.Is(err, errSetProject) {
+				// Nothing was named: --workspace is the other way.
+				return fmt.Errorf("%w, or --workspace to list a workspace's users", err)
+			}
+			return err
+		}
 	}
-	if projectID == "" && workspaceID == "" {
-		return errors.New("one of --project or --workspace is required")
-	}
-	users, nextCursor, err := client.ListUsers(ctx, projectID, workspaceID, int32(cmd.Int("limit")), cmd.String("cursor"))
+	limit, err := int32Flag(cmd, "limit")
 	if err != nil {
-		return cloudAPIError(err)
+		return err
+	}
+	users, nextCursor, err := client.ListUsers(ctx, projectID, workspaceID, limit, cmd.String("cursor"))
+	if err != nil {
+		return cloudOnlyAPIError(err)
 	}
 	return render.UsersPage(out, cmd.Bool("json"), users, nextCursor)
 }
@@ -91,7 +98,7 @@ func getUser(ctx context.Context, cmd *cli.Command) error {
 	}
 	u, err := client.GetUser(ctx, id)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.User(out, cmd.Bool("json"), *u)
 }
@@ -105,7 +112,7 @@ func cloudWhoami(ctx context.Context, cmd *cli.Command) error {
 	}
 	u, err := client.GetCurrentUser(ctx)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.User(out, cmd.Bool("json"), *u)
 }

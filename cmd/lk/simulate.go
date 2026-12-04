@@ -112,6 +112,10 @@ var simulateCommand = &cli.Command{
 			Name:  "deployment",
 			Usage: "`NAME` of the agent deployment to run against, such as a non-production deployment. Defaults to production. Requires --agent-name.",
 		},
+		&cli.StringFlag{
+			Name:  "persona-model",
+			Usage: "`NAME` of the model that plays the simulated caller. Defaults to general. See https://docs.livekit.io/testing/simulations/#persona-model.",
+		},
 	},
 }
 
@@ -453,6 +457,9 @@ type simulateConfig struct {
 
 	// named deployment of agentName to dispatch to; empty is production
 	deployment string
+
+	// the persona's model; empty is the default
+	personaModel string
 }
 
 type simulateMode int
@@ -550,9 +557,18 @@ func buildTaskExists(projectDir string) (bool, error) {
 func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.SimulationMode) error {
 	pc := simulateProjectConfig
 
-	numSimulations := int32(cmd.Int("num-simulations"))
-	concurrency := int32(cmd.Int("concurrency"))
-	samples := int32(cmd.Int("samples"))
+	numSimulations, err := int32Flag(cmd, "num-simulations")
+	if err != nil {
+		return err
+	}
+	concurrency, err := int32Flag(cmd, "concurrency")
+	if err != nil {
+		return err
+	}
+	samples, err := int32Flag(cmd, "samples")
+	if err != nil {
+		return err
+	}
 	passRate := cmd.Float("pass-rate")
 	liveAgentName := cmd.String("agent-name")
 	deployment := cmd.String("deployment")
@@ -595,7 +611,6 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		projectType agentfs.ProjectType
 		entrypoint  string
 		liveAgent   bool
-		err         error
 	)
 
 	// --agent-name (even empty) means: run against an already-running agent,
@@ -685,6 +700,7 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		simulationMode: simulationMode,
 		agentName:      agentName,
 		deployment:     deployment,
+		personaModel:   cmd.String("persona-model"),
 		projectDir:     projectDir,
 		projectType:    projectType,
 		entrypoint:     entrypoint,
@@ -880,6 +896,7 @@ func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livek
 		SipTrunkId:           c.sipTrunkID,
 		SipNumber:            c.sipNumber,
 		Ci:                   ciFromEnv(),
+		PersonaModel:         c.personaModel,
 	}
 	if c.concurrency > 0 {
 		req.Concurrency = &c.concurrency

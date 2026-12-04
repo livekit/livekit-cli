@@ -38,12 +38,19 @@ package main
 //		answers any query; one with a query answers only that query, and
 //		wins over one without. A request with no answer gets 501. A Public
 //		API body (a /v0 path) must be what the spec says that route sends:
-//		see checkPublicAPIBody.
-//	requests
+//		see checkPublicAPIBody. A Twirp method's 200 body (a /twirp path) is
+//		its response message as protojson, or empty for an empty message,
+//		and goes to a protobuf client as protobuf: see twirpResponse.
+//	requests [-v]
 //		Print every request the fake received, in order, with the
 //		credential it carried (a session token as bearer=, or as apikey= the
 //		API key that issued an access token, read from its claims without
-//		checking the signature) and the project it named.
+//		checking the signature) and the project it named. With -v, each URL
+//		has its query, and a JSON body follows its request on a line of its
+//		own, with the value of each secret replaced (see loggedBody).
+//	body METHOD URL
+//		Print the body of the last METHOD request to URL, a URL without a
+//		query, as lk sent it.
 //
 // To regenerate expected output after an intended change, run
 //
@@ -53,6 +60,8 @@ package main
 // rewritten with what the run produced; regexp checks (stdout, stderr) are not.
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,13 +81,31 @@ import (
 	"time"
 
 	"github.com/livekit/protocol/auth"
+	"github.com/livekit/protocol/livekit"
 	"github.com/rogpeppe/go-internal/testscript"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 )
 
 func TestMain(m *testing.M) {
-	testscript.Main(m, map[string]func(){"lk": main})
+	testscript.Main(m, map[string]func(){"lk": func() {
+		// Even a local template reads the HTTPS template index. Let the
+		// script's fake Cloud serve that one URL over its HTTP proxy.
+		http.DefaultClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() == bootstrap.TemplateIndexURL+"/"+bootstrap.TemplateIndexFile {
+				r = r.Clone(r.Context())
+				r.URL.Scheme, r.URL.Host, r.URL.Path = "http", "templates.test", "/"+bootstrap.TemplateIndexFile
+				r.Host = r.URL.Host
+			}
+			return http.DefaultTransport.RoundTrip(r)
+		})
+		main()
+	}})
 }
 
 func TestScripts(t *testing.T) {
@@ -86,9 +113,11 @@ func TestScripts(t *testing.T) {
 		Dir:   filepath.Join("testdata", "script"),
 		Setup: setupScript,
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
-			"respond":  cmdRespond,
-			"requests": cmdRequests,
-			"mint":     cmdMint,
+			"respond":                   cmdRespond,
+			"requests":                  cmdRequests,
+			"body":                      cmdBody,
+			"mint":                      cmdMint,
+			"capture-next-agent-upload": cmdCaptureNextAgentUpload,
 		},
 		UpdateScripts:       os.Getenv("UPDATE_LK_SCRIPTS") != "",
 		RequireExplicitExec: true,
@@ -131,7 +160,8 @@ type fakeCloud struct {
 
 	mu        sync.Mutex
 	responses map[string]cannedResponse // by "METHOD URL", with the query only if respond had one
-	log       []string
+	log       []loggedRequest
+	bodies    map[string]string // the last request body, by "METHOD URL" without the query
 
 	// mint makes the fake answer a Public API token request it has no canned
 	// response for as the Public API does: with an access token carrying the
@@ -145,13 +175,21 @@ type fakeCloud struct {
 	secrets map[string]string
 }
 
+// loggedRequest is a request the fake received, as `requests` prints it.
+type loggedRequest struct {
+	target string // METHOD URL, without the query
+	query  string
+	suffix string // the credential and the project
+	body   string // see loggedBody
+}
+
 type cannedResponse struct {
 	status int
 	body   string
 }
 
 func newFakeCloud() *fakeCloud {
-	f := &fakeCloud{responses: map[string]cannedResponse{}, secrets: map[string]string{}, sessions: map[string]bool{}}
+	f := &fakeCloud{responses: map[string]cannedResponse{}, bodies: map[string]string{}, secrets: map[string]string{}, sessions: map[string]bool{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -175,29 +213,36 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 	// lk reaches a .test host through the proxy as plain HTTP. An https URL
 	// arrives as a CONNECT tunnel, which the fake never opens.
 	if r.Method == http.MethodConnect || !strings.HasSuffix(r.URL.Hostname(), ".test") {
-		f.log = append(f.log, fmt.Sprintf("%s %s refused: not a fake host", r.Method, r.Host))
+		f.log = append(f.log, loggedRequest{target: fmt.Sprintf("%s %s refused: not a fake host", r.Method, r.Host)})
 		http.Error(w, "fake cloud: lk tried to reach "+r.Host, http.StatusForbidden)
 		return
 	}
 
 	target := r.Method + " " + r.URL.Scheme + "://" + r.URL.Host + r.URL.Path
-	line := target
+	suffix := ""
 	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		if v, err := auth.ParseAPIToken(token); err == nil {
-			line += " apikey=" + v.APIKey()
+			suffix += " apikey=" + v.APIKey()
 			if secret, known := f.secrets[v.APIKey()]; known {
 				if _, _, err := v.Verify(secret); err != nil {
-					line += " badsig"
+					suffix += " badsig"
 				}
 			}
 		} else {
-			line += " bearer=" + token
+			suffix += " bearer=" + token
 		}
 	}
 	if m := projectInPath.FindStringSubmatch(r.URL.Path); m != nil {
-		line += " project=" + m[1]
+		suffix += " project=" + m[1]
 	}
-	f.log = append(f.log, line)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "fake cloud: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	f.bodies[target] = string(body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	f.log = append(f.log, loggedRequest{target: target, query: r.URL.RawQuery, suffix: suffix, body: loggedBody(r.Header.Get("Content-Type"), body)})
 
 	res, ok := f.responses[target+"?"+r.URL.Query().Encode()]
 	if !ok {
@@ -212,9 +257,52 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 			res.body = `{"code":"unimplemented","msg":"fake cloud: no response for ` + target + `"}`
 		}
 	}
+	if strings.HasPrefix(r.URL.Path, "/twirp/") && res.status == http.StatusOK && r.Header.Get("Content-Type") == protobufContentType {
+		msg, err := twirpResponse(r.URL.Path, res.body)
+		if err == nil {
+			var b []byte
+			if b, err = proto.Marshal(msg); err == nil {
+				w.Header().Set("Content-Type", protobufContentType)
+				_, _ = w.Write(b)
+				return
+			}
+		}
+		res = cannedResponse{http.StatusInternalServerError, `{"code":"internal","msg":"fake cloud: ` + err.Error() + `"}`}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(res.status)
 	fmt.Fprint(w, res.body)
+}
+
+const protobufContentType = "application/protobuf"
+
+// twirpResponse decodes body, the protojson 200 body of the Twirp method at
+// path (such as /twirp/livekit.CloudAgent/ListAgents), into the method's
+// response message. An empty body is an empty message. Decoding is strict,
+// so a field the message doesn't have fails.
+func twirpResponse(path, body string) (proto.Message, error) {
+	service, method, _ := strings.Cut(strings.TrimPrefix(path, "/twirp/"), "/")
+	d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
+	if err != nil {
+		return nil, fmt.Errorf("no Twirp service %s: %w", service, err)
+	}
+	sd, ok := d.(protoreflect.ServiceDescriptor)
+	if !ok {
+		return nil, fmt.Errorf("%s is not a service", service)
+	}
+	md := sd.Methods().ByName(protoreflect.Name(method))
+	if md == nil {
+		return nil, fmt.Errorf("no method %s in %s", method, service)
+	}
+	mt, err := protoregistry.GlobalTypes.FindMessageByName(md.Output().FullName())
+	if err != nil {
+		return nil, err
+	}
+	msg := mt.New().Interface()
+	if body == "" {
+		return msg, nil
+	}
+	return msg, protojson.Unmarshal([]byte(body), msg)
 }
 
 // mintToken answers a token request for project as the Public API's
@@ -262,6 +350,48 @@ func cmdRespond(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Check(ts.Value(fakeCloudKey{}).(*fakeCloud).respond(args[0]+" "+args[1], status, body))
 }
 
+// capture-next-agent-upload ARCHIVE points lk at a local Cloud Agents server that saves the
+// source upload verbatim so a script can inspect what would be built.
+func cmdCaptureNextAgentUpload(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: capture-next-agent-upload ARCHIVE")
+	}
+	archive := ts.MkAbs(args[0])
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	ts.Defer(server.Close)
+	mux.Handle(livekit.CloudAgentPathPrefix, livekit.NewCloudAgentServer(&scriptDeployService{uploadURL: server.URL + "/source"}))
+	mux.HandleFunc("PUT /source", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err == nil {
+			err = os.WriteFile(archive, body, 0o600)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	mux.HandleFunc("POST /build", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	ts.Setenv("LK_AGENTS_URL", server.URL)
+}
+
+type scriptDeployService struct {
+	livekit.CloudAgent
+	uploadURL string
+}
+
+func (*scriptDeployService) GetClientSettings(context.Context, *livekit.ClientSettingsRequest) (*livekit.ClientSettingsResponse, error) {
+	return &livekit.ClientSettingsResponse{Params: []*livekit.SettingsParam{
+		{Name: "python-min-sdk-version", Value: "1.0.0"},
+		{Name: "node-min-sdk-version", Value: "1.0.0"},
+	}}, nil
+}
+
+func (s *scriptDeployService) CreateAgent(context.Context, *livekit.CreateAgentRequest) (*livekit.CreateAgentResponse, error) {
+	return &livekit.CreateAgentResponse{AgentId: "CA_new", PresignedUrl: s.uploadURL}, nil
+}
+
 // cmdMint implements `mint SESSION_TOKEN...`: the fake answers token
 // requests made with any of those sessions as the Public API does (see
 // fakeCloud.mint).
@@ -278,16 +408,82 @@ func cmdMint(ts *testscript.TestScript, neg bool, args []string) {
 	}
 }
 
-// cmdRequests implements `requests`.
+// cmdBody implements `body METHOD URL`.
+func cmdBody(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 2 {
+		ts.Fatalf("usage: body METHOD URL")
+	}
+	f := ts.Value(fakeCloudKey{}).(*fakeCloud)
+	f.mu.Lock()
+	body, ok := f.bodies[args[0]+" "+args[1]]
+	f.mu.Unlock()
+	if !ok {
+		ts.Fatalf("no %s request to %s", args[0], args[1])
+	}
+	fmt.Fprintln(ts.Stdout(), body)
+}
+
+// cmdRequests implements `requests [-v]`.
 func cmdRequests(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 0 {
-		ts.Fatalf("usage: requests")
+	verbose := len(args) == 1 && args[0] == "-v"
+	if neg || (len(args) != 0 && !verbose) {
+		ts.Fatalf("usage: requests [-v]")
 	}
 	// Taking Stdout even with nothing to print replaces the last command's
 	// stdout, so `! stdout .` checks that no request arrived.
 	stdout := ts.Stdout()
-	for _, line := range ts.Value(fakeCloudKey{}).(*fakeCloud).requests() {
-		fmt.Fprintln(stdout, line)
+	for _, r := range ts.Value(fakeCloudKey{}).(*fakeCloud).loggedRequests() {
+		if !verbose {
+			fmt.Fprintln(stdout, r.target+r.suffix)
+			continue
+		}
+		target := r.target
+		if r.query != "" {
+			target += "?" + r.query
+		}
+		fmt.Fprintln(stdout, target+r.suffix)
+		if r.body != "" {
+			fmt.Fprintln(stdout, "  "+r.body)
+		}
+	}
+}
+
+// loggedBody is body, a request body of contentType, as `requests -v`
+// prints it: a JSON body compacted, with its keys sorted and the value of
+// each secret (every field named value) replaced by "REDACTED", so that no
+// script prints a secret. It is "" for a body that isn't JSON.
+func loggedBody(contentType string, body []byte) string {
+	if !strings.HasPrefix(contentType, "application/json") || len(bytes.TrimSpace(body)) == 0 {
+		return ""
+	}
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return "invalid JSON: " + err.Error()
+	}
+	redactValues(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "unprintable JSON: " + err.Error()
+	}
+	return string(b)
+}
+
+// redactValues replaces the value of every field named value in v, a
+// decoded JSON value, by "REDACTED".
+func redactValues(v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, e := range v {
+			if k == "value" {
+				v[k] = "REDACTED"
+				continue
+			}
+			redactValues(e)
+		}
+	case []any:
+		for _, e := range v {
+			redactValues(e)
+		}
 	}
 }
 
@@ -302,6 +498,11 @@ func (f *fakeCloud) respond(target string, status int, body string) error {
 	if err := checkPublicAPIBody(method, u.Path, status, body); err != nil {
 		return fmt.Errorf("respond %s %d: %w", target, status, err)
 	}
+	if strings.HasPrefix(u.Path, "/twirp/") && status == http.StatusOK {
+		if _, err := twirpResponse(u.Path, body); err != nil {
+			return fmt.Errorf("respond %s %d: %w", target, status, err)
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := method + " " + u.Scheme + "://" + u.Host + u.Path
@@ -313,7 +514,7 @@ func (f *fakeCloud) respond(target string, status int, body string) error {
 }
 
 // publicAPIRoutes are the Public API routes the fake answers, each with the
-// generated type of its 200 body.
+// generated type of its 200 body, or nil for a route whose body isn't JSON.
 var publicAPIRoutes = []struct {
 	method string
 	path   *regexp.Regexp
@@ -321,9 +522,13 @@ var publicAPIRoutes = []struct {
 }{
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListProjectsResponse) }},
 	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1UpdateProjectResponse) }},
+	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1DeleteProjectResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/users$`), func() any { return new(oapi.LivekitPublicapiUsersV1ListUsersResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/keys$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListKeysResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/keys$`), func() any { return new(oapi.LivekitPublicapiProjectsV1GenerateKeyResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/keys/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1DeleteKeyResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/webhooks$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListWebhooksResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/webhooks/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1UpdateWebhookResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/members$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListMembersResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/members/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1RemoveMemberResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/workspaces/[^/]+$`), func() any { return new(oapi.LivekitPublicapiWorkspacesV1GetWorkspaceResponse) }},
@@ -335,6 +540,23 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions/[^/]+/logs$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1LogsGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions/[^/]+/traces$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1TracesGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions/[^/]+/metrics$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1MetricsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/logs$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1ProjectLogsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/log-patterns$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1LogPatternsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-insights$`), func() any { return new(oapi.LivekitPublicapiAnalyticsV1AgentInsightsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions/[^/]+/evals$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1SessionEvalsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+/diff$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalRevisionsDiffResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/evals$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsCreateResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/evals:validate$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsValidateResponse) }},
+	{http.MethodPut, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+/draft$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalDraftsSaveResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+/draft:publish$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalDraftsPublishResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/session-labels$`), func() any { return new(oapi.LivekitPublicapiEvalsV1SessionLabelsCreateResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/session-label-settings$`), func() any { return new(oapi.LivekitPublicapiEvalsV1SessionLabelSettingsOpsGetResponse) }},
+	{http.MethodPut, regexp.MustCompile(`^/v0/projects/[^/]+/session-label-settings$`), func() any { return new(oapi.LivekitPublicapiEvalsV1SessionLabelSettingsOpsUpdateResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/session-labels$`), func() any { return new(oapi.LivekitPublicapiEvalsV1SessionLabelsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/eval-results$`), func() any { return new(oapi.LivekitPublicapiAnalyticsV1EvalResultsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/eval-sessions$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1EvalSessionsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksListResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksCreateResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksGetResponse) }},
@@ -358,6 +580,35 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersGetResponse) }},
 	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersUpdateResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersReleaseResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsListResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsCreateResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsGetResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsUpdateResponse) }},
+	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsDeleteResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/:]+:deploy$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsDeployResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/secrets$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentSecretsUpdateResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/versions$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentVersionsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/code-url$`), func() any { return new(oapi.LivekitPublicapiAgentbuilderV1AgentsGetCodeURLResponse) }},
+	// The signed URL of an Agent Builder agent's code answers a zip, not JSON.
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-builder/agents/[^/]+/versions/[^/]+/code$`), nil},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/versions$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentVersionsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/versions/[^/]+/build-log$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentBuildLogGetResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/secrets$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentSecretsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-client-settings$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentClientSettingsGetResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:restart$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsRestartResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:rollback$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsRollbackResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:promote$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsPromoteResponse) }},
+	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsDeleteResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/secrets$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentSecretsUpdateResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsCreateResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:deploy$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsDeployResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:startBuild$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentBuildsStartResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/private-links$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksCreateResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/private-links$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksListResponse) }},
+	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/private-links/[^/]+$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksDeleteResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/private-links/[^/]+/status$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/users/me$`), func() any { return new(oapi.LivekitPublicapiUsersV1GetCurrentUserResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/users/me/session-token$`), func() any { return new(oapi.LivekitPublicapiUsersV1SessionTokenRevokeResponse) }},
 }
@@ -394,6 +645,9 @@ func checkPublicAPIBody(method, path string, status int, body string) error {
 	default:
 		for _, r := range publicAPIRoutes {
 			if r.method == method && r.path.MatchString(path) {
+				if r.body == nil {
+					return nil
+				}
 				v = r.body()
 				break
 			}
@@ -413,8 +667,18 @@ func checkPublicAPIBody(method, path string, status int, body string) error {
 	return nil
 }
 
-// requests returns the log of every request the fake received.
+// requests returns the log of every request the fake received, as
+// `requests` prints it.
 func (f *fakeCloud) requests() []string {
+	var lines []string
+	for _, r := range f.loggedRequests() {
+		lines = append(lines, r.target+r.suffix)
+	}
+	return lines
+}
+
+// loggedRequests returns every request the fake received.
+func (f *fakeCloud) loggedRequests() []loggedRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.log)

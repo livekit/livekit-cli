@@ -15,5 +15,5 @@
 package livekitcli
 
 const (
-	Version = "2.20.1"
+	Version = "2.20.2"
 )

@@ -15,12 +15,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"maps"
+	"math"
 	"os"
 	"strings"
+	"unicode/utf8"
 
+	"charm.land/huh/v2"
 	"github.com/joho/godotenv"
 	"github.com/mattn/go-isatty"
 	"github.com/twitchtv/twirp"
@@ -89,10 +92,15 @@ var (
 		Usage:   "BETA: use user-based (session) auth against the LiveKit Cloud API instead of API-key auth. Most commands are not yet supported under this mode.",
 		Hidden:  true,
 	})
+	// legacyAuthFlag is visible ahead of 3.0, which makes signing in the
+	// default, so scripts and CI can pin API-key auth before they upgrade.
+	// LIVEKIT_LEGACY_AUTH does the same; resolveAuthMode reads it itself
+	// rather than as this flag's Source, so that an explicit --user-auth wins
+	// over it instead of tripping the flags' mutual exclusion.
 	legacyAuthFlag = &cli.BoolFlag{
-		Name:   "legacy-auth",
-		Usage:  "Force API-key (SDK) authentication, ignoring any signed-in user session.",
-		Hidden: true,
+		Name: "legacy-auth",
+		Usage: "Use API-key authentication, not a signed-in user. API keys are the default until LiveKit CLI 3.0, " +
+			"which makes signing in the default; pass this flag, or set " + legacyAuthEnv + "=1, to keep using API keys.",
 	}
 	templateFlag = &cli.StringFlag{
 		Name:        "template",
@@ -166,10 +174,11 @@ var (
 	openFlag    = util.OpenFlag
 	globalFlags = []cli.Flag{
 		&cli.StringFlag{
-			Name:    "url",
-			Usage:   "`URL` to LiveKit instance",
-			Sources: cli.EnvVars("LIVEKIT_URL"),
-			Value:   "http://localhost:7880",
+			Name:      "url",
+			Usage:     "`URL` to LiveKit instance",
+			Sources:   cli.ValueSourceChain{Chain: []cli.ValueSource{urlEnv}},
+			Value:     "http://localhost:7880",
+			Validator: urlEnv.set,
 		},
 		&cli.StringFlag{
 			Name:    "api-key",
@@ -314,14 +323,80 @@ func parseKeyValuePairs(c *cli.Command, flag string) (map[string]string, error) 
 
 	result := make(map[string]string, len(pairs))
 
-	for _, pair := range pairs {
-		if m, err := godotenv.Unmarshal(pair); err != nil {
-			return nil, fmt.Errorf("invalid key-value pair: %s: %w", pair, err)
-		} else {
-			maps.Copy(result, m)
+	for i, pair := range pairs {
+		hidden, restore := hideFromDotenv(pair)
+		m, err := godotenv.Unmarshal(hidden)
+		if err != nil {
+			// The pair, and godotenv's error, which quotes it, may hold a
+			// secret: name only the flag, the pair's position and its key.
+			where := fmt.Sprintf("--%s %d", flag, i+1)
+			if key, _, ok := strings.Cut(pair, "="); ok {
+				where += fmt.Sprintf(" (%s)", strings.TrimSpace(key))
+			}
+			return nil, fmt.Errorf("%s isn't a KEY=VALUE pair that lk can read; check its quotes and its key", where)
+		}
+		for k, v := range m {
+			result[restore(k)] = restore(v)
 		}
 	}
 	return result, nil
+}
+
+// hideFromDotenv replaces what godotenv would change in pair with runes that
+// pair doesn't hold, and returns restore, which puts the original bytes back.
+// godotenv changes two things that a KEY=VALUE flag must keep:
+//
+//   - a $ that no backslash escapes: godotenv expands $NAME and ${NAME} from
+//     the variables parsed before it, and a pair has none, so expansion could
+//     only erase part of a value, such as a password with a $ in it. An
+//     escaped \$ stays for godotenv, which reads it as $, as before.
+//   - a byte that isn't UTF-8: godotenv reads an unquoted value as runes,
+//     which turns such a byte into U+FFFD. A shell passes any bytes, and a
+//     secret may hold them.
+func hideFromDotenv(pair string) (string, func(string) string) {
+	if utf8.ValidString(pair) && !strings.Contains(pair, "$") {
+		return pair, func(s string) string { return s }
+	}
+	// base is the first of 257 private-use runes that pair doesn't hold:
+	// base+b stands for the byte b, and base+256 for a $.
+	base := rune(0xF0000)
+	for collides := true; collides; {
+		collides = false
+		for _, r := range pair {
+			if r >= base && r <= base+256 {
+				base, collides = r+1, true
+				break
+			}
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < len(pair); {
+		r, size := utf8.DecodeRuneInString(pair[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			b.WriteRune(base + rune(pair[i]))
+		case r == '$' && (i == 0 || pair[i-1] != '\\'):
+			b.WriteRune(base + 256)
+		default:
+			b.WriteString(pair[i : i+size])
+		}
+		i += size
+	}
+	restore := func(s string) string {
+		var out strings.Builder
+		for _, r := range s {
+			switch {
+			case r >= base && r < base+256:
+				out.WriteByte(byte(r - base))
+			case r == base+256:
+				out.WriteByte('$')
+			default:
+				out.WriteRune(r)
+			}
+		}
+		return out.String()
+	}
+	return b.String(), restore
 }
 
 type loadParams struct {
@@ -584,3 +659,76 @@ func (s *templateStringValue) String() string {
 	}
 	return ""
 }
+
+// int32Flag reads the int flag name for a value that a request holds as an
+// int32, refusing one that doesn't fit, as pageOptions does for --limit,
+// rather than letting it wrap to another value.
+func int32Flag(cmd *cli.Command, name string) (int32, error) {
+	v := cmd.Int(name)
+	switch {
+	case v > math.MaxInt32:
+		return 0, fmt.Errorf("%s must be at most %d", name, math.MaxInt32)
+	case v < math.MinInt32:
+		return 0, fmt.Errorf("%s must be at least %d", name, math.MinInt32)
+	}
+	return int32(v), nil
+}
+
+// confirmAction asks the user to agree to a change that is hard to undo,
+// with title as the question and description under it. yes (--yes) agrees
+// without asking. A run that can't ask fails with refusal, which says what
+// the change does, and tells the user to pass --yes.
+func confirmAction(ctx context.Context, yes bool, title, description, refusal string) error {
+	if yes {
+		return nil
+	}
+	if !isInteractive() {
+		return errors.New(refusal + "; re-run with --yes to go ahead")
+	}
+	confirmed := false
+	if err := huh.NewForm(huh.NewGroup(util.Confirm().
+		Title(title).
+		Description(description).
+		Value(&confirmed).
+		WithTheme(util.FormTheme()))).
+		RunWithContext(ctx); err != nil {
+		if errors.Is(err, huh.ErrUserAborted) {
+			return errors.New("aborted")
+		}
+		return err
+	}
+	if !confirmed {
+		return errors.New("aborted")
+	}
+	return nil
+}
+
+// urlEnv is the global --url flag's LIVEKIT_URL source. It records whether
+// the flag's value came from LIVEKIT_URL or the command line, which their
+// values can't tell apart when they're equal: urfave/cli sets the flag from
+// LIVEKIT_URL by looking it up and then setting it, and from the command line
+// by setting it alone (later, when --url follows the subcommand), and runs
+// the flag's Validator on every set.
+var urlEnv = &urlEnvSource{ValueSource: cli.EnvVar("LIVEKIT_URL")}
+
+type urlEnvSource struct {
+	cli.ValueSource
+	looked  bool // a lookup found LIVEKIT_URL, and its set is next
+	fromEnv bool // the flag's last set came from LIVEKIT_URL
+}
+
+func (s *urlEnvSource) Lookup() (string, bool) {
+	v, ok := s.ValueSource.Lookup()
+	s.looked = ok
+	return v, ok
+}
+
+// set is the flag's Validator: it runs on each set, last one winning.
+func (s *urlEnvSource) set(string) error {
+	s.fromEnv, s.looked = s.looked, false
+	return nil
+}
+
+// IsFromEnv and Key keep LIVEKIT_URL in the flag's help and EnvKeys.
+func (s *urlEnvSource) IsFromEnv() bool { return true }
+func (s *urlEnvSource) Key() string     { return "LIVEKIT_URL" }

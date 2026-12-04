@@ -1,0 +1,50 @@
+# Under --user-auth, a livekit.toml, --subdomain or LiveKit Cloud URL that
+# names a project the user can't access is an error, after one refresh of
+# the user's projects: lk doesn't act on the default project instead.
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_1","name":"one","subdomain":"one-abc","url":"wss://one-abc.livekit.cloud"}]}'
+
+cd agent
+! exec lk --user-auth project member list
+! stdout .
+stderr '^livekit.toml \(subdomain other-xyz\) names a project that isn''t one of dev@example.com''s; pass --project to choose one$'
+cd ..
+
+! exec lk --user-auth --subdomain other-xyz project member list
+stderr '^--subdomain other-xyz names a project that isn''t one of dev@example.com''s; pass --project to choose one$'
+
+env LIVEKIT_URL=wss://other-xyz.livekit.cloud
+! exec lk --user-auth project member list
+stderr '^LIVEKIT_URL wss://other-xyz.livekit.cloud names a project that isn''t one of dev@example.com''s; pass --project to choose one, or --legacy-auth to use an API key for it$'
+
+# A LiveKit Cloud URL of one of the user's projects picks it by subdomain,
+# and isn't reported as ignored.
+env LIVEKIT_URL=wss://one-abc.livekit.cloud
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk --user-auth project member list
+stderr '^Using project \[one\]$'
+! stderr 'Ignoring LIVEKIT_URL'
+
+requests
+cmp stdout want-requests
+
+-- agent/livekit.toml --
+[project]
+subdomain = "other-xyz"
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one-abc
+-- want-requests --
+GET http://publicapi.test/v0/projects bearer=st_1
+GET http://publicapi.test/v0/projects bearer=st_1
+GET http://publicapi.test/v0/projects bearer=st_1
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1

@@ -231,7 +231,7 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		return mergeCredentials(explicit, credentialsOf(pc)), nil
 	}
 	if tokenMode && cmd.Bool("token-mode") {
-		return forcedTokenMode(ctx, cmd, explicit.url)
+		return forcedTokenMode(ctx, cmd, dir, explicit.url)
 	}
 	if explicit.complete() {
 		return explicit, nil
@@ -461,6 +461,14 @@ func simulationAgentCredentials(ctx context.Context, cmd *cli.Command, pc *confi
 // credentials), otherwise the API-key project resolveProject picks. When API-key
 // mode finds none, chooseAgentProject asks the user how to go on.
 func resolveAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (*config.ProjectConfig, error) {
+	// The livekit.toml that picks the project is the agent's, when it has
+	// one, which isn't the current directory's when the agent is run from
+	// elsewhere. An agent without one still gets the current directory's.
+	if req.dir != "" && req.dir != workingDir {
+		if _, err := os.Stat(filepath.Join(req.dir, tomlFilename)); err == nil {
+			workingDir, lkConfig = req.dir, nil
+		}
+	}
 	if userAuthEnabled(cmd) {
 		return loadSessionProject(ctx, cmd)
 	}
@@ -613,13 +621,14 @@ func projectKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig,
 // forcedTokenMode returns token-mode credentials for `lk agent dev
 // --token-mode`. It skips every step of the chain: a key in the flags, the
 // environment, the agent's env file or the CLI config is not used, and lk
-// creates none. The agent connects to url (--url), or to the project's own URL
+// creates none. The project is the one resolveAgentProject picks for the
+// agent in dir. The agent connects to url (--url), or to the project's own URL
 // when url is empty.
-func forcedTokenMode(ctx context.Context, cmd *cli.Command, url string) (agentCredentials, error) {
+func forcedTokenMode(ctx context.Context, cmd *cli.Command, dir, url string) (agentCredentials, error) {
 	if !userAuthEnabled(cmd) {
 		return agentCredentials{}, errors.New("--token-mode is only supported with --user-auth")
 	}
-	pc, err := loadSessionProject(ctx, cmd)
+	pc, err := resolveAgentProject(ctx, cmd, keyRequest{dir: dir})
 	if err != nil {
 		return agentCredentials{}, err
 	}

@@ -58,6 +58,11 @@ func TestMatchDefaultProject(t *testing.T) {
 			config.CLIConfig{DefaultProject: "Alpha", Projects: []config.ProjectConfig{{Name: "Alpha", ProjectId: "p_other"}}},
 			"",
 		},
+		{
+			"self-hosted entry sharing a cloud project's first label",
+			config.CLIConfig{DefaultProject: "lab", Projects: []config.ProjectConfig{{Name: "lab", URL: "wss://alpha-xyz.example.net"}}},
+			"",
+		},
 		{"bare project id", config.CLIConfig{DefaultProject: "p_b"}, "p_b"},
 		{"bare alias", config.CLIConfig{DefaultProject: "alpha"}, "p_a"},
 		{"unknown ref", config.CLIConfig{DefaultProject: "nope"}, ""},
@@ -110,6 +115,155 @@ func TestUserAuthEnabled(t *testing.T) {
 	assert.True(t, enabled(t, "--experimental-auth"), "the old --experimental-auth spelling still selects user auth")
 	assert.False(t, enabled(t), "API-key auth remains the default")
 	assert.False(t, enabled(t, "--legacy-auth"))
+}
+
+// TestResolveAuthMode checks the order resolveAuthMode decides the auth mode
+// in: --legacy-auth, --user-auth, LIVEKIT_LEGACY_AUTH, then the default.
+func TestResolveAuthMode(t *testing.T) {
+	resolve := func(t *testing.T, userAuthDefault bool, env string, args ...string) authDecision {
+		t.Helper()
+		t.Setenv(legacyAuthEnv, env)
+		var got authDecision
+		cmd := &cli.Command{
+			Name: "lk",
+			Flags: []cli.Flag{
+				&cli.BoolFlag{Name: "user-auth"},
+				&cli.BoolFlag{Name: "legacy-auth"},
+			},
+			Action: func(_ context.Context, cmd *cli.Command) error {
+				got = decideAuthMode(cmd, userAuthDefault)
+				return nil
+			},
+		}
+		require.NoError(t, cmd.Run(context.Background(), append([]string{"lk"}, args...)))
+		return got
+	}
+
+	cases := []struct {
+		name string
+		// userAuthDefault is the default mode: false now, true from 3.0.
+		userAuthDefault bool
+		env             string
+		args            []string
+		want            authDecision
+	}{
+		{"default", false, "", nil, authDecision{reason: "default"}},
+		{"--legacy-auth", false, "", []string{"--legacy-auth"}, authDecision{explicit: true, reason: "--legacy-auth"}},
+		{"--user-auth", false, "", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
+		{"env", false, "1", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
+		{"env spelled true", false, "true", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
+		{"--user-auth beats env", false, "1", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
+		{"env off", false, "0", nil, authDecision{reason: "default"}},
+		// initLogger rejects it before any command runs; here it's just not on.
+		{"env invalid", false, "maybe", nil, authDecision{reason: "default"}},
+
+		// From 3.0, user auth is the default, and the flag and env var are
+		// how to keep using API keys.
+		{"3.0 default", true, "", nil, authDecision{userAuth: true, reason: "default"}},
+		{"3.0 --legacy-auth", true, "", []string{"--legacy-auth"}, authDecision{explicit: true, reason: "--legacy-auth"}},
+		{"3.0 env beats default", true, "1", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
+		{"3.0 --user-auth beats env", true, "1", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
+		{"3.0 env off", true, "0", nil, authDecision{userAuth: true, reason: "default"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, resolve(t, tc.userAuthDefault, tc.env, tc.args...))
+		})
+	}
+
+	t.Setenv(legacyAuthEnv, "maybe")
+	_, err := legacyAuthFromEnv()
+	assert.EqualError(t, err, `LIVEKIT_LEGACY_AUTH="maybe": set it to true or false`)
+}
+
+// TestMatchProjectRef checks how a project named on the command line maps
+// onto the user's projects under user auth: their own id, name or alias
+// first, then the name of an API-key project in the CLI config.
+func TestMatchProjectRef(t *testing.T) {
+	user := &config.UserConfig{Projects: []config.UserProjectConfig{
+		{ProjectId: "p_a", Name: "Alpha", Alias: "alpha", Subdomain: "alpha-xyz"},
+		{ProjectId: "p_b", Name: "Beta", Alias: "beta", URL: "wss://beta-xyz.livekit.cloud"},
+		{ProjectId: "p_dev", Name: "p_archived"},
+	}}
+	conf := &config.CLIConfig{Projects: []config.ProjectConfig{
+		{Name: "by-id", ProjectId: "p_b"},
+		{Name: "by-url", URL: "wss://alpha-xyz.livekit.cloud"},
+		{Name: "by-url-field", URL: "wss://beta-xyz.livekit.cloud"},
+		{Name: "elsewhere", ProjectId: "p_other"},
+		{Name: "archived", ProjectId: "p_archived"},
+		// A user project's name wins over a CLI config entry's.
+		{Name: "alpha", ProjectId: "p_b"},
+		// A self-hosted server whose first hostname label is a Cloud
+		// project's subdomain is a different server.
+		{Name: "lab", URL: "wss://alpha-xyz.example.net"},
+	}}
+	cases := map[string]string{
+		"p_a":          "p_a",
+		"Beta":         "p_b",
+		"alpha":        "p_a",
+		"by-id":        "p_b",
+		"by-url":       "p_a",
+		"by-url-field": "p_b",
+		"elsewhere":    "",
+		"archived":     "",
+		"lab":          "",
+		"nope":         "",
+	}
+	for ref, wantID := range cases {
+		t.Run(ref, func(t *testing.T) {
+			got := matchProjectRef(conf, user, ref)
+			if wantID == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, wantID, got.ProjectId)
+		})
+	}
+}
+
+// TestFindUserProjectByURL checks that a URL picks a user's project by its
+// URL, or, for a LiveKit Cloud URL, by subdomain within the same Cloud, and
+// that another URL names none.
+func TestFindUserProjectByURL(t *testing.T) {
+	user := &config.UserConfig{Projects: []config.UserProjectConfig{
+		{ProjectId: "p_a", Subdomain: "alpha-xyz", URL: "wss://alpha-xyz.livekit.cloud"},
+		{ProjectId: "p_b", URL: "wss://beta.example.com/"},
+		{ProjectId: "p_c", Subdomain: "gamma-xyz"},
+	}}
+	cases := map[string]string{
+		"wss://alpha-xyz.livekit.cloud": "p_a",
+		"wss://gamma-xyz.livekit.cloud": "p_c",
+		// A staging URL isn't a production project of the same subdomain.
+		"https://alpha-xyz.staging.livekit.cloud": "",
+		"wss://beta.example.com":                  "p_b",
+		"wss://other-xyz.livekit.cloud":           "",
+		"ws://localhost:7880":                     "",
+		"wss://alpha-xyz.example.com":             "",
+	}
+	for url, wantID := range cases {
+		t.Run(url, func(t *testing.T) {
+			got := findUserProjectByURL(user, url)
+			if wantID == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, wantID, got.ProjectId)
+		})
+	}
+
+	// A user signed in to staging has staging projects: a staging URL picks
+	// one by subdomain, a production URL doesn't, and a project's own Cloud
+	// URL decides over the API's.
+	staging := &config.UserConfig{APIURL: "https://beta-api.staging.livekit.cloud", Projects: []config.UserProjectConfig{
+		{ProjectId: "p_s", Subdomain: "alpha-xyz"},
+		{ProjectId: "p_prod", Subdomain: "beta-xyz", URL: "wss://beta-xyz.livekit.cloud"},
+	}}
+	assert.Equal(t, "p_s", findUserProjectByURL(staging, "wss://alpha-xyz.staging.livekit.cloud").ProjectId)
+	assert.Nil(t, findUserProjectByURL(staging, "wss://alpha-xyz.livekit.cloud"))
+	assert.Equal(t, "p_prod", findUserProjectByURL(staging, "wss://beta-xyz.livekit.cloud").ProjectId)
+	assert.Nil(t, findUserProjectByURL(staging, "wss://beta-xyz.staging.livekit.cloud"))
 }
 
 // TestDevUnderUserAuthGate checks that --dev under --user-auth, in either
@@ -295,6 +449,25 @@ func TestCloudAPIError(t *testing.T) {
 	}
 }
 
+// TestCloudOnlyAPIError checks that a command with no API-key implementation
+// doesn't suggest re-running without --user-auth, and otherwise reads as
+// cloudAPIError.
+func TestCloudOnlyAPIError(t *testing.T) {
+	prev := publicAPIURL
+	t.Cleanup(func() { publicAPIURL = prev })
+	publicAPIURL = public.DefaultBaseURL
+
+	denied := &public.APIError{Status: http.StatusForbidden, Message: "this needs agent:manage on the project"}
+	err := cloudOnlyAPIError(denied)
+	assert.EqualError(t, err, "this needs agent:manage on the project — your account doesn't have access to this project or action")
+	assert.ErrorIs(t, err, denied)
+
+	expired := &public.APIError{Status: http.StatusUnauthorized, Message: "authentication required"}
+	assert.EqualError(t, cloudOnlyAPIError(expired), cloudAPIError(expired).Error())
+	plain := errors.New("connection refused")
+	assert.Equal(t, plain, cloudOnlyAPIError(plain))
+}
+
 // TestAnnounceUserNamesIgnoredEnvCredentials checks the note announceUser adds
 // for LIVEKIT_* credentials in the environment that --user-auth leaves unused,
 // and that commands handing them to an agent don't get it.
@@ -310,8 +483,10 @@ func TestAnnounceUserNamesIgnoredEnvCredentials(t *testing.T) {
 		usedByAgent  bool
 		wantIgnoring string
 	}{
+		// LIVEKIT_URL can pick the project, so resolveProjectRef, not
+		// announceUser, says when it's ignored (see ignoreEnvURL).
 		{name: "all three", url: "ws://env.test", key: "APIenv", secret: "secretenv",
-			wantIgnoring: "Ignoring LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment (--user-auth uses your session)"},
+			wantIgnoring: "Ignoring LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment (--user-auth uses your session)"},
 		{name: "only the key", key: "APIenv",
 			wantIgnoring: "Ignoring LIVEKIT_API_KEY from environment (--user-auth uses your session)"},
 		{name: "none set"},
@@ -409,4 +584,22 @@ func TestCommandNameLeavesOutArguments(t *testing.T) {
 	}
 	require.NoError(t, root.Run(context.Background(), []string{"lk", "analytics", "session", "transcript", "RM_secret123"}))
 	assert.Equal(t, "analytics session transcript", got)
+}
+
+// TestIsLoopbackURL checks which URLs skip the project refresh in
+// resolveProjectRef: only this machine's.
+func TestIsLoopbackURL(t *testing.T) {
+	for url, want := range map[string]bool{
+		"ws://localhost:7880":     true,
+		"http://LOCALHOST":        true,
+		"ws://127.0.0.1:7880":     true,
+		"ws://[::1]:7880":         true,
+		"http://0.0.0.0:7880":     true,
+		"wss://calls.example.org": false,
+		"ws://192.168.1.20:7880":  false,
+		"wss://localhost.example": false,
+		"":                        false,
+	} {
+		assert.Equal(t, want, isLoopbackURL(url), url)
+	}
 }

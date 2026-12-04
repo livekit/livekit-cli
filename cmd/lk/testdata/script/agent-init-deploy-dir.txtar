@@ -1,0 +1,86 @@
+# Answer the template catalog lookup locally. Both runs use the template in this test.
+respond GET http://templates.test/templates.yaml 200 '[]'
+
+# Commit the template files so lk can clone them from ../template.
+exec git -C template init -q
+exec git -C template add .
+exec git -C template -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -qm template
+
+# Run both commands from the existing agent's directory. Save its config so we can check it after each deploy.
+cd caller
+cp livekit.toml ../original.toml
+
+# Capture the upload when the user explicitly asks lk to create voice-bot/.
+capture-next-agent-upload ../folder-from-argument.tar.gz
+exec lk --yes agent init --template-url ../template --skills=false --region us-east --deploy voice-bot
+
+# Check that voice-bot/ was created with the existing agent's project, one.
+grep 'ws://one[.]test' voice-bot/.env.local
+
+# List the uploaded files. Only the new agent's Python file should appear at the archive root.
+exec tar -tzf ../folder-from-argument.tar.gz
+stdout '^scaffold_agent[.]py$'
+! stdout '^caller_agent[.]py$'
+
+# Check that deploying the new agent preserved the existing agent's config.
+cmp livekit.toml ../original.toml
+
+# Capture the upload when the user omits the folder argument. The project name supplies one/.
+capture-next-agent-upload ../folder-from-project.tar.gz
+exec lk --yes agent init --template-url ../template --skills=false --region us-east --deploy
+
+# Check that lk created one/ and configured it for project one.
+grep 'ws://one[.]test' one/.env.local
+
+# Check that lk uploaded one/. Uploading its parent would put caller_agent.py at the archive root.
+exec tar -tzf ../folder-from-project.tar.gz
+stdout '^scaffold_agent[.]py$'
+! stdout '^caller_agent[.]py$'
+
+# Check that deploying the new agent preserved the existing agent's config.
+cmp livekit.toml ../original.toml
+
+-- caller/requirements.txt --
+livekit-agents==1.0.0
+-- caller/caller_agent.py --
+print("existing agent")
+-- template/scaffold_agent.py --
+print("new agent")
+-- template/livekit.toml --
+[project]
+subdomain = "one"
+
+[agent]
+-- template/requirements.txt --
+livekit-agents==1.0.0
+-- template/Dockerfile --
+FROM python:3.12-slim
+COPY . /app
+-- template/.dockerignore --
+.env*
+-- template/taskfile.yaml --
+version: '3'
+tasks:
+  install:
+    cmds: [echo installed]
+-- template/.env.example --
+LIVEKIT_URL=
+-- caller/livekit.toml --
+[project]
+subdomain = "one"
+
+[agent]
+id = "CA_A"
+-- home/.livekit/cli-config.yaml --
+default_project: two
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+  - name: two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo

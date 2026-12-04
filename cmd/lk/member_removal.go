@@ -16,11 +16,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public"
@@ -74,15 +72,9 @@ func removeMember(ctx context.Context, cmd *cli.Command, userID, scope string, r
 // userID owns. --yes agrees; without it a non-interactive run fails, since the
 // deletion can't be undone.
 func confirmKeyDeletion(ctx context.Context, cmd *cli.Command, userID, scope string, numKeys uint32, changed bool) error {
-	if cmd.Bool("yes") {
-		return nil
-	}
-	if !isInteractive() {
-		msg := fmt.Sprintf("removing %s deletes the %d API key(s) they own, and anything using them stops working", userID, numKeys)
-		if scope != "" {
-			msg += "; " + strings.ToLower(scope[:1]) + strings.TrimSuffix(scope[1:], ".")
-		}
-		return errors.New(msg + "; re-run with --yes to go ahead")
+	refusal := fmt.Sprintf("removing %s deletes the %d API key(s) they own, and anything using them stops working", userID, numKeys)
+	if scope != "" {
+		refusal += "; " + strings.ToLower(scope[:1]) + strings.TrimSuffix(scope[1:], ".")
 	}
 	title := fmt.Sprintf("Remove %s and delete the %d API key(s) they own?", userID, numKeys)
 	if changed {
@@ -92,22 +84,7 @@ func confirmKeyDeletion(ctx context.Context, cmd *cli.Command, userID, scope str
 	if scope != "" {
 		description = scope + " " + description
 	}
-	confirmed := false
-	if err := huh.NewForm(huh.NewGroup(util.Confirm().
-		Title(title).
-		Description(description).
-		Value(&confirmed).
-		WithTheme(util.FormTheme()))).
-		RunWithContext(ctx); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return errors.New("aborted")
-		}
-		return err
-	}
-	if !confirmed {
-		return errors.New("aborted")
-	}
-	return nil
+	return confirmAction(ctx, cmd.Bool("yes"), title, description, refusal)
 }
 
 // lastKeyError says a removal is refused because it would leave projects
