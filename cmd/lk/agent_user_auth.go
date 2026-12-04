@@ -34,6 +34,7 @@ import (
 
 	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/public"
+	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
 )
@@ -51,7 +52,9 @@ import (
 // rollback, promote, delete and secret updates, and create and deploy from
 // source, and private links. It sends every other call, a prebuilt image
 // push and a runtime log, through the bridge for now. A method moves to
-// AgentService by calling a.client in place of a.bridge.
+// AgentService by calling a.client in place of a.bridge. It also reads and
+// changes an agent's web widget settings, which only AgentService serves, so
+// they are in no interface.
 
 // agentAPI is what the cloud agent commands call.
 type agentAPI interface {
@@ -904,6 +907,57 @@ func (a *userAuthAgentAPI) DestroyPrivateLink(ctx context.Context, req *livekit.
 	return &livekit.DestroyPrivateLinkResponse{}, nil
 }
 
+// The web widget settings of an agent are rows of the Public API's own
+// database, not of cloud agents, so no API key reaches them, and a refusal
+// names none.
+
+// GetAgentEmbed returns the web widget settings of the agent through
+// AgentService, which a READ member may call.
+func (a *userAuthAgentAPI) GetAgentEmbed(ctx context.Context, agentID string) (*oapi.LivekitPublicapiAgentsV1AgentEmbed, error) {
+	embed, err := a.client.GetAgentEmbed(ctx, a.projectID, agentID)
+	if err != nil {
+		return nil, embedError(err, agentID)
+	}
+	return embed, nil
+}
+
+// UpdateAgentEmbed changes the fields of the agent's web widget settings
+// that body sets, through AgentService, which a WRITE member may call.
+func (a *userAuthAgentAPI) UpdateAgentEmbed(ctx context.Context, agentID string, body oapi.AgentServiceUpdateAgentEmbedJSONRequestBody) (*oapi.LivekitPublicapiAgentsV1AgentEmbed, error) {
+	embed, err := a.client.UpdateAgentEmbed(ctx, a.projectID, agentID, body)
+	if err != nil {
+		return nil, embedWriteError(err, agentID)
+	}
+	return embed, nil
+}
+
+// embedError is err, AgentService's refusal to read or change the web widget
+// settings of agentID. An agent the project doesn't have is named. Any other
+// refusal keeps cloudOnlyAPIError's words, with a line for each field that
+// the API names, such as an origin that isn't valid.
+func embedError(err error, agentID string) error {
+	if public.IsAgentNotFound(err) {
+		return &rewordedError{msg: fmt.Sprintf("agent %s not found in the project: list its agents with `lk agent list`", agentID), err: err}
+	}
+	return cloudOnlyAPIError(err)
+}
+
+// embedWriteError is embedError for an update. A member whose role on the
+// project is too low hears that the command needs write access. An update
+// that conflicted with another one at the same moment says to run the
+// command again: it sets only the fields that the command names, so the
+// second run makes the same change.
+func embedWriteError(err error, agentID string) error {
+	var refused *public.APIError
+	switch {
+	case public.IsAborted(err):
+		return &rewordedError{msg: "another update changed the web widget settings at the same moment, and this one wasn't saved: run the command again", err: err}
+	case errors.As(err, &refused) && public.IsPermissionDenied(refused) && strings.HasPrefix(refused.Message, lacksRolePrefix):
+		return needsError(refused, projectWriter, "")
+	}
+	return embedError(err, agentID)
+}
+
 // bridgeError is err from a call through the token bridge, or, when the
 // Public API refused the bridge's token, an error that says why. cloud agents
 // takes no grant narrower than Agent.Admin, and the Public API gives that one
@@ -919,7 +973,7 @@ func bridgeError(err error) error {
 
 // needsError is refused, the Public API's refusal of a member whose role on
 // the project is too low, worded as "signed in, this
-// command needs <who>", then apiKey. It quotes refused unless refused names
+// command needs <who>", then apiKey, if any. It quotes refused unless refused names
 // only the role that who names, such as "this needs ADMIN on the project"
 // for projectAdmin; on a server that checks permissions, refused names them.
 func needsError(refused *public.APIError, who, apiKey string) error {
@@ -927,7 +981,10 @@ func needsError(refused *public.APIError, who, apiKey string) error {
 	if refused.Error() != lacksRolePrefix+roles[who]+" on the project" {
 		msg += " (" + refused.Error() + ")"
 	}
-	return &rewordedError{msg: msg + ". " + apiKey, err: refused}
+	if apiKey != "" {
+		msg += ". " + apiKey
+	}
+	return &rewordedError{msg: msg, err: refused}
 }
 
 // apiKeyAlsoWorks ends the refusal of a member whose role on the project is

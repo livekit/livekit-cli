@@ -609,6 +609,8 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/private-links$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksListResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/private-links/[^/]+$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksDeleteResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/private-links/[^/]+/status$`), func() any { return new(oapi.LivekitPublicapiAgentsV1PrivateLinksGetStatusResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/embed$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentEmbedsGetResponse) }},
+	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/embed$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/users/me$`), func() any { return new(oapi.LivekitPublicapiUsersV1GetCurrentUserResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/users/me/session-token$`), func() any { return new(oapi.LivekitPublicapiUsersV1SessionTokenRevokeResponse) }},
 }

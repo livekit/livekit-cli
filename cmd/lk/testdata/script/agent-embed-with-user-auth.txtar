@@ -1,0 +1,225 @@
+# lk agent embed get and lk agent embed update read and change an agent's
+# web widget settings through the Public API's AgentService. The settings are
+# rows of the Public API's own database, so the commands exist only under
+# --user-auth: no API key reaches them, and none of their refusals names one.
+env LK_AGENTS_URL=http://agents.test
+env TZ=UTC
+
+# With an API key, even of a configured project, lk refuses before any
+# request.
+! exec lk agent embed get --id CA_1
+stderr '^this command is only available under --user-auth \(user-based auth\)$'
+! exec lk agent embed update --id CA_1 --enabled=false
+stderr '^this command is only available under --user-auth \(user-based auth\)$'
+
+# With no subcommand, the group prints its help.
+exec lk --user-auth agent embed
+stdout '^   lk agent embed - Manage an agent''s web widget settings \(requires --user-auth\)$'
+stdout '^   get +Get an agent''s web widget settings, with the script tag that loads the widget$'
+stdout '^   update +Change an agent''s web widget settings$'
+
+# lk checks the flags before it calls the API. The API keeps the origins
+# when it gets an empty list, so lk refuses one.
+! exec lk --user-auth agent embed update --id CA_1
+stderr '^nothing to update: pass --enabled, --allowed-origins or another setting to change$'
+! exec lk --user-auth agent embed update --id CA_1 --allowed-origins ''
+stderr '^--allowed-origins needs at least one origin; to stop the widget, pass --enabled=false$'
+! exec lk --user-auth agent embed update --id CA_1 --theme sepia
+stderr '^unknown theme "sepia": pass system, light or dark$'
+
+# Turning the widget on lets anyone on an allowed origin talk to the agent,
+# so lk asks first. A run that can't ask, as this one can't, needs --yes.
+! exec lk --user-auth agent embed update --id CA_1 --enabled --allowed-origins https://example.com
+stderr '^turning on the web widget of CA_1 lets any visitor of an allowed origin talk to the agent, with no credentials; re-run with --yes to go ahead$'
+
+# New origins open a widget that is already on to them, so lk asks for them
+# too, without reading the settings to see whether the widget is on.
+! exec lk --user-auth agent embed update --id CA_1 --allowed-origins https://other.example
+stderr '^replacing the allowed origins of the web widget of CA_1 lets any visitor of the new origins talk to the agent when the widget is on, with no credentials; re-run with --yes to go ahead$'
+
+requests
+! stdout .
+
+# An agent with no saved settings has the defaults, with the widget off and
+# no script tag.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 200 '{"embed":{"agentId":"CA_1","enabled":false,"allowedOrigins":[],"agentName":"","theme":"EMBED_THEME_SYSTEM","color":"","logoUrl":"","chatEnabled":false,"cameraEnabled":false,"screenShareEnabled":false,"snippet":""}}'
+exec lk --user-auth agent embed get --id CA_1
+cmp stdout want-defaults
+! stderr 'script tag'
+
+# update sends only the settings that its flags name, and prints the
+# settings after the change, with the script tag that loads the widget. An
+# update that turns the widget on asks first, and --yes skips the question.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 200 '{"embed":{"agentId":"CA_1","enabled":true,"allowedOrigins":["https://example.com","https://*.example.com"],"agentName":"support","theme":"EMBED_THEME_DARK","color":"#002cf2","logoUrl":"https://example.com/logo.svg","chatEnabled":true,"cameraEnabled":false,"screenShareEnabled":false,"snippet":"<script\n  src=\"https://cloud.livekit.io/embed-popup.js\"\n  data-lk-agent=\"CA_1\"\n></script>","updatedAt":"2026-11-23T10:00:00Z"}}'
+exec lk --user-auth agent embed update --id CA_1 --enabled --allowed-origins https://example.com,https://*.example.com --theme dark --color '#002cf2' --logo-url https://example.com/logo.svg --chat --camera=false --yes
+cmp stdout want-enabled
+stderr '^Updated the web widget settings of agent CA_1$'
+stderr '^Paste this script tag into a page on an allowed origin:$'
+
+# The agent comes from the livekit.toml of the working directory, as for the
+# other agent commands. A false and an empty string are settings too: they
+# turn the widget off and remove the color. An update that neither turns the
+# widget on nor replaces its origins asks nothing.
+cd agent
+exec lk --user-auth agent embed update --enabled=false --color ''
+stderr '^Using agent \[CA_1\]$'
+cd ..
+
+# --json prints the settings as the API sends them.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 200 '{"embed":{"agentId":"CA_1","enabled":true,"allowedOrigins":["https://example.com","https://*.example.com"],"agentName":"support","theme":"EMBED_THEME_DARK","color":"#002cf2","logoUrl":"https://example.com/logo.svg","chatEnabled":true,"cameraEnabled":false,"screenShareEnabled":false,"snippet":"<script\n  src=\"https://cloud.livekit.io/embed-popup.js\"\n  data-lk-agent=\"CA_1\"\n></script>","updatedAt":"2026-11-23T10:00:00Z"}}'
+exec lk --user-auth agent embed get --id CA_1 --json
+cmp stdout want-json
+! stderr 'script tag'
+exec lk --user-auth agent embed update --id CA_1 --screen-share --json
+cmp stdout want-json
+! stderr 'Updated'
+
+# A READ member may read the settings, and hears that a change needs write
+# access.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 403 '{"code":7,"message":"this needs WRITE on the project"}'
+! exec lk --user-auth agent embed update --id CA_1 --enabled=false
+! stdout .
+stderr '^signed in, this command needs write access to the project$'
+! stderr 'API key'
+! stderr 'access to this project'
+
+# A server that checks permissions names them: lk keeps that.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 403 '{"code":7,"message":"this needs agent:manage on the project"}'
+! exec lk --user-auth agent embed update --id CA_1 --enabled=false
+stderr '^signed in, this command needs write access to the project \(this needs agent:manage on the project\)$'
+
+# An agent that the project doesn't have.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_9/embed 404 '{"code":5,"message":"agent not found"}'
+! exec lk --user-auth agent embed get --id CA_9
+stderr '^agent CA_9 not found in the project: list its agents with `lk agent list`$'
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_9/embed 404 '{"code":5,"message":"agent not found"}'
+! exec lk --user-auth agent embed update --id CA_9 --enabled=false
+stderr '^agent CA_9 not found in the project: list its agents with `lk agent list`$'
+
+# Settings that the API finds invalid are refused in the API's words, with a
+# line for the origin that it names.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 400 '{"code":3,"message":"allowedOrigins has an origin that isn''t valid","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"allowedOrigins[1]","description":"it must be http:// or https://, a host and an optional port, with no path, query or fragment"}]}]}'
+! exec lk --user-auth agent embed update --id CA_1 --allowed-origins https://a.com,https://b.com/x --yes
+cmp stderr want-invalid-origin
+
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 400 '{"code":3,"message":"allowedOrigins must not be empty when enabled is true"}'
+! exec lk --user-auth agent embed update --id CA_1 --enabled --yes
+stderr '^allowedOrigins must not be empty when enabled is true$'
+
+# An Agent Builder agent has web widget settings too, without camera and
+# screen share.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 400 '{"code":3,"message":"Agent Builder agents don''t support camera or screen share"}'
+! exec lk --user-auth agent embed update --id CA_1 --camera
+stderr '^Agent Builder agents don''t support camera or screen share$'
+
+# Two updates at the same moment: the API refuses one, and the command can
+# run again.
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 409 '{"code":10,"message":"the update conflicted with another update at the same moment; send the request again"}'
+! exec lk --user-auth agent embed update --id CA_1 --enabled=false
+stderr '^another update changed the web widget settings at the same moment, and this one wasn''t saved: run the command again$'
+! stderr 'send the request'
+
+requests -v
+cmp stdout want-requests
+
+-- agent/livekit.toml --
+[project]
+  subdomain = "one"
+
+[agent]
+  id = "CA_1"
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-defaults --
+Agent ID:        CA_1
+Enabled:         no
+Allowed origins: -
+Agent name:      -
+Theme:           system
+Color:           -
+Logo URL:        -
+Chat:            no
+Camera:          no
+Screen share:    no
+Updated:         -
+-- want-enabled --
+Agent ID:        CA_1
+Enabled:         yes
+Allowed origins: https://example.com, https://*.example.com
+Agent name:      support
+Theme:           dark
+Color:           #002cf2
+Logo URL:        https://example.com/logo.svg
+Chat:            yes
+Camera:          no
+Screen share:    no
+Updated:         2026-11-23 10:00
+<script
+  src="https://cloud.livekit.io/embed-popup.js"
+  data-lk-agent="CA_1"
+></script>
+-- want-json --
+{
+  "agentId": "CA_1",
+  "agentName": "support",
+  "allowedOrigins": [
+    "https://example.com",
+    "https://*.example.com"
+  ],
+  "cameraEnabled": false,
+  "chatEnabled": true,
+  "color": "#002cf2",
+  "enabled": true,
+  "logoUrl": "https://example.com/logo.svg",
+  "screenShareEnabled": false,
+  "snippet": "\u003cscript\n  src=\"https://cloud.livekit.io/embed-popup.js\"\n  data-lk-agent=\"CA_1\"\n\u003e\u003c/script\u003e",
+  "theme": "EMBED_THEME_DARK",
+  "updatedAt": "2026-11-23T10:00:00Z"
+}
+-- want-invalid-origin --
+Using user [dev@example.com] on [http://publicapi.test]
+Using project [one]
+Using agent [CA_1]
+allowedOrigins has an origin that isn't valid
+  allowedOrigins[1]: it must be http:// or https://, a host and an optional port, with no path, query or fragment
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"allowedOrigins":["https://example.com","https://*.example.com"],"cameraEnabled":false,"chatEnabled":true,"color":"#002cf2","enabled":true,"logoUrl":"https://example.com/logo.svg","theme":"EMBED_THEME_DARK"}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"color":"","enabled":false}
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"screenShareEnabled":true}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"enabled":false}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"enabled":false}
+GET http://publicapi.test/v0/projects/p_1/agents/CA_9/embed bearer=st_1 project=p_1
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_9/embed bearer=st_1 project=p_1
+  {"enabled":false}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"allowedOrigins":["https://a.com","https://b.com/x"]}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"enabled":true}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"cameraEnabled":true}
+PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed bearer=st_1 project=p_1
+  {"enabled":false}
