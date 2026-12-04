@@ -422,7 +422,7 @@ func startRoomCompositeEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -437,7 +437,7 @@ func _deprecatedStartRoomCompositeEgress(ctx context.Context, cmd *cli.Command) 
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -452,7 +452,7 @@ func startWebEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -467,7 +467,7 @@ func _deprecatedStartWebEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -482,7 +482,7 @@ func startParticipantEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -497,7 +497,7 @@ func _deprecatedStartParticipantEgress(ctx context.Context, cmd *cli.Command) er
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -512,7 +512,7 @@ func startTrackCompositeEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -527,7 +527,7 @@ func _deprecatedStartTrackCompositeEgress(ctx context.Context, cmd *cli.Command)
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -542,7 +542,7 @@ func startTrackEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -557,7 +557,7 @@ func _deprecatedStartTrackEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -572,7 +572,7 @@ func startEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -695,7 +695,7 @@ func updateLayout(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -713,22 +713,33 @@ func updateStream(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
 func stopEgress(ctx context.Context, cmd *cli.Command) error {
 	ids := cmd.StringSlice("id")
 	var errors []error
+	// With --json, the egresses that stopped, as lk egress list --json
+	// prints them: a list, since --id can be given more than once.
+	stopped := []*livekit.EgressInfo{}
 	for _, id := range ids {
-		_, err := egressClient.StopEgress(ctx, &livekit.StopEgressRequest{
+		info, err := egressClient.StopEgress(ctx, &livekit.StopEgressRequest{
 			EgressId: id,
 		})
 		if err != nil {
 			errors = append(errors, err)
 			out.Warnf("Error stopping Egress %s: %v", id, err)
 		} else {
-			out.Statusf("Stopping Egress %s", id)
+			stopped = append(stopped, info)
+			if !cmd.Bool("json") {
+				out.Statusf("Stopping Egress %s", id)
+			}
+		}
+	}
+	if cmd.Bool("json") {
+		if err := util.PrintJSONTo(out.ResultWriter(), stopped); err != nil {
+			return err
 		}
 	}
 	if len(errors) != 0 {
@@ -818,7 +829,13 @@ func testEgressTemplate(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func printInfo(info *livekit.EgressInfo) {
+// printInfo prints an egress that a command started or changed: its ID and
+// status on a line, or with --json the egress as the server returned it.
+func printInfo(cmd *cli.Command, info *livekit.EgressInfo) {
+	if cmd.Bool("json") {
+		util.PrintJSON(info)
+		return
+	}
 	if info.Error == "" {
 		out.Resultf("EgressID: %v Status: %v\n", info.EgressId, info.Status)
 	} else {

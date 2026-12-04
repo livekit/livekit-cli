@@ -672,7 +672,7 @@ func createSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 			p.AuthPassword = val
 		}
 		return nil
-	}, cli.CreateSIPInboundTrunk, printSIPInboundTrunkID)
+	}, cli.CreateSIPInboundTrunk, printOrJSON(cmd, printSIPInboundTrunkID))
 }
 
 func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -706,7 +706,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPInboundTrunkID(info)
+		printOrJSON(cmd, printSIPInboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -743,7 +743,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPInboundTrunkID(info)
+	printOrJSON(cmd, printSIPInboundTrunkID)(info)
 	return err
 }
 
@@ -797,7 +797,7 @@ func createSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 			p.AuthPassword = val
 		}
 		return nil
-	}, cli.CreateSIPOutboundTrunk, printSIPOutboundTrunkID)
+	}, cli.CreateSIPOutboundTrunk, printOrJSON(cmd, printSIPOutboundTrunkID))
 }
 
 func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -831,7 +831,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPOutboundTrunkID(info)
+		printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -886,7 +886,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPOutboundTrunkID(info)
+	printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 	return err
 }
 
@@ -1098,6 +1098,9 @@ func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
+		if cmd.Bool("json") {
+			return util.RenderAction(out, true, "sipTrunkId", info.GetSipTrunkId(), "deleted", "")
+		}
 		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
 		return nil
 	})
@@ -1190,7 +1193,7 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 			}
 		}
 		return nil
-	}, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
+	}, cli.CreateSIPDispatchRule, printOrJSON(cmd, printSIPDispatchRuleID))
 }
 
 func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
@@ -1198,7 +1201,7 @@ func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
+	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printOrJSON(cmd, printSIPDispatchRuleID))
 }
 
 func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
@@ -1232,7 +1235,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPDispatchRuleID(info)
+		printOrJSON(cmd, printSIPDispatchRuleID)(info)
 		return err
 	}
 	// Update from flags
@@ -1300,7 +1303,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPDispatchRuleID(info)
+	printOrJSON(cmd, printSIPDispatchRuleID)(info)
 	return err
 }
 
@@ -1378,6 +1381,9 @@ func deleteSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		})
 		if err != nil {
 			return err
+		}
+		if cmd.Bool("json") {
+			return util.RenderAction(out, true, "sipDispatchRuleId", info.GetSipDispatchRuleId(), "deleted", "")
 		}
 		out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(info.GetSipDispatchRuleId()))
 		return nil
@@ -1545,7 +1551,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 			err = fmt.Errorf("SIP call failed (agent dispatch %s in room %q was created): %w", dispatchID, req.RoomName, err)
 		}
 		return resp, err
-	}, printSIPParticipantInfo)
+	}, printOrJSON(cmd, printSIPParticipantInfo))
 }
 
 // publicAPIMaxRinging is the longest ringing timeout that the Public API
@@ -1581,7 +1587,7 @@ func createSIPParticipantLegacy(ctx context.Context, cmd *cli.Command) error {
 		defer cancel()
 
 		return cli.CreateSIPParticipant(ctx, req)
-	}, printSIPParticipantInfo)
+	}, printOrJSON(cmd, printSIPParticipantInfo))
 }
 
 func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1606,7 +1612,8 @@ func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return nil
+	return renderDone(cmd, fmt.Sprintf("Transferred participant %s of room %s to %s", identity, roomName, to),
+		"transferred", "room", roomName, "identity", identity, "to", to)
 }
 
 func printSIPParticipantInfo(info *livekit.SIPParticipantInfo) {

@@ -189,7 +189,7 @@ func createIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
@@ -208,7 +208,7 @@ func updateIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
@@ -298,11 +298,18 @@ func deleteIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
-func printIngressInfo(info *livekit.IngressInfo) {
+// printIngressInfo prints an ingress that a command created, changed or
+// deleted: its ID, status, URL and stream key, or with --json the ingress as
+// the server returned it.
+func printIngressInfo(cmd *cli.Command, info *livekit.IngressInfo) {
+	if cmd.Bool("json") {
+		util.PrintJSON(info)
+		return
+	}
 	var status, errorStr string
 
 	if info.State != nil {

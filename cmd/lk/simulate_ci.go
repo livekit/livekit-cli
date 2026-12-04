@@ -71,7 +71,13 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Setup ---
 
-	report := newSimLog(out.ResultWriter(), out.StatusWriter())
+	// With --json, stdout is the finished run alone, so the report goes to
+	// stderr with the rest of what lk says about the run.
+	reportOut := out.ResultWriter()
+	if config.jsonOutput {
+		reportOut = out.StatusWriter()
+	}
+	report := newSimLog(reportOut, out.StatusWriter())
 	report.BeginSetup()
 
 	for _, w := range config.warnings {
@@ -195,7 +201,7 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Results ---
 
-	if !out.Interactive() {
+	if config.jsonOutput || !out.Interactive() {
 		report.Results(run, agent)
 	} else {
 		// A terminal is watching; we just couldn't open the TUI (e.g. stdin
@@ -220,6 +226,11 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 		out.Statusf("Dashboard:  %s", url)
 	}
 
+	if config.jsonOutput {
+		if err := writeSimulationRunJSON(out.ResultWriter(), run); err != nil {
+			return err
+		}
+	}
 	return runFailureError(run)
 }
 

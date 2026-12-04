@@ -22,7 +22,7 @@ stdout '^  SIP Dispatch Rules: SDR_1$'
 
 respond DELETE http://publicapi.test/v0/projects/p_1/phone-numbers/PN_1 200 '{}'
 exec lk --user-auth number release --ids PN_1 --yes
-stdout '^Successfully released 1 phone number by ID: PN_1$'
+stderr '^Successfully released 1 phone number by ID: PN_1$'
 respond DELETE http://publicapi.test/v0/projects/p_1/phone-numbers/PN_2 404 '{"code":5,"message":"phone number not found"}'
 ! exec lk --user-auth number release --ids PN_1 --ids PN_2 --ids PN_3 --yes
 stderr 'released PN_1, then PN_2 failed: phone number not found'

@@ -122,6 +122,12 @@ Scripts and CI also need `--yes` on commands that delete for good: without a ter
 
 `lk analytics` now runs only as a signed-in user. Reading sessions with an API key (`lk analytics --experimental session list` and `get`) is gone, along with `session list --page`: sign in, and page with `--cursor`. `--experimental` is still accepted and does nothing.
 
+JSON is printed only with `--json`. `lk room create` and `lk room update` now print the room as a table, like `lk room list`, `lk room participants get` prints the participant's details, and `lk room participants update` prints a line where it printed its request. Pass `--json` for JSON.
+
+More commands take `--json`: the room, egress and ingress commands that change something, `lk sip participant transfer`, `lk number release`, `lk agent create` and `lk agent deploy`, and `lk agent simulate text` and `audio`, which print the finished run as `lk agent simulate export` does. A command whose change the server answers with nothing prints what it changed, such as `{"room": "demo", "deleted": true}`.
+
+With `--json`, a list that is empty is `[]`, in the shape of a full one: `lk room list --json` prints `{"rooms": []}` where it printed `{}`, and `lk egress list --json` prints `[]` where it printed `null`.
+
 ## Bootstrapping an application
 
 The LiveKit CLI can help you bootstrap applications from a number of convenient template repositories, using your project credentials to set up required environment variables and other configuration automatically. To create an application from a template, run the following:
