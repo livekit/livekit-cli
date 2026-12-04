@@ -80,11 +80,18 @@ type Template struct {
 }
 
 func FetchTemplates(ctx context.Context) ([]Template, error) {
-	resp, err := http.Get(TemplateIndexURL + "/" + TemplateIndexFile)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, TemplateIndexURL+"/"+TemplateIndexFile, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fetch template index: HTTP %s", resp.Status)
+	}
 	var templates []Template
 	if err := yaml.NewDecoder(resp.Body).Decode(&templates); err != nil {
 		return nil, err
