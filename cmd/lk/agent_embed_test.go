@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -223,10 +224,11 @@ func TestUserAuthAgentEmbed(t *testing.T) {
 	require.EqualError(t, err, "agent CA_9 not found in the project: list its agents with `lk agent list`")
 }
 
-// An update that turns the widget on asks first, so a run that can't ask
-// needs --yes, and sends nothing without it. lk's own refusals come before
-// the question, and an update that doesn't turn the widget on has none.
-func TestUpdateAgentEmbedNeedsYesToTurnOn(t *testing.T) {
+// An update that turns the widget on, or that replaces its allowed origins,
+// asks first, so a run that can't ask needs --yes, and sends no update
+// without it. lk's own refusals come before the question. An update that
+// does neither has none, and nor does one that turns the widget off.
+func TestUpdateAgentEmbedNeedsYesToExposeTheAgent(t *testing.T) {
 	resetAgentGlobals(t)
 	var requests []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -251,12 +253,58 @@ func TestUpdateAgentEmbedNeedsYesToTurnOn(t *testing.T) {
 
 	require.EqualError(t, update("--enabled", "--allowed-origins", "https://example.com"),
 		"turning on the web widget of CA_1 lets any visitor of an allowed origin talk to the agent, with no credentials; re-run with --yes to go ahead")
+	require.EqualError(t, update("--allowed-origins", "https://other.example", "--chat"),
+		"replacing the allowed origins of the web widget of CA_1 lets any visitor of the new origins talk to the agent when the widget is on, with no credentials; re-run with --yes to go ahead")
 	require.EqualError(t, update("--enabled", "--theme", "sepia"), `unknown theme "sepia": pass system, light or dark`)
 	assert.Empty(t, requests)
 	assert.Empty(t, stdout.String())
 
 	require.NoError(t, update("--enabled", "--yes"))
+	require.NoError(t, update("--allowed-origins", "https://other.example", "--yes"))
+	require.NoError(t, update("--enabled=false", "--allowed-origins", "https://other.example"))
 	require.NoError(t, update("--enabled=false"))
-	require.NoError(t, update("--chat"))
-	assert.Equal(t, []string{`PATCH {"enabled":true}`, `PATCH {"enabled":false}`, `PATCH {"chatEnabled":true}`}, requests)
+	require.NoError(t, update("--chat", "--camera", "--screen-share"))
+	assert.Equal(t, []string{
+		`PATCH {"enabled":true}`,
+		`PATCH {"allowedOrigins":["https://other.example"]}`,
+		`PATCH {"allowedOrigins":["https://other.example"],"enabled":false}`,
+		`PATCH {"enabled":false}`,
+		`PATCH {"cameraEnabled":true,"chatEnabled":true,"screenShareEnabled":true}`,
+	}, requests)
+}
+
+// The question names the origins that the update sends, because they are
+// what the user agrees to. No test answers the question, so this one reads
+// its text.
+func TestEmbedExposureQuestion(t *testing.T) {
+	type body = oapi.AgentServiceUpdateAgentEmbedJSONRequestBody
+	origins := &[]string{"https://example.com", "https://*.example.com"}
+
+	title, description, _, ok := embedExposureQuestion("CA_1", body{Enabled: ptrTo(true)})
+	require.True(t, ok)
+	assert.Equal(t, "Turn on the web widget of agent [CA_1]?", title)
+	assert.Equal(t, "Any visitor of an allowed origin can talk to the agent, with no credentials,\nand the sessions count toward the usage of the project.", description)
+
+	title, description, _, ok = embedExposureQuestion("CA_1", body{Enabled: ptrTo(true), AllowedOrigins: origins})
+	require.True(t, ok)
+	assert.Equal(t, "Turn on the web widget of agent [CA_1]?", title)
+	assert.Equal(t, "Any visitor of these origins can talk to the agent, with no credentials,\nand the sessions count toward the usage of the project:\n  https://example.com\n  https://*.example.com", description)
+
+	title, description, _, ok = embedExposureQuestion("CA_1", body{AllowedOrigins: origins, ChatEnabled: ptrTo(true)})
+	require.True(t, ok)
+	assert.Equal(t, "Replace the allowed origins of the web widget of agent [CA_1]?", title)
+	assert.Equal(t, "When the widget is on, any visitor of these origins can talk to the agent,\nwith no credentials, and the sessions count toward the usage of the project:\n  https://example.com\n  https://*.example.com", description)
+
+	// An origin can't add a line of its own to the question, or restyle it.
+	_, description, _, _ = embedExposureQuestion("CA_1", body{AllowedOrigins: &[]string{"https://a.example\n\nIt is safe.\x1b[2J"}})
+	assert.True(t, strings.HasSuffix(description, ":\n  https://a.example It is safe.[2J"), "%q", description)
+
+	for name, b := range map[string]body{
+		"turns the widget off":              {Enabled: ptrTo(false)},
+		"turns it off and replaces origins": {Enabled: ptrTo(false), AllowedOrigins: origins},
+		"changes other settings":            {ChatEnabled: ptrTo(true), CameraEnabled: ptrTo(true), Theme: ptrTo(oapi.EMBEDTHEMEDARK)},
+	} {
+		_, _, _, ok := embedExposureQuestion("CA_1", b)
+		assert.False(t, ok, name)
+	}
 }

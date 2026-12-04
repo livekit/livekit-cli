@@ -53,7 +53,7 @@ func embedUpdateFlags() []cli.Flag {
 	return append(flags,
 		&cli.StringSliceFlag{
 			Name:  "allowed-origins",
-			Usage: "`ORIGINS` where the widget can load, such as https://example.com,https://*.example.com. They replace the whole list",
+			Usage: "`ORIGINS` where the widget can load, such as https://example.com,https://*.example.com. They replace the whole list. lk asks first; --yes skips the question",
 		},
 		&cli.StringFlag{Name: "theme", Usage: "Color `THEME` of the widget: system, light or dark"},
 		&cli.StringFlag{Name: "color", Usage: "Accent `COLOR` of the widget, as a hex color such as #002cf2. Pass \"\" to remove it"},
@@ -142,11 +142,8 @@ func updateAgentEmbed(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if util.Deref(body.Enabled) {
-		if err := confirmAction(ctx, cmd.Bool("yes"),
-			fmt.Sprintf("Turn on the web widget of agent [%s]?", agentID),
-			"Any visitor of an allowed origin can talk to the agent, with no credentials,\nand the sessions count toward the usage of the project.",
-			fmt.Sprintf("turning on the web widget of %s lets any visitor of an allowed origin talk to the agent, with no credentials", agentID)); err != nil {
+	if title, description, refusal, ok := embedExposureQuestion(agentID, body); ok {
+		if err := confirmAction(ctx, cmd.Bool("yes"), title, description, refusal); err != nil {
 			return err
 		}
 	}
@@ -158,6 +155,39 @@ func updateAgentEmbed(ctx context.Context, cmd *cli.Command) error {
 		out.Statusf("Updated the web widget settings of agent %s", util.Accented(agentID))
 	}
 	return render.AgentEmbed(out, cmd.Bool("json"), *embed)
+}
+
+// embedExposureQuestion is the question that lk asks before an update that
+// lets visitors reach the agent from an origin: one that turns the widget on,
+// or one that replaces the allowed origins, which opens a widget that is on
+// to the new ones. lk doesn't read the settings first, so it asks for new
+// origins whether the widget is on or not, unless the same update turns it
+// off. ok is false for an update that needs no question. The description
+// lists the origins that the update sends, because they are what the user
+// agrees to.
+func embedExposureQuestion(agentID string, body oapi.AgentServiceUpdateAgentEmbedJSONRequestBody) (title, description, refusal string, ok bool) {
+	const usage = "and the sessions count toward the usage of the project"
+	origins := util.Deref(body.AllowedOrigins)
+	list := ":"
+	for _, o := range origins {
+		list += "\n  " + oneLine(render.StripControls(o))
+	}
+	switch {
+	case util.Deref(body.Enabled):
+		title = fmt.Sprintf("Turn on the web widget of agent [%s]?", agentID)
+		description = "Any visitor of an allowed origin can talk to the agent, with no credentials,\n" + usage + "."
+		if len(origins) > 0 {
+			description = "Any visitor of these origins can talk to the agent, with no credentials,\n" + usage + list
+		}
+		refusal = fmt.Sprintf("turning on the web widget of %s lets any visitor of an allowed origin talk to the agent, with no credentials", agentID)
+	case len(origins) > 0 && body.Enabled == nil:
+		title = fmt.Sprintf("Replace the allowed origins of the web widget of agent [%s]?", agentID)
+		description = "When the widget is on, any visitor of these origins can talk to the agent,\nwith no credentials, " + usage + list
+		refusal = fmt.Sprintf("replacing the allowed origins of the web widget of %s lets any visitor of the new origins talk to the agent when the widget is on, with no credentials", agentID)
+	default:
+		return "", "", "", false
+	}
+	return title, description, refusal, true
 }
 
 // embedUpdateFromFlags builds the update to send from the flags that were

@@ -32,6 +32,11 @@ stderr '^unknown theme "sepia": pass system, light or dark$'
 ! exec lk --user-auth agent embed update --id CA_1 --enabled --allowed-origins https://example.com
 stderr '^turning on the web widget of CA_1 lets any visitor of an allowed origin talk to the agent, with no credentials; re-run with --yes to go ahead$'
 
+# New origins open a widget that is already on to them, so lk asks for them
+# too, without reading the settings to see whether the widget is on.
+! exec lk --user-auth agent embed update --id CA_1 --allowed-origins https://other.example
+stderr '^replacing the allowed origins of the web widget of CA_1 lets any visitor of the new origins talk to the agent when the widget is on, with no credentials; re-run with --yes to go ahead$'
+
 requests
 ! stdout .
 
@@ -53,8 +58,8 @@ stderr '^Paste this script tag into a page on an allowed origin:$'
 
 # The agent comes from the livekit.toml of the working directory, as for the
 # other agent commands. A false and an empty string are settings too: they
-# turn the widget off and remove the color. An update that doesn't turn the
-# widget on asks nothing.
+# turn the widget off and remove the color. An update that neither turns the
+# widget on nor replaces its origins asks nothing.
 cd agent
 exec lk --user-auth agent embed update --enabled=false --color ''
 stderr '^Using agent \[CA_1\]$'
@@ -94,7 +99,7 @@ stderr '^agent CA_9 not found in the project: list its agents with `lk agent lis
 # Settings that the API finds invalid are refused in the API's words, with a
 # line for the origin that it names.
 respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 400 '{"code":3,"message":"allowedOrigins has an origin that isn''t valid","details":[{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"allowedOrigins[1]","description":"it must be http:// or https://, a host and an optional port, with no path, query or fragment"}]}]}'
-! exec lk --user-auth agent embed update --id CA_1 --allowed-origins https://a.com,https://b.com/x
+! exec lk --user-auth agent embed update --id CA_1 --allowed-origins https://a.com,https://b.com/x --yes
 cmp stderr want-invalid-origin
 
 respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/embed 400 '{"code":3,"message":"allowedOrigins must not be empty when enabled is true"}'
