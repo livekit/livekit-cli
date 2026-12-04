@@ -260,6 +260,12 @@ func TestEmptyFailurePatternsReason(t *testing.T) {
 		want        string
 	}{
 		{name: "cause", r: failurePatternRead{cause: oapi.FAILURECAUSEEVAL}, want: "No failure patterns in the range blame the eval"},
+		{name: "cause with unpatterned", r: failurePatternRead{cause: oapi.FAILURECAUSEEVAL,
+			FailurePatternOptions: public.FailurePatternOptions{IncludeUnpatterned: true}}, unpatterned: ptrTo("2"),
+			want: "No failure patterns in the range blame the eval; 2 failures have no pattern yet"},
+		{name: "filters with unpatterned", r: failurePatternRead{FailurePatternOptions: public.FailurePatternOptions{
+			Query: "date", IncludeUnpatterned: true}}, unpatterned: ptrTo("2"),
+			want: "No failure patterns in the range match the filters; 2 failures have no pattern yet"},
 		{name: "filters", r: failurePatternRead{FailurePatternOptions: public.FailurePatternOptions{Query: "date"}},
 			want: "No failure patterns in the range match the filters"},
 		{name: "in no pattern yet", r: failurePatternRead{defaultRange: true}, unpatterned: ptrTo("3"),

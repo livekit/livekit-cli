@@ -484,15 +484,22 @@ func patternsWithCause(categories []oapi.LivekitPublicapiObservabilityV1FailureP
 }
 
 // emptyFailurePatternsReason explains a read with no patterns. unpatterned is
-// the API's count of failures in the range that have no pattern yet.
+// the API's count of failures in the range that have no pattern yet. A cause
+// or a filter that leaves no patterns still gives that count when
+// --include-unpatterned asks for it, because the table and its summary don't
+// print.
 func emptyFailurePatternsReason(r failurePatternRead, unpatterned *string) string {
 	filtered := r.Query != "" || len(r.EvalIDs) > 0 || len(r.EvalVersions) > 0 || len(r.AgentNames) > 0 ||
 		len(r.IntentIDs) > 0 || len(r.OutcomeIDs) > 0
+	var unpatternedNote string
+	if r.IncludeUnpatterned && !countIsZero(unpatterned) {
+		unpatternedNote = fmt.Sprintf("; %s failures have no pattern yet", util.Deref(unpatterned))
+	}
 	switch {
 	case r.cause != "":
-		return fmt.Sprintf("No failure patterns in the range blame the %s", render.FailureCauseName(&r.cause))
+		return fmt.Sprintf("No failure patterns in the range blame the %s%s", render.FailureCauseName(&r.cause), unpatternedNote)
 	case filtered:
-		return "No failure patterns in the range match the filters"
+		return "No failure patterns in the range match the filters" + unpatternedNote
 	case !countIsZero(unpatterned):
 		return fmt.Sprintf("No failure patterns in the range yet: %s failures have no pattern. LiveKit updates the "+
 			"patterns once a day; %s lists the failures", util.Deref(unpatterned), util.Accented("--include-unpatterned --json"))

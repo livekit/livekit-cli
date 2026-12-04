@@ -493,6 +493,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/session-labels$`), func() any { return new(oapi.LivekitPublicapiEvalsV1SessionLabelsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/eval-results$`), func() any { return new(oapi.LivekitPublicapiAnalyticsV1EvalResultsGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/eval-sessions$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1EvalSessionsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/failure-patterns$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1FailurePatternsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksListResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksCreateResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sip/inbound-trunks/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1InboundTrunksGetResponse) }},
