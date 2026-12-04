@@ -118,24 +118,21 @@ Without a terminal, lk stops before the agent starts and lists the ways to
 supply a key.`
 
 // devCredentialsHelp is agentCredentialsHelp for agent dev, which under
-// --user-auth runs the agent without a key when it can't get one (token mode).
-const devCredentialsHelp = `Credentials: the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
-LIVEKIT_API_SECRET from --url/--api-key/--api-secret or the LIVEKIT_*
-environment variables, else from its .env.local (or .env), else from the
-project's key in the CLI config.
+// --user-auth runs the agent without a key (token mode).
+const devCredentialsHelp = `Credentials: with --user-auth, lk runs the agent without an API key, also
+when you have one. The agent gets LIVEKIT_URL and LIVEKIT_TOKEN: a
+short-lived token for your account, which lk renews while the agent runs.
+lk creates no key. This needs livekit-agents ` + tokenModeMinPython + ` or later (Python), or
+@livekit/agents ` + tokenModeMinNode + ` or later (Node.js). An older SDK uses a key from
+--api-key/--api-secret, the LIVEKIT_* environment variables, its .env.local
+(or .env), or the CLI config; without one, lk asks you to upgrade the SDK.
 
-With --user-auth and no key yet, lk creates one if your role allows (Admin).
-A key lk creates is saved to the CLI config, not to the agent's files; to run
-the agent without lk, write it there with "lk app env --write".
-
-If your role can't create a key, lk runs the agent without one. The agent
-gets LIVEKIT_URL and LIVEKIT_TOKEN: a short-lived token for your account,
-which lk renews while the agent runs. This needs livekit-agents ` + tokenModeMinPython + ` or
-later (Python), or @livekit/agents ` + tokenModeMinNode + ` or later (Node.js).`
+Without --user-auth, the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
+LIVEKIT_API_SECRET as for "lk agent start" (see its help).`
 
 // consoleCredentialsHelp is agentCredentialsHelp for agent console, where the
 // key is optional.
-const consoleCredentialsHelp = `Credentials: found as for "lk agent dev" (see its help). Console runs the
+const consoleCredentialsHelp = `Credentials: found as for "lk agent start" (see its help). Console runs the
 agent on this machine, so an agent that brings its own providers needs no
 LiveKit key: without one, lk warns how to add one (LiveKit Inference needs it)
 and starts the agent anyway.`
@@ -168,13 +165,6 @@ var devCommand = &cli.Command{
 			Sources: cli.EnvVars(agentDeploymentEnv),
 			Usage:   "Deployment `NAME` to register the agent under. Defaults to a random dev- ID so dev traffic is isolated from production; pass production to explicitly serve production traffic. Overrides any value in the agent's .env file.",
 		},
-		&cli.BoolFlag{
-			// For tests of token mode by a user who has an API key, or can
-			// create one. Needs --user-auth.
-			Name:   "token-mode",
-			Usage:  "Run the agent on a worker token, and ignore every API key.",
-			Hidden: true,
-		},
 	),
 	Action: runAgentDev,
 	// See startCommand: hide `help` so filenames complete for the entrypoint arg.
@@ -188,9 +178,6 @@ type agentCredentials struct {
 	apiSecret string
 	// workerToken is set in token mode (agent_token_mode.go), with no key.
 	workerToken *workerToken
-	// noKey, in token mode, is the error the chain ends in without it, for
-	// an agent whose SDK doesn't support token mode.
-	noKey error
 }
 
 // complete reports whether every field is populated, meaning no project lookup
@@ -385,7 +372,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
-	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir)
+	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir, entrypoint, projectType)
 	if err != nil {
 		return err
 	}
@@ -447,7 +434,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	// In token mode, lk refreshes the worker token for as long as it runs.
 	var tokenMode *devTokenMode
 	if creds.workerToken != nil {
-		tokenMode = &devTokenMode{token: creds.workerToken, noKey: creds.noKey, projectType: projectType}
+		tokenMode = &devTokenMode{token: creds.workerToken, projectType: projectType}
 		logger.Debugw("token mode: the agent starts with LIVEKIT_TOKEN, and an empty LIVEKIT_API_KEY and LIVEKIT_API_SECRET")
 		refreshCtx, stopRefresh := context.WithCancel(ctx)
 		defer stopRefresh()

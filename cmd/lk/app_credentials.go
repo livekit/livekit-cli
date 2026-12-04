@@ -27,6 +27,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"gopkg.in/yaml.v3"
 
+	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
 	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/public"
@@ -54,10 +55,10 @@ import (
 //  5. In a terminal: a key the user types in (what `lk project add` asks
 //     for).
 //
-// agent dev, under --user-auth, has no step 5: when step 4 fails it runs the
-// agent on a worker token (token mode, see agent_token_mode.go). It ends in
-// the no-key error when it can't get one, and asks for an SDK upgrade when the
-// agent's SDK doesn't support token mode.
+// agent dev, under --user-auth, uses none of these steps: it runs the agent
+// on a worker token (token mode, see agent_token_mode.go) for the project the
+// chain picks. An agent SDK too old for token mode uses steps 1-3 only;
+// without a key there, lk asks for an SDK upgrade.
 //
 // Without a terminal, the chain ends in an error that says exactly how to
 // supply a key, before any agent starts. agent console and the text-mode
@@ -76,7 +77,7 @@ import (
 // domain, a tunnel) means the project lk would pick, reached at that URL.
 //
 // When lk creates a key: only at step 4, so only under --user-auth, only in
-// the commands that hand a key to an app or agent (agent dev, start, console,
+// the commands that hand a key to an app or agent (agent start, console,
 // debugger and init; app create and env), and only when steps 1-3 found no
 // usable key; agent simulate text and audio, for the agent they start, also
 // create one at step 4 (simulationAgentCredentials). Commands that only call
@@ -165,10 +166,10 @@ type keyRequest struct {
 	// optional is set when the agent can run without a key: nothing is asked
 	// for, and the chain ends in a noKeyError that the caller warns with.
 	optional bool
-	// tokenMode is set when the agent can run on a worker token instead of a
-	// key (agent dev, see agent_token_mode.go): under --user-auth, it does
-	// when step 4 fails, in place of step 5.
-	tokenMode bool
+	// upgrade is set for agent dev when the agent's SDK is too old for token
+	// mode: lk creates no key and asks for none, and the chain ends in
+	// upgrade when steps 1-3 find no key.
+	upgrade error
 }
 
 // noKeyError is the end of the chain when no key was found: it says how to
@@ -181,13 +182,23 @@ func (e *noKeyError) Error() string { return e.msg }
 // from the chain at the top of this file, and saves a key the chain made or
 // was given (see saveProjectKey).
 func resolveAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
-	return agentCredentialsChain(ctx, cmd, dir, false, false)
+	return agentCredentialsChain(ctx, cmd, dir, false, false, nil)
 }
 
-// resolveDevAgentCredentials is resolveAgentCredentials for `lk agent dev`,
-// whose agent can run on a worker token (token mode) when there's no key.
-func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
-	return agentCredentialsChain(ctx, cmd, dir, false, true)
+// resolveDevAgentCredentials is resolveAgentCredentials for `lk agent dev`.
+// Under --user-auth, the agent runs on a worker token (token mode), and lk
+// uses no API key. An agent whose SDK is too old for token mode uses a key
+// that exists; without one, lk asks for an SDK upgrade.
+func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir, entrypoint string, projectType agentfs.ProjectType) (agentCredentials, error) {
+	if !userAuthEnabled(cmd) || cmd.Bool("dev") {
+		return agentCredentialsChain(ctx, cmd, dir, false, false, nil)
+	}
+	sdk, minVersion := tokenModeSDK(projectType)
+	version := agentfs.ResolveInstalledSDKVersion(dir, entrypoint, projectType)
+	if upgrade := sdkUpgradeError(sdk, minVersion, version); upgrade != nil {
+		return agentCredentialsChain(ctx, cmd, dir, false, false, upgrade)
+	}
+	return agentCredentialsChain(ctx, cmd, dir, false, true, nil)
 }
 
 // resolveOptionalAgentCredentials is resolveAgentCredentials for an agent that
@@ -196,7 +207,7 @@ func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir strin
 // returns no credentials, and the agent starts with whatever its own env file
 // holds.
 func resolveOptionalAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
-	creds, err := agentCredentialsChain(ctx, cmd, dir, true, false)
+	creds, err := agentCredentialsChain(ctx, cmd, dir, true, false, nil)
 	var noKey *noKeyError
 	if errors.As(err, &noKey) {
 		out.Warnf("%s\n\nStarting the agent without one: what it asks of LiveKit, such as LiveKit Inference, will fail.", noKey.msg)
@@ -205,7 +216,10 @@ func resolveOptionalAgentCredentials(ctx context.Context, cmd *cli.Command, dir 
 	return creds, err
 }
 
-func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool) (agentCredentials, error) {
+// agentCredentialsChain runs the chain for the agent in dir. In tokenMode it
+// ignores every key and returns a worker token for the project. upgrade is
+// keyRequest.upgrade.
+func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool, upgrade error) (agentCredentials, error) {
 	explicit := explicitCredentials(cmd)
 	// The agent gets LIVEKIT_* credentials from the environment even under
 	// --user-auth, so they aren't ignored here.
@@ -230,18 +244,21 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		}
 		return mergeCredentials(explicit, credentialsOf(pc)), nil
 	}
-	if tokenMode && cmd.Bool("token-mode") {
-		return forcedTokenMode(ctx, cmd, dir, explicit.url)
+	if tokenMode {
+		explicit = agentCredentials{url: explicit.url}
 	}
 	if explicit.complete() {
 		return explicit, nil
 	}
 	explicit = wholeKeyPair(explicit)
 
-	req := keyRequest{dir: dir, files: agentEnvFileNames(dir), purpose: "to run the agent with", optional: optional, tokenMode: tokenMode}
+	req := keyRequest{dir: dir, files: agentEnvFileNames(dir), purpose: "to run the agent with", optional: optional, upgrade: upgrade}
 	fileCreds, file, err := envFileCredentials(dir, req.files...)
 	if err != nil {
 		return agentCredentials{}, err
+	}
+	if tokenMode {
+		fileCreds = agentCredentials{url: fileCreds.url}
 	}
 
 	// The URL the agent will connect to, when something names one: --url,
@@ -293,7 +310,12 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	if err != nil {
 		return agentCredentials{}, err
 	}
-	key, err := agentKeyForProject(ctx, cmd, pc, req, fileCreds, file)
+	var key agentCredentials
+	if tokenMode {
+		key, err = workerTokenCredentials(ctx, cmd, pc)
+	} else {
+		key, err = agentKeyForProject(ctx, cmd, pc, req, fileCreds, file)
+	}
 	if err != nil {
 		return agentCredentials{}, err
 	}
@@ -582,6 +604,11 @@ func projectKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig,
 		return creds, nil
 	}
 
+	if req.upgrade != nil {
+		// agent dev creates no key: token mode needs an SDK upgrade.
+		return agentCredentials{}, req.upgrade
+	}
+
 	creds, err := mintProjectKey(ctx, cmd, pc, req.dir)
 	if err == nil {
 		saveProjectKey(pc, creds)
@@ -598,50 +625,7 @@ func projectKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig,
 	default:
 		reason = fmt.Sprintf("couldn't create an API key for project [%s]: %v", pc.Name, cloudAPIError(err))
 	}
-	if req.tokenMode {
-		// In place of promptForKey: token mode. noKey is the error when lk
-		// can't get a worker token, and what the SDK-upgrade message ends in
-		// when the agent's SDK doesn't support token mode.
-		noKey := missingKeyError(pc, req, reason, nil)
-		out.Statusf("%s.", upperFirst(reason))
-		creds, err := workerTokenCredentials(ctx, cmd, pc)
-		if err != nil {
-			// err is already a cloudAPIError (publicAPITokenSource).
-			if public.IsUnauthenticated(err) {
-				return agentCredentials{}, err
-			}
-			return agentCredentials{}, fmt.Errorf("%w\n\nlk also couldn't get a worker token to run the agent without a key: %v", noKey, err)
-		}
-		creds.noKey = noKey
-		return creds, nil
-	}
 	return promptForKey(ctx, cmd, pc, req, reason)
-}
-
-// forcedTokenMode returns token-mode credentials for `lk agent dev
-// --token-mode`. It skips every step of the chain: a key in the flags, the
-// environment, the agent's env file or the CLI config is not used, and lk
-// creates none. The project is the one resolveAgentProject picks for the
-// agent in dir. The agent connects to url (--url), or to the project's own URL
-// when url is empty.
-func forcedTokenMode(ctx context.Context, cmd *cli.Command, dir, url string) (agentCredentials, error) {
-	if !userAuthEnabled(cmd) {
-		return agentCredentials{}, errors.New("--token-mode is only supported with --user-auth")
-	}
-	pc, err := resolveAgentProject(ctx, cmd, keyRequest{dir: dir})
-	if err != nil {
-		return agentCredentials{}, err
-	}
-	creds, err := workerTokenCredentials(ctx, cmd, pc)
-	if err != nil {
-		return agentCredentials{}, err
-	}
-	if url != "" {
-		creds.url = url
-		creds.workerToken.url = url
-	}
-	creds.noKey = errors.New("run without --token-mode to use an API key")
-	return creds, nil
 }
 
 // mintProjectKey creates a service-account key on session project pc, which
@@ -777,7 +761,7 @@ func missingKeyError(pc *config.ProjectConfig, req keyRequest, reason string, us
 		if user != nil {
 			fmt.Fprintf(&b, "  - re-run with --user-auth to use your signed-in account (%s)\n", userLabel(user))
 		}
-	} else if !req.optional && !req.tokenMode {
+	} else if !req.optional {
 		b.WriteString("  - re-run in a terminal and enter a key when asked (find or create one under Settings › API keys at " + dashboardURL + ", or ask a project admin)\n")
 	}
 	if req.dir != "" {

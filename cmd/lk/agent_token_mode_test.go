@@ -18,6 +18,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,10 +28,12 @@ import (
 	agent "github.com/livekit/protocol/livekit/agent"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/ipc"
+	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
 )
 
 // fakeTokenSource hands out the tokens in results, in order, as of now.
@@ -115,13 +119,7 @@ func newTestTokenMode(t *testing.T, token string) *devTokenMode {
 	t.Helper()
 	wt := newWorkerToken(nil, "wss://one.test")
 	wt.token, wt.expiresAt = token, time.Unix(2_000_000, 0)
-	prev := cliConfig
-	t.Cleanup(func() { cliConfig = prev })
-	cliConfig = &config.CLIConfig{}
-	noKey := missingKeyError(&config.ProjectConfig{Name: "one", URL: "wss://one.test"},
-		keyRequest{dir: "agent", files: agentEnvFiles, purpose: "to run the agent with"},
-		"your role on project [one] can't create API keys (that takes Admin)", nil)
-	return &devTokenMode{token: wt, noKey: noKey, projectType: agentfs.ProjectTypePythonUV}
+	return &devTokenMode{token: wt, projectType: agentfs.ProjectTypePythonUV}
 }
 
 // An agent that supports token mode gets the current token when it connects
@@ -154,8 +152,8 @@ func TestDevTokenMode_SendsCredentials(t *testing.T) {
 }
 
 // An agent whose SDK says it doesn't support token mode gets no token, and lk
-// asks for an SDK upgrade, then says how to supply a key instead; one that
-// exits without saying anything gets the same when it exits.
+// asks for an SDK upgrade; one that exits without saying anything gets the
+// same when it exits.
 func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 	_, stderr := captureOut(t)
 	tm := newTestTokenMode(t, "current")
@@ -163,8 +161,6 @@ func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 	err := tm.exitError()
 	require.Error(t, err, "no ServerInfo at all: the SDK may have failed on the missing key")
 	assert.True(t, strings.HasPrefix(err.Error(), "upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later"), "starts with the upgrade: %s", err)
-	assert.True(t, strings.HasSuffix(err.Error(), "\n\n"+upperFirst(tm.noKey.Error())), "ends with the no-key error: %s", err)
-	assert.Contains(t, err.Error(), "can't create API keys (that takes Admin)")
 	assert.Contains(t, err.Error(), "exited before it reported")
 
 	rs := &devServer{tokenMode: tm}
@@ -181,7 +177,6 @@ func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 	require.NoError(t, ipc.ReadProto(agentConn, resp))
 	assert.NotNil(t, resp.GetGetRunningJobsResponse(), "no Credentials for an SDK without token mode")
 
-	assert.Contains(t, stderr.String(), "No LiveKit API key to run the agent with for project [one]: your role")
 	assert.Contains(t, stderr.String(), "Upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later")
 	assert.Contains(t, stderr.String(), "its SDK release doesn't support that")
 	assert.NoError(t, tm.exitError(), "already reported at ServerInfo")
@@ -204,4 +199,73 @@ func TestAgentCredentialsEnv_TokenMode(t *testing.T) {
 	// A key keeps its env as it was.
 	env = agentCredentials{url: "wss://one.test", apiKey: "APIk", apiSecret: "s"}.env()
 	assert.Equal(t, []string{"LIVEKIT_URL=wss://one.test", "LIVEKIT_API_KEY=APIk", "LIVEKIT_API_SECRET=s"}, env)
+}
+
+// An SDK older than the first release with token mode gets the upgrade error;
+// a newer one, or one lk can't compare, gets none.
+func TestSDKUpgradeError(t *testing.T) {
+	err := sdkUpgradeError("@livekit/agents (Node.js)", "1.7.0", "1.6.0")
+	require.Error(t, err)
+	assert.Equal(t, "upgrade @livekit/agents (Node.js) to 1.7.0 or later: lk agent dev runs the agent without "+
+		"an API key (token mode), which 1.6.0 doesn't support, and lk found no API key to use instead", err.Error())
+
+	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", "1.7.0"))
+	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", "2.0.0"))
+	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", ""), "version unknown: token mode")
+	assert.NoError(t, sdkUpgradeError("sdk", "X.Y.Z", "1.6.0"), "minimum not set yet: token mode")
+}
+
+// An SDK too old for token mode runs on a key that exists: one in the agent's
+// env file, or one saved in the CLI config. Without one, lk asks for an SDK
+// upgrade, and creates no key.
+func TestOldSDKUsesExistingKey(t *testing.T) {
+	clearLiveKitEnv(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	prev := cliConfig
+	t.Cleanup(func() { cliConfig = prev })
+	cliConfig = nil
+	upgrade := errors.New("upgrade the SDK")
+
+	// A key in the agent's env file.
+	dir := t.TempDir()
+	writeEnvFile(t, dir, ".env.local", "LIVEKIT_URL=wss://one.test\nLIVEKIT_API_KEY=APIfile\nLIVEKIT_API_SECRET=secretfile\n")
+	var (
+		creds agentCredentials
+		err   error
+	)
+	app := &cli.Command{
+		Name:  "lk",
+		Flags: credentialFlags(),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			creds, err = agentCredentialsChain(ctx, cmd, dir, false, false, upgrade)
+			return nil
+		},
+	}
+	require.NoError(t, app.Run(context.Background(), []string{"lk"}))
+	require.NoError(t, err)
+	assert.Equal(t, "APIfile", creds.apiKey)
+	assert.Nil(t, creds.workerToken)
+
+	// No key: the upgrade error, before lk would create one.
+	pc := &config.ProjectConfig{Name: "one", ProjectId: "p_1", URL: "wss://one.test",
+		APIKey: tokenauth.PlaceholderAPIKey, APISecret: tokenauth.PlaceholderAPISecret}
+	req := keyRequest{dir: dir, purpose: "to run the agent with", upgrade: upgrade}
+	runWithProjectFlag(t, nil, func(ctx context.Context, cmd *cli.Command) error {
+		creds, err = projectKey(ctx, cmd, pc, req)
+		return nil
+	})
+	assert.ErrorIs(t, err, upgrade)
+
+	// A key saved in the CLI config.
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".livekit"), 0o700))
+	writeEnvFile(t, filepath.Join(home, ".livekit"), "cli-config.yaml",
+		"projects:\n  - name: one\n    project_id: p_1\n    url: wss://one.test\n    api_key: APIsaved\n    api_secret: secretsaved\n")
+	runWithProjectFlag(t, nil, func(ctx context.Context, cmd *cli.Command) error {
+		creds, err = projectKey(ctx, cmd, pc, req)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "APIsaved", creds.apiKey)
 }

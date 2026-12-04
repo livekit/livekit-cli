@@ -33,17 +33,20 @@ import (
 
 // Token mode for `lk agent dev`.
 //
-// Under --user-auth, when the credential chain (app_credentials.go) would end
-// in asking for a key (no key found, and lk couldn't create one), `lk agent
-// dev` runs the agent on a worker token
-// instead: lk gets one from the Public API (ProjectService.CreateToken) as the
-// signed-in user and starts the agent with LIVEKIT_URL and LIVEKIT_TOKEN, and
-// no LIVEKIT_API_KEY or LIVEKIT_API_SECRET. The worker registers with the
+// Under --user-auth, `lk agent dev` always runs the agent on a worker token,
+// for every role, and also when an API key exists: lk gets the token from the
+// Public API (ProjectService.CreateToken) as the signed-in user and starts the
+// agent with LIVEKIT_URL and LIVEKIT_TOKEN, and no LIVEKIT_API_KEY or
+// LIVEKIT_API_SECRET. lk creates no key for it. The worker registers with the
 // token, and its jobs get their tokens from the server. Before the token
 // expires, lk gets a new one and sends it to the agent over the dev channel
-// (AgentDevMessage.Credentials). The agent's SDK says in ServerInfo that it
-// supports token mode; when it does not, lk asks for an SDK upgrade, and says
-// how to supply a key instead.
+// (AgentDevMessage.Credentials).
+//
+// An SDK older than tokenModeMinPython or tokenModeMinNode runs on an API key
+// that already exists (steps 1-3 of the chain in app_credentials.go); without
+// one, lk asks for an SDK upgrade. When lk can't tell the installed version,
+// it uses token mode, and the agent's ServerInfo says whether its SDK supports
+// it; when it does not, lk asks for an SDK upgrade.
 
 const (
 	// workerTokenTTL is how long a worker token is valid.
@@ -155,6 +158,27 @@ func (w *workerToken) keepFresh(ctx context.Context, push func()) {
 	}
 }
 
+// tokenModeSDK returns the agent SDK of projectType, and its first release
+// with token mode.
+func tokenModeSDK(projectType agentfs.ProjectType) (sdk, minVersion string) {
+	if projectType.IsNode() {
+		return "@livekit/agents (Node.js)", tokenModeMinNode
+	}
+	return "livekit-agents (Python)", tokenModeMinPython
+}
+
+// sdkUpgradeError returns the error that asks for an upgrade of sdk to
+// minVersion when the installed version is older. It returns nil when version
+// supports token mode, or when lk can't compare the two (version unknown, or
+// minVersion not set yet).
+func sdkUpgradeError(sdk, minVersion, version string) error {
+	if ok, err := agentfs.IsVersionSatisfied(version, minVersion); err != nil || ok {
+		return nil
+	}
+	return fmt.Errorf("upgrade %s to %s or later: lk agent dev runs the agent without an API key (token mode), "+
+		"which %s doesn't support, and lk found no API key to use instead", sdk, minVersion, version)
+}
+
 // workerTokenCredentials returns token-mode credentials for session project
 // pc: its URL and a worker token, fetched as the signed-in user.
 func workerTokenCredentials(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig) (agentCredentials, error) {
@@ -165,7 +189,7 @@ func workerTokenCredentials(ctx context.Context, cmd *cli.Command, pc *config.Pr
 	// Not the session's caching source: each refresh needs a new token.
 	wt := newWorkerToken(&publicAPITokenSource{client: client, projectID: pc.ProjectId}, pc.URL)
 	if err := wt.fetch(ctx); err != nil {
-		return agentCredentials{}, err
+		return agentCredentials{}, fmt.Errorf("couldn't get a worker token to run the agent with: %w", err)
 	}
 	out.Statusf("Running the agent without an API key, on a worker token for project [%s] that lk refreshes", util.Accented(pc.Name))
 	return agentCredentials{url: pc.URL, workerToken: wt}, nil
@@ -175,9 +199,7 @@ func workerTokenCredentials(ctx context.Context, cmd *cli.Command, pc *config.Pr
 // the current worker token, and checks that the agent's SDK supports token
 // mode.
 type devTokenMode struct {
-	token *workerToken
-	// noKey is the error the credential chain ends in without token mode.
-	noKey       error
+	token       *workerToken
 	projectType agentfs.ProjectType
 
 	mu sync.Mutex
@@ -240,18 +262,14 @@ func (t *devTokenMode) exitError() error {
 }
 
 // unsupportedMessage asks for an SDK upgrade, for an agent whose SDK does not
-// support token mode (sure), or may not (the agent exited before it said),
-// and ends in the no-key error, which says how to supply a key instead.
+// support token mode (sure), or may not (the agent exited before it said).
 func (t *devTokenMode) unsupportedMessage(sure bool) string {
-	upgrade := "livekit-agents (Python) to " + tokenModeMinPython
-	if t.projectType.IsNode() {
-		upgrade = "@livekit/agents (Node.js) to " + tokenModeMinNode
-	}
+	sdk, minVersion := tokenModeSDK(t.projectType)
 	why := "its SDK release doesn't support that"
 	if !sure {
 		why = "it exited before it reported that its SDK supports that. " +
 			"If its output says that an API key or secret is required, the SDK doesn't"
 	}
-	return fmt.Sprintf("upgrade %s or later, which can run without an API key (token mode): "+
-		"lk started the agent on a worker token, and %s.\n\n%s", upgrade, why, upperFirst(t.noKey.Error()))
+	return fmt.Sprintf("upgrade %s to %s or later, which can run without an API key (token mode): "+
+		"lk started the agent on a worker token, and %s.", sdk, minVersion, why)
 }

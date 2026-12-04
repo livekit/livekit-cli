@@ -1,15 +1,14 @@
 # The Public API refuses the session (revoked or expired) when lk agent dev
-# tries to create a key. Signing in again is the fix, so lk says that, and
-# doesn't try a worker token.
+# asks for a worker token. Signing in again is the fix, so lk says that, and
+# doesn't create a key.
 [!exec:node] skip 'needs node to run the agent'
-respond POST http://publicapi.test/v0/projects/p_1/keys 401 '{"error":{"code":"unauthenticated","message":"authentication required"}}'
-mint st_1
+respond POST http://publicapi.test/v0/projects/p_1/tokens 401 '{"error":{"code":"unauthenticated","message":"authentication required"}}'
 
 ! exec lk --user-auth agent dev --no-reload
 ! stdout .
 stderr 'lk cloud auth'
 ! stderr 'no LiveKit API key'
-! stderr 'worker token'
+! stderr 'Running the agent'
 
 requests
 cmp stdout want-requests
@@ -34,4 +33,4 @@ console.log('agent');
 {"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
 -- node_modules/@livekit/agents/index.js --
 -- want-requests --
-POST http://publicapi.test/v0/projects/p_1/keys bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
