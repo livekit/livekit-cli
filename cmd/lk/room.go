@@ -23,7 +23,9 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/pion/webrtc/v4"
 	"github.com/urfave/cli/v3"
@@ -712,8 +714,25 @@ func createRoom(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	util.PrintJSON(room)
+	printOrJSON(cmd, func(room *livekit.Room) {
+		out.Result(roomTable(room))
+	})(room)
 	return nil
+}
+
+// roomTable is the table room list prints, and room create for the room it
+// made.
+func roomTable(rooms ...*livekit.Room) fmt.Stringer {
+	table := util.CreateTable().Headers("RoomID", "Name", "Participants", "Publishers")
+	for _, rm := range rooms {
+		table.Row(
+			rm.Sid,
+			rm.Name,
+			fmt.Sprintf("%d", rm.NumParticipants),
+			fmt.Sprintf("%d", rm.NumPublishers),
+		)
+	}
+	return table
 }
 
 func listRooms(ctx context.Context, cmd *cli.Command) error {
@@ -735,16 +754,7 @@ func listRooms(ctx context.Context, cmd *cli.Command) error {
 	if cmd.Bool("json") {
 		util.PrintJSON(res)
 	} else {
-		table := util.CreateTable().Headers("RoomID", "Name", "Participants", "Publishers")
-		for _, rm := range res.Rooms {
-			table.Row(
-				rm.Sid,
-				rm.Name,
-				fmt.Sprintf("%d", rm.NumParticipants),
-				fmt.Sprintf("%d", rm.NumPublishers),
-			)
-		}
-		out.Result(table)
+		out.Result(roomTable(res.Rooms...))
 	}
 
 	return nil
@@ -779,8 +789,7 @@ func deleteRoom(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("deleted room %s", roomId)
-	return nil
+	return renderDone(cmd, fmt.Sprintf("deleted room %s", roomId), "deleted", "room", roomId)
 }
 
 func updateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
@@ -793,8 +802,10 @@ func updateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Status("Updated room metadata")
-	util.PrintJSON(res)
+	if !cmd.Bool("json") {
+		out.Status("Updated room metadata")
+	}
+	printOrJSON(cmd, func(rm *livekit.Room) { out.Result(roomTable(rm)) })(res)
 	return nil
 }
 
@@ -1092,6 +1103,10 @@ func listParticipants(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if cmd.Bool("json") {
+		util.PrintJSON(res)
+		return nil
+	}
 	for _, p := range res.Participants {
 		out.Resultf("%s (%s)\t tracks: %d\n", p.Identity, p.State.String(), len(p.Tracks))
 	}
@@ -1124,9 +1139,62 @@ func getParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	util.PrintJSON(res)
-
+	printOrJSON(cmd, func(p *livekit.ParticipantInfo) { out.Result(participantDetails(p)) })(res)
 	return nil
+}
+
+// participantDetails is what lk room participants get prints of a
+// participant: a line for each thing it has, then its tracks.
+func participantDetails(p *livekit.ParticipantInfo) string {
+	var b strings.Builder
+	line := func(label, value string) {
+		if value != "" {
+			fmt.Fprintf(&b, "%-12s %s\n", label+":", value)
+		}
+	}
+	line("Identity", p.Identity)
+	line("Name", p.Name)
+	line("ID", p.Sid)
+	line("State", strings.ToLower(p.State.String()))
+	line("Kind", strings.ToLower(p.Kind.String()))
+	if p.JoinedAt != 0 {
+		line("Joined", time.Unix(p.JoinedAt, 0).UTC().Format(time.RFC3339))
+	}
+	line("Metadata", p.Metadata)
+	for _, key := range slices.Sorted(maps.Keys(p.Attributes)) {
+		line("Attribute", key+"="+p.Attributes[key])
+	}
+	if perm := p.Permission; perm != nil {
+		var can []string
+		for _, c := range []struct {
+			ok   bool
+			name string
+		}{
+			{perm.CanPublish, "publish"},
+			{perm.CanSubscribe, "subscribe"},
+			{perm.CanPublishData, "publish data"},
+			{perm.CanUpdateMetadata, "update metadata"},
+			{perm.Hidden, "hidden"},
+		} {
+			if c.ok {
+				can = append(can, c.name)
+			}
+		}
+		line("Permissions", strings.Join(can, ", "))
+	}
+	if len(p.Tracks) == 0 {
+		line("Tracks", "none")
+		return strings.TrimRight(b.String(), "\n")
+	}
+	table := util.CreateTable().Headers("TrackID", "Name", "Type", "Source", "Muted")
+	for _, t := range p.Tracks {
+		muted := "no"
+		if t.Muted {
+			muted = "yes"
+		}
+		table.Row(t.Sid, t.Name, strings.ToLower(t.Type.String()), strings.ToLower(t.Source.String()), muted)
+	}
+	return b.String() + table.String()
 }
 
 func updateParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1160,13 +1228,15 @@ func updateParticipant(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	out.Status("updating participant...")
-	util.PrintJSON(req)
-	if _, err := roomClient.UpdateParticipant(ctx, req); err != nil {
+	res, err := roomClient.UpdateParticipant(ctx, req)
+	if err != nil {
 		return err
 	}
-	out.Status("participant updated.")
-
+	if cmd.Bool("json") {
+		util.PrintJSON(res)
+		return nil
+	}
+	out.Statusf("updated participant %s", identity)
 	return nil
 }
 
@@ -1181,9 +1251,7 @@ func removeParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("successfully removed participant %s", identity)
-
-	return nil
+	return renderDone(cmd, fmt.Sprintf("successfully removed participant %s", identity), "removed", "room", roomName, "identity", identity)
 }
 
 func forwardParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1202,9 +1270,8 @@ func forwardParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("successfully forwarded participant %s from %s to %s", identity, roomName, destinationRoomName)
-
-	return nil
+	return renderDone(cmd, fmt.Sprintf("successfully forwarded participant %s from %s to %s", identity, roomName, destinationRoomName),
+		"forwarded", "room", roomName, "identity", identity, "destinationRoom", destinationRoomName)
 }
 
 func moveParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1223,8 +1290,8 @@ func moveParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("successfully moved participant %s from %s to %s", identity, roomName, destinationRoomName)
-	return nil
+	return renderDone(cmd, fmt.Sprintf("successfully moved participant %s from %s to %s", identity, roomName, destinationRoomName),
+		"moved", "room", roomName, "identity", identity, "destinationRoom", destinationRoomName)
 }
 
 func muteTrack(ctx context.Context, cmd *cli.Command) error {
@@ -1234,7 +1301,7 @@ func muteTrack(ctx context.Context, cmd *cli.Command) error {
 	if trackSid == "" {
 		trackSid = cmd.Args().First()
 	}
-	_, err := roomClient.MutePublishedTrack(ctx, &livekit.MuteRoomTrackRequest{
+	res, err := roomClient.MutePublishedTrack(ctx, &livekit.MuteRoomTrackRequest{
 		Room:     roomName,
 		Identity: identity,
 		TrackSid: trackSid,
@@ -1247,6 +1314,10 @@ func muteTrack(ctx context.Context, cmd *cli.Command) error {
 	verb := "Muted"
 	if !muted {
 		verb = "Unmuted"
+	}
+	if cmd.Bool("json") {
+		util.PrintJSON(res)
+		return nil
 	}
 	out.Statusf("%s track [%s]", verb, trackSid)
 	return nil
@@ -1269,12 +1340,14 @@ func updateSubscriptions(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	verb := "Subscribed to"
+	verb, done := "Subscribed to", "subscribed"
 	if !subscribe {
-		verb = "Unsubscribed from"
+		verb, done = "Unsubscribed from", "unsubscribed"
 	}
-	out.Statusf("%s tracks %v", verb, trackSids)
-	return nil
+	if trackSids == nil {
+		trackSids = []string{}
+	}
+	return renderDone(cmd, fmt.Sprintf("%s tracks %v", verb, trackSids), done, "room", roomName, "identity", identity, "tracks", trackSids)
 }
 
 func sendData(ctx context.Context, cmd *cli.Command) error {
@@ -1300,8 +1373,7 @@ func sendData(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	out.Statusf("successfully sent data to room %s", roomName)
-	return nil
+	return renderDone(cmd, fmt.Sprintf("successfully sent data to room %s", roomName), "sent", "room", roomName)
 }
 
 func participantInfoFromFlags(c *cli.Command) (string, string) {

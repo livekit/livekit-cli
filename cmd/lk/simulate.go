@@ -166,7 +166,11 @@ var simulateTextCommand = &cli.Command{
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		return runSimulate(ctx, cmd, livekit.SimulationMode_SIMULATION_MODE_TEXT)
 	},
+	Flags: []cli.Flag{simulateRunJSONFlag},
 }
+
+// simulateRunJSONFlag is --json of the commands that run a simulation.
+var simulateRunJSONFlag = jsonFlagWithUsage("Print the finished run and its per-job chat contexts to stdout as JSON, as lk agent simulate export does, with the report of the run on stderr. The command still fails when scenarios fail.")
 
 // simulateAudioCommand inherits every flag on `simulate`: flags there are
 // persistent (cli.FlagBase.Local defaults to false), so they parse on either
@@ -183,6 +187,7 @@ var simulateAudioCommand = &cli.Command{
 		return runSimulate(ctx, cmd, livekit.SimulationMode_SIMULATION_MODE_AUDIO)
 	},
 	Flags: []cli.Flag{
+		simulateRunJSONFlag,
 		&cli.BoolFlag{
 			Name:  "background-noise",
 			Usage: "Mix ambient noise into the simulated user's audio",
@@ -532,7 +537,10 @@ type yamlScenario struct {
 }
 
 type simulateConfig struct {
-	ctx            context.Context
+	ctx context.Context
+	// jsonOutput is --json: the run prints its report on stderr, and the
+	// finished run on stdout, as lk agent simulate export prints it.
+	jsonOutput     bool
 	client         *lksdk.AgentSimulationClient
 	pc             *config.ProjectConfig
 	numSimulations int32
@@ -849,7 +857,9 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		simCfg.sipNumber = callFrom
 	}
 
-	if !isInteractive() {
+	// The TUI takes the terminal, so a run that prints JSON has none.
+	simCfg.jsonOutput = cmd.Bool("json")
+	if simCfg.jsonOutput || !isInteractive() {
 		return runSimulateCI(ctx, simCfg)
 	}
 	return runSimulateTUI(simCfg)

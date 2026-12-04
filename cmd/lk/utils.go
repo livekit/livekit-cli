@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -685,6 +686,54 @@ func int32Flag(cmd *cli.Command, name string) (int32, error) {
 		return 0, fmt.Errorf("%s must be at least %d", name, math.MinInt32)
 	}
 	return int32(v), nil
+}
+
+// addJSONFlag gives --json to the commands at paths under root, each a
+// space-separated path of names such as "inbound create". It is for commands
+// that print one result and predate --json: their actions print it with
+// printOrJSON or util.RenderAction. A path that names no command panics, at
+// start-up, so a renamed command can't lose the flag unnoticed.
+func addJSONFlag(root []*cli.Command, paths ...string) {
+	for _, path := range paths {
+		cmds, names := root, strings.Fields(path)
+		var c *cli.Command
+		for _, name := range names {
+			i := slices.IndexFunc(cmds, func(c *cli.Command) bool { return c.Name == name })
+			if i < 0 {
+				panic("addJSONFlag: no command " + path)
+			}
+			c, cmds = cmds[i], cmds[i].Commands
+		}
+		c.Flags = append(slices.Clone(c.Flags), jsonFlag)
+	}
+}
+
+// renderDone reports a change whose response has nothing to show, such as
+// a delete, a removal or a move: message, on stderr, or with --json an
+// object of the fields that name what changed, as pairs of a key and a
+// value, and done, which is true, such as {"room": "r", "deleted": true}.
+func renderDone(cmd *cli.Command, message, done string, fields ...any) error {
+	if !cmd.Bool("json") {
+		out.Status(message)
+		return nil
+	}
+	obj := map[string]any{done: true}
+	for i := 0; i+1 < len(fields); i += 2 {
+		obj[fields[i].(string)] = fields[i+1]
+	}
+	return util.PrintJSONTo(out.ResultWriter(), obj)
+}
+
+// printOrJSON returns the printer of a command's result: with --json the
+// result as JSON, otherwise print.
+func printOrJSON[R any](cmd *cli.Command, print func(R)) func(R) {
+	return func(r R) {
+		if cmd.Bool("json") {
+			util.PrintJSON(r)
+			return
+		}
+		print(r)
+	}
 }
 
 // requireYesIfCantAsk is the gate of a change that can't be undone, ahead of

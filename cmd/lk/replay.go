@@ -262,7 +262,7 @@ func exportReplay(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 

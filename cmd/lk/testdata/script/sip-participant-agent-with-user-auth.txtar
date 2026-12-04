@@ -10,6 +10,13 @@ exec lk --user-auth sip participant create --trunk ST_out --to +15550100 --room 
 stdout '^SIPCallID: SCL_1$'
 cmp stderr want-stderr
 
+# With --json, stdout is the call alone: the dispatch ID goes to stderr.
+respond POST http://two.test/twirp/livekit.AgentDispatchService/CreateDispatch 200 '{"id":"AD_1"}'
+exec lk --user-auth sip participant create --trunk ST_out --to +15550100 --room support --identity caller --agent-name bot --json
+stdout '^\{\n  "participantId":  ?"PA_1",'
+! stdout AgentDispatchID
+stderr '^AgentDispatchID: AD_1$'
+
 requests
 cmp stdout want-requests
 
@@ -34,6 +41,9 @@ users:
 Using user [dev@example.com] on [http://publicapi.test]
 Using project [two]
 -- want-requests --
+POST http://publicapi.test/v0/projects/p_2/tokens bearer=st_1 project=p_2
+POST http://two.test/twirp/livekit.AgentDispatchService/CreateDispatch apikey=APImint_p_2
+POST http://publicapi.test/v0/projects/p_2/sip/participants bearer=st_1 project=p_2
 POST http://publicapi.test/v0/projects/p_2/tokens bearer=st_1 project=p_2
 POST http://two.test/twirp/livekit.AgentDispatchService/CreateDispatch apikey=APImint_p_2
 POST http://publicapi.test/v0/projects/p_2/sip/participants bearer=st_1 project=p_2

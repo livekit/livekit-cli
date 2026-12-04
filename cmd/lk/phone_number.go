@@ -608,12 +608,13 @@ func releasePhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if len(ids) > 0 {
-		out.Resultf("Successfully released %s by ID: %s\n", phoneNumbersCount(len(ids)), strings.Join(ids, ", "))
-	} else {
-		out.Resultf("Successfully released %s: %s\n", phoneNumbersCount(len(phoneNumbers)), strings.Join(phoneNumbers, ", "))
+		return renderDone(cmd,
+			fmt.Sprintf("Successfully released %s by ID: %s", phoneNumbersCount(len(ids)), strings.Join(ids, ", ")),
+			"released", "ids", ids)
 	}
-
-	return nil
+	return renderDone(cmd,
+		fmt.Sprintf("Successfully released %s: %s", phoneNumbersCount(len(phoneNumbers)), strings.Join(phoneNumbers, ", ")),
+		"released", "numbers", phoneNumbers)
 }
 
 // phoneNumbersCount is n with the noun, such as "1 phone number".

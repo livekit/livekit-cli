@@ -706,7 +706,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPInboundTrunkID(info)
+		printOrJSON(cmd, printSIPInboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -743,7 +743,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPInboundTrunkID(info)
+	printOrJSON(cmd, printSIPInboundTrunkID)(info)
 	return err
 }
 
@@ -831,7 +831,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPOutboundTrunkID(info)
+		printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -886,7 +886,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPOutboundTrunkID(info)
+	printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 	return err
 }
 
@@ -1091,15 +1091,17 @@ func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+	const key = "sipTrunkId"
+	return forEachIDResult(cmd, func(id string) (map[string]any, error) {
 		info, err := cli.DeleteSIPTrunk(ctx, &livekit.DeleteSIPTrunkRequest{
 			SipTrunkId: id,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
-		return nil
+		return map[string]any{key: info.GetSipTrunkId(), "deleted": true}, nil
+	}, func(deleted map[string]any) {
+		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(fmt.Sprint(deleted[key])))
 	})
 }
 
@@ -1198,7 +1200,7 @@ func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
+	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printOrJSON(cmd, printSIPDispatchRuleID))
 }
 
 func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
@@ -1232,7 +1234,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPDispatchRuleID(info)
+		printOrJSON(cmd, printSIPDispatchRuleID)(info)
 		return err
 	}
 	// Update from flags
@@ -1300,7 +1302,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPDispatchRuleID(info)
+	printOrJSON(cmd, printSIPDispatchRuleID)(info)
 	return err
 }
 
@@ -1372,15 +1374,17 @@ func deleteSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+	const key = "sipDispatchRuleId"
+	return forEachIDResult(cmd, func(id string) (map[string]any, error) {
 		info, err := cli.DeleteSIPDispatchRule(ctx, &livekit.DeleteSIPDispatchRuleRequest{
 			SipDispatchRuleId: id,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(info.GetSipDispatchRuleId()))
-		return nil
+		return map[string]any{key: info.GetSipDispatchRuleId(), "deleted": true}, nil
+	}, func(deleted map[string]any) {
+		out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(fmt.Sprint(deleted[key])))
 	})
 }
 
@@ -1513,7 +1517,12 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 				return nil, fmt.Errorf("failed to dispatch agent %q to room %q: %w", dreq.AgentName, dreq.Room, err)
 			}
 			dispatchID = info.Id
-			out.Resultf("AgentDispatchID: %v\n", dispatchID)
+			// With --json, stdout is the call alone.
+			if cmd.Bool("json") {
+				out.Statusf("AgentDispatchID: %v", dispatchID)
+			} else {
+				out.Resultf("AgentDispatchID: %v\n", dispatchID)
+			}
 		}
 
 		// CreateSIPParticipant will wait for LiveKit Participant to be created and that can take some time.
@@ -1538,8 +1547,13 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 			if msg == "" {
 				msg = e.Code.ShortName()
 			}
-			out.Resultf("SIPStatusCode: %d\n", e.Code)
-			out.Resultf("SIPStatus: %s\n", msg)
+			if cmd.Bool("json") {
+				out.Warnf("SIPStatusCode: %d", e.Code)
+				out.Warnf("SIPStatus: %s", msg)
+			} else {
+				out.Resultf("SIPStatusCode: %d\n", e.Code)
+				out.Resultf("SIPStatus: %s\n", msg)
+			}
 		}
 		if err != nil && dispatchID != "" {
 			err = fmt.Errorf("SIP call failed (agent dispatch %s in room %q was created): %w", dispatchID, req.RoomName, err)
@@ -1581,7 +1595,7 @@ func createSIPParticipantLegacy(ctx context.Context, cmd *cli.Command) error {
 		defer cancel()
 
 		return cli.CreateSIPParticipant(ctx, req)
-	}, printSIPParticipantInfo)
+	}, printOrJSON(cmd, printSIPParticipantInfo))
 }
 
 func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1606,7 +1620,8 @@ func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return nil
+	return renderDone(cmd, fmt.Sprintf("Transferred participant %s of room %s to %s", identity, roomName, to),
+		"transferred", "room", roomName, "identity", identity, "to", to)
 }
 
 func printSIPParticipantInfo(info *livekit.SIPParticipantInfo) {

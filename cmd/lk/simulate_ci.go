@@ -71,7 +71,13 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Setup ---
 
-	report := newSimLog(out.ResultWriter(), out.StatusWriter())
+	// With --json, stdout is the finished run alone, so the report goes to
+	// stderr with the rest of what lk says about the run.
+	reportOut := out.ResultWriter()
+	if config.jsonOutput {
+		reportOut = out.StatusWriter()
+	}
+	report := newSimLog(reportOut, out.StatusWriter())
 	report.BeginSetup()
 
 	for _, w := range config.warnings {
@@ -174,6 +180,12 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 				brokenAgent = true
 				report.BrokenAgent()
 				cancelSimulationRun(config.client, config.pc.ProjectId, runID)
+				// The snapshot that showed the agent broken is of a run still
+				// under way. The report and the JSON are of the run as the
+				// cancel left it.
+				run = awaitTerminalRun(ctx, run, simulationCancelWait, simulationPollInterval, func(ctx context.Context) (*livekit.SimulationRun, error) {
+					return getSimulationRun(ctx, config.client, runID, config.pc.ProjectId)
+				})
 				runFinished = true
 				break
 			}
@@ -195,7 +207,7 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Results ---
 
-	if !out.Interactive() {
+	if config.jsonOutput || !out.Interactive() {
 		report.Results(run, agent)
 	} else {
 		// A terminal is watching; we just couldn't open the TUI (e.g. stdin
@@ -220,7 +232,45 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 		out.Statusf("Dashboard:  %s", url)
 	}
 
+	if config.jsonOutput {
+		// As lk agent simulate export does, print a run that has ended or
+		// nothing: a run cancelled here may not have ended in time.
+		if !isTerminalRunStatus(run.GetStatus()) {
+			return fmt.Errorf("simulation run %s was cancelled and hadn't ended after %s, so it isn't printed; when it has, print it with %s",
+				runID, simulationCancelWait, exportCommandHint(runID))
+		}
+		if err := writeSimulationRunJSON(out.ResultWriter(), run); err != nil {
+			return err
+		}
+	}
 	return runFailureError(run)
+}
+
+// simulationCancelWait is how long lk waits for a run it cancelled to end.
+const simulationCancelWait = 15 * time.Second
+
+// awaitTerminalRun fetches a run every interval until it has ended, and
+// returns it. After wait, or when ctx ends, it returns the newest snapshot it
+// has, which is last if no fetch succeeded.
+func awaitTerminalRun(ctx context.Context, last *livekit.SimulationRun, wait, interval time.Duration, fetch func(context.Context) (*livekit.SimulationRun, error)) *livekit.SimulationRun {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		fetchCtx, fetchCancel := context.WithTimeout(ctx, simulationAPITimeout)
+		run, err := fetch(fetchCtx)
+		fetchCancel()
+		if err == nil && run != nil {
+			last = run
+			if isTerminalRunStatus(run.GetStatus()) {
+				return last
+			}
+		}
+		select {
+		case <-time.After(interval):
+		case <-ctx.Done():
+			return last
+		}
+	}
 }
 
 // runFailureError converts a terminal run's failures into the CI exit error;
