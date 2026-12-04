@@ -98,6 +98,9 @@ func TestAgentEmbedPrintsTheScriptTag(t *testing.T) {
 	assert.True(t, strings.HasSuffix(stdout, snippet+"\n"), "stdout ends with the script tag: %q", stdout)
 	assert.Equal(t, "Paste this script tag into a page on an allowed origin:\n", stderr)
 
+	stdout, _ = renderAgentEmbed(t, false, oapi.LivekitPublicapiAgentsV1AgentEmbed{AgentId: ptr("CA_1"), Snippet: ptr("<script\n\x1b[2J></script>")})
+	assert.True(t, strings.HasSuffix(stdout, "<script\n[2J></script>\n"), "the script tag keeps its newlines and loses its control characters: %q", stdout)
+
 	stdout, stderr = renderAgentEmbed(t, false, oapi.LivekitPublicapiAgentsV1AgentEmbed{AgentId: ptr("CA_1"), Snippet: ptr("")})
 	assert.NotContains(t, stdout, "script")
 	assert.Empty(t, stderr)

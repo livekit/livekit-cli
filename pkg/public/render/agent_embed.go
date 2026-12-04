@@ -46,7 +46,8 @@ func yesOrNo(b *bool) string {
 // AgentEmbed prints the web widget settings of an agent: as JSON, as the API
 // sends them, or one setting to a line, as SessionLabelSettings prints its
 // settings. After them comes the script tag that loads the widget, which the
-// API sends only when the widget can load.
+// API sends only when the widget can load. The tag keeps its newlines and
+// loses its control characters, as every other string from the API does.
 func AgentEmbed(p *util.Printer, asJSON bool, e oapi.LivekitPublicapiAgentsV1AgentEmbed) error {
 	if asJSON {
 		return util.PrintJSONTo(p.ResultWriter(), e)
@@ -64,7 +65,7 @@ func AgentEmbed(p *util.Printer, asJSON bool, e oapi.LivekitPublicapiAgentsV1Age
 	p.Resultf("Updated:         %s\n", util.FormatTime(e.UpdatedAt))
 	if snippet := util.Deref(e.Snippet); snippet != "" {
 		p.Status("Paste this script tag into a page on an allowed origin:")
-		p.Result(snippet)
+		p.Result(StripControls(snippet))
 	}
 	return nil
 }
