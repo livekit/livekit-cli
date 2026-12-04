@@ -219,11 +219,15 @@ func removeProjectMember(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	// A run that can't ask stops here, before any request.
+	if err := requireYesIfCantAsk(cmd, memberRemovalRefusal(userID, "the project", projectRemovalScope)); err != nil {
+		return err
+	}
 	projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
 	if err != nil {
 		return err
 	}
-	numKeys, err := removeMember(ctx, cmd, userID, projectRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
+	numKeys, err := removeMember(ctx, cmd, userID, "the project", projectRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
 		return client.RemoveProjectMember(ctx, projectID, userID, confirmedNumKeys)
 	})
 	if err != nil {

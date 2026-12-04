@@ -35,14 +35,38 @@ const maxKeyConfirmations = 2
 // workspace, so the Public API removes the member from all of it.
 const projectRemovalScope = "Unless the project is private, this removes them from its whole workspace and every project in it."
 
-// removeMember removes userID with remove, which also deletes the API keys
-// they own, and returns how many it deleted. remove is called with
-// confirmedNumKeys 0 first. If the member owns keys, the Public API refuses
-// with their number; once the user confirms it (or passed --yes), remove is
-// called again with that number. A removal that would leave a project without
-// an API key is refused without asking. scope, if set, is shown with the
-// confirmation.
-func removeMember(ctx context.Context, cmd *cli.Command, userID, scope string, remove func(confirmedNumKeys uint32) (uint32, error)) (uint32, error) {
+// workspaceRemovalScope tells the user how far a workspace member removal
+// reaches.
+const workspaceRemovalScope = "This removes them from every project in the workspace."
+
+// memberRemovalRefusal says what removing userID from from ("the project" or
+// "the workspace") does, for a run that can't ask and has no --yes. lk
+// learns how many API keys the member owns only by trying to remove them,
+// and a member who owns none is removed by that try, so a run that can't ask
+// stops before it, and the refusal can't count the keys.
+func memberRemovalRefusal(userID, from, scope string) string {
+	refusal := fmt.Sprintf("this removes %s from %s and deletes any API keys they own, which can't be undone", userID, from)
+	if scope != "" {
+		refusal += "; " + strings.ToLower(scope[:1]) + strings.TrimSuffix(scope[1:], ".")
+	}
+	return refusal
+}
+
+// removeMember removes userID from from ("the project" or "the workspace")
+// with remove, which also deletes the API keys they own, and returns how
+// many it deleted. The user agrees to the removal first (or passed --yes):
+// remove is then called with confirmedNumKeys 0. If the member owns keys,
+// the Public API refuses with their number; once the user confirms it too,
+// remove is called again with that number. A removal that would leave a
+// project without an API key is refused without asking about keys. scope
+// says how far the removal reaches, and is shown with both questions.
+func removeMember(ctx context.Context, cmd *cli.Command, userID, from, scope string, remove func(confirmedNumKeys uint32) (uint32, error)) (uint32, error) {
+	if err := confirmAction(ctx, cmd.Bool("yes"),
+		fmt.Sprintf("Remove %s from %s?", userID, from),
+		strings.TrimSpace(scope+" Any API keys they own are deleted, and anything using them stops working."),
+		memberRemovalRefusal(userID, from, scope)); err != nil {
+		return 0, err
+	}
 	var confirmed uint32
 	for asked := 0; ; asked++ {
 		numKeys, err := remove(confirmed)

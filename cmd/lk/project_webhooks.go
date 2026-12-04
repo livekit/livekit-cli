@@ -240,8 +240,9 @@ func deleteProjectWebhook(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete webhook %s? It will stop receiving events.", webhookID)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete webhook %s? It will stop receiving events.", webhookID),
+		fmt.Sprintf("this deletes webhook %s, which stops receiving events", webhookID)); err != nil {
+		return err
 	}
 	if err := client.DeleteWebhook(ctx, projectID, webhookID); err != nil {
 		return cloudOnlyAPIError(err)

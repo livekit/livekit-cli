@@ -361,8 +361,9 @@ func deleteAgentBuilderAgent(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete Agent Builder agent %s, with its versions and its deployment?", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete Agent Builder agent %s, with its versions and its deployment?", id),
+		fmt.Sprintf("this deletes Agent Builder agent %s, with its versions and its deployment", id)); err != nil {
+		return err
 	}
 	if err := client.DeleteAgentBuilderAgent(ctx, projectID, id); err != nil {
 		return cloudOnlyAPIError(err)

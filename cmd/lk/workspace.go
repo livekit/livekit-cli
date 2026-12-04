@@ -16,10 +16,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v3/pkg/config"
@@ -349,8 +347,9 @@ func deleteWorkspace(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete workspace %s? This cannot be undone.", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete workspace %s? This cannot be undone.", id),
+		fmt.Sprintf("this deletes workspace %s, which can't be undone", id)); err != nil {
+		return err
 	}
 	if err := client.DeleteWorkspace(ctx, id); err != nil {
 		return cloudOnlyAPIError(err)
@@ -442,8 +441,9 @@ func deleteWorkspaceProject(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", projectID)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", projectID),
+		fmt.Sprintf("this deletes project %s, which can't be undone", projectID)); err != nil {
+		return err
 	}
 	if err := client.DeleteWorkspaceProject(ctx, wsID, projectID); err != nil {
 		return cloudOnlyAPIError(err)
@@ -501,15 +501,22 @@ func updateWorkspaceMember(ctx context.Context, cmd *cli.Command) error {
 }
 
 func deleteWorkspaceMember(ctx context.Context, cmd *cli.Command) error {
-	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
-	if err != nil {
+	if err := requireUserAuth(cmd); err != nil {
 		return err
 	}
 	userID, err := argN(cmd, 0, "user ID")
 	if err != nil {
 		return err
 	}
-	numKeys, err := removeMember(ctx, cmd, userID, "", func(confirmedNumKeys uint32) (uint32, error) {
+	// A run that can't ask stops here, before any request.
+	if err := requireYesIfCantAsk(cmd, memberRemovalRefusal(userID, "the workspace", workspaceRemovalScope)); err != nil {
+		return err
+	}
+	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
+	if err != nil {
+		return err
+	}
+	numKeys, err := removeMember(ctx, cmd, userID, "the workspace", workspaceRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
 		return client.DeleteWorkspaceMember(ctx, wsID, userID, confirmedNumKeys)
 	})
 	if err != nil {
@@ -612,19 +619,10 @@ func answerWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-// confirmDestroy prompts for confirmation of a destructive action, honoring
-// --yes / non-interactive mode (which auto-confirm).
-func confirmDestroy(ctx context.Context, cmd *cli.Command, prompt string) bool {
-	if SkipPrompts(cmd) {
-		return true
-	}
-	confirm := false
-	if err := huh.NewForm(huh.NewGroup(util.Confirm().
-		Title(prompt).
-		Value(&confirm).
-		WithTheme(util.FormTheme()))).
-		RunWithContext(ctx); err != nil {
-		return false
-	}
-	return confirm
+// confirmDestroy asks the user to agree to deleting something for good, with
+// prompt as the question. --yes agrees without asking. A run that can't ask
+// fails with refusal, which says what would be deleted, and tells the user
+// to pass --yes (see confirmAction).
+func confirmDestroy(ctx context.Context, cmd *cli.Command, prompt, refusal string) error {
+	return confirmAction(ctx, cmd.Bool("yes"), prompt, "", refusal)
 }
