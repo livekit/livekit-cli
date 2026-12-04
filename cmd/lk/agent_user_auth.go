@@ -433,12 +433,16 @@ func (a *userAuthAgentAPI) CreateAgent(ctx context.Context, source fs.FS, secret
 	if len(regions) != 1 {
 		return nil, fmt.Errorf("an agent is created in one region, not %d", len(regions))
 	}
+	tarball, err := sourceTarball(source, excludeFiles)
+	if err != nil {
+		return nil, err
+	}
 	agentID, err := a.client.CreateAgent(ctx, a.projectID, regions[0], secrets)
 	if err != nil {
 		return nil, interruptedError(ctx, deployError(err, "", secrets), "interrupted before the build started: "+
 			"nothing was built or deployed, and the agent may have been created: run `lk agent list` to check")
 	}
-	info, err := a.deploy(ctx, agentID, source, nil, attributes, "", excludeFiles, buildLog)
+	info, err := a.deploy(ctx, agentID, tarball, nil, attributes, "", buildLog)
 	if err != nil {
 		return nil, &agentCreatedError{agentID: agentID, err: err}
 	}
@@ -462,16 +466,32 @@ func (e *agentCreatedError) Unwrap() error { return e.err }
 // "", through AgentService, which a WRITE member may call; with secrets, it
 // needs a project admin.
 func (a *userAuthAgentAPI) DeployAgentV2(ctx context.Context, agentID string, source fs.FS, secrets []*livekit.AgentSecret, attributes map[string]string, deployment string, excludeFiles []string, buildLog io.Writer) error {
-	_, err := a.deploy(ctx, agentID, source, secrets, attributes, deployment, excludeFiles, buildLog)
+	tarball, err := sourceTarball(source, excludeFiles)
+	if err != nil {
+		return err
+	}
+	_, err = a.deploy(ctx, agentID, tarball, secrets, attributes, deployment, buildLog)
 	return err
 }
 
-// deploy deploys source to deployment of the agent agentID, as cloud
-// agents' DeployAgentV2 does: it sets secrets and starts the deploy with
-// DeployAgent, uploads source as a tarball without excludeFiles, starts the
-// build with StartAgentBuild, and follows it with awaitBuild. It returns the
-// agent once the build succeeds.
-func (a *userAuthAgentAPI) deploy(ctx context.Context, agentID string, source fs.FS, secrets []*livekit.AgentSecret, attributes map[string]string, deployment string, excludeFiles []string, w io.Writer) (*livekit.AgentInfo, error) {
+// sourceTarball is source without excludeFiles, as the tarball that cloud
+// agents builds. CreateAgent and DeployAgentV2 make it before their first
+// request, so that a source that lk can't archive leaves no agent, and no
+// version, that has no source.
+func sourceTarball(source fs.FS, excludeFiles []string) (*bytes.Buffer, error) {
+	var tarball bytes.Buffer
+	if err := cloudagents.CreateSourceTarball(source, excludeFiles, &tarball); err != nil {
+		return nil, fmt.Errorf("failed to sanitize source: %w", err)
+	}
+	return &tarball, nil
+}
+
+// deploy deploys tarball, an agent's source, to deployment of the agent
+// agentID, as cloud agents' DeployAgentV2 does: it sets secrets and starts
+// the deploy with DeployAgent, uploads tarball, starts the build with
+// StartAgentBuild, and follows it with awaitBuild. It returns the agent once
+// the build succeeds.
+func (a *userAuthAgentAPI) deploy(ctx context.Context, agentID string, tarball *bytes.Buffer, secrets []*livekit.AgentSecret, attributes map[string]string, deployment string, w io.Writer) (*livekit.AgentInfo, error) {
 	// lk reads an error that is a done ctx's as a build that continues on
 	// LiveKit Cloud, which isn't so until StartAgentBuild has queued the
 	// build. Until then, interruptedError says what the deploy left behind.
@@ -480,11 +500,7 @@ func (a *userAuthAgentAPI) deploy(ctx context.Context, agentID string, source fs
 		return nil, interruptedError(ctx, deployError(err, agentID, secrets), "interrupted before the build started: "+
 			"no version was built or deployed, but the secrets this deploy sent may be set, and the agent's status may show Building")
 	}
-	var tarball bytes.Buffer
-	if err := cloudagents.CreateSourceTarball(source, excludeFiles, &tarball); err != nil {
-		return nil, fmt.Errorf("failed to sanitize source: %w", err)
-	}
-	if err := cloudagents.MultipartUpload(d.UploadURL, d.UploadFields, &tarball); err != nil {
+	if err := cloudagents.MultipartUpload(d.UploadURL, d.UploadFields, tarball); err != nil {
 		return nil, fmt.Errorf("multipart upload failed: %w", err)
 	}
 	// DeployAgent has already set the secrets, and cloud agents shows the
