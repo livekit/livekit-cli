@@ -21,14 +21,18 @@ import (
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 )
 
-// embedTheme is a theme of the web widget without the enum's EMBED_THEME_
-// prefix and in lowercase, as lk agent embed update takes it, such as dark,
-// or a dash when it is unknown.
+// EmbedThemePrefix is the prefix of each value of the web widget's theme
+// enum. lk prints and takes a theme without it.
+const EmbedThemePrefix = "EMBED_THEME_"
+
+// embedTheme is a theme of the web widget without EmbedThemePrefix and in
+// lowercase, as lk agent embed update takes it, such as dark, or a dash when
+// it is unknown.
 func embedTheme(t *oapi.LivekitPublicapiAgentsV1EmbedTheme) string {
 	if t == nil || *t == "" || *t == oapi.EMBEDTHEMEUNSPECIFIED {
 		return "-"
 	}
-	return strings.ToLower(strings.TrimPrefix(string(*t), "EMBED_THEME_"))
+	return strings.ToLower(strings.TrimPrefix(string(*t), EmbedThemePrefix))
 }
 
 // yesOrNo renders a setting that is on or off.

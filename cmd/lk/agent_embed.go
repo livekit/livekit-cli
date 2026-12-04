@@ -27,8 +27,6 @@ import (
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 )
 
-const embedThemePrefix = "EMBED_THEME_"
-
 // embedBoolSettings maps each boolean flag of lk agent embed update to the
 // field it sets. A flag is sent only when given, so --chat=false turns the
 // setting off and leaving the flag out keeps its value.
@@ -227,7 +225,7 @@ func embedUpdateFromFlags(cmd *cli.Command) (oapi.AgentServiceUpdateAgentEmbedJS
 // (EMBED_THEME_DARK).
 func parseEmbedTheme(v string) (oapi.LivekitPublicapiAgentsV1EmbedTheme, error) {
 	name := strings.ToUpper(strings.TrimSpace(v))
-	theme := oapi.LivekitPublicapiAgentsV1EmbedTheme(embedThemePrefix + strings.TrimPrefix(name, embedThemePrefix))
+	theme := oapi.LivekitPublicapiAgentsV1EmbedTheme(render.EmbedThemePrefix + strings.TrimPrefix(name, render.EmbedThemePrefix))
 	if !theme.Valid() || theme == oapi.EMBEDTHEMEUNSPECIFIED {
 		return "", fmt.Errorf("unknown theme %q: pass system, light or dark", v)
 	}
