@@ -18,7 +18,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -326,21 +325,12 @@ func TestAgentWrites(t *testing.T) {
 			method: http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:rollback", body: `{"version":"v1"}`,
 		},
 		"promote": {
-			call: func(c *Client) error {
-				version, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "")
-				if version != "v2" {
-					return fmt.Errorf("version %q", version)
-				}
-				return err
-			},
+			call:     func(c *Client) error { return c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "") },
 			response: `{"version":"v2"}`,
 			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"sourceDeployment":"staging"}`,
 		},
 		"promote to a deployment": {
-			call: func(c *Client) error {
-				_, err := c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "canary")
-				return err
-			},
+			call:     func(c *Client) error { return c.PromoteAgent(ctx, "p_1", "CA_1", "staging", "canary") },
 			response: `{"version":"v2"}`,
 			method:   http.MethodPost, path: "/v0/projects/p_1/agents/CA_1:promote", body: `{"sourceDeployment":"staging","targetDeployment":"canary"}`,
 		},
@@ -453,10 +443,4 @@ func TestAgentBuilderID(t *testing.T) {
 
 	assert.Empty(t, AgentBuilderID(&APIError{Status: http.StatusBadRequest, Message: "agent is an Agent Builder agent, which the API can't restart"}))
 	assert.Empty(t, AgentBuilderID(&APIError{Status: http.StatusNotFound, Message: "agent not found"}))
-}
-
-func TestPromoteAgentMissingVersion(t *testing.T) {
-	c, _ := telephonyServer(t, http.StatusOK, `{}`)
-	_, err := c.PromoteAgent(context.Background(), "p_1", "CA_1", "staging", "")
-	require.EqualError(t, err, "unexpected response from server: missing version")
 }

@@ -237,24 +237,18 @@ func (c *Client) RollbackAgent(ctx context.Context, projectID, agentID, version 
 
 // PromoteAgent points the deployment target of the project's cloud agent
 // agentID, production when target is "", at the version that the deployment
-// source runs, and returns that version. The API refuses production as the
-// source, and one deployment as both.
-func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, source, target string) (string, error) {
+// source runs. The API refuses production as the source, and one deployment
+// as both.
+func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, source, target string) error {
 	body := oapi.AgentServicePromoteAgentJSONRequestBody{SourceDeployment: &source}
 	if target != "" {
 		body.TargetDeployment = &target
 	}
 	resp, err := c.gen.AgentServicePromoteAgentWithResponse(ctx, projectID, agentID, body)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if resp.StatusCode() != http.StatusOK {
-		return "", responseError(resp.StatusCode(), resp.Body)
-	}
-	if resp.JSON200 == nil || resp.JSON200.Version == nil {
-		return "", errors.New("unexpected response from server: missing version")
-	}
-	return *resp.JSON200.Version, nil
+	return okOrError(resp.StatusCode(), resp.Body)
 }
 
 // DeleteAgent deletes the project's cloud agent agentID, or only its

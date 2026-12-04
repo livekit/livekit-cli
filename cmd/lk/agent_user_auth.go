@@ -333,7 +333,7 @@ func (a *userAuthAgentAPI) RollbackAgent(ctx context.Context, req *livekit.Rollb
 // PromoteAgent makes dstDeployment, production when "", run the version that
 // srcDeployment runs, through AgentService, which a WRITE member may call.
 func (a *userAuthAgentAPI) PromoteAgent(ctx context.Context, agentID, srcDeployment, dstDeployment string) error {
-	if _, err := a.client.PromoteAgent(ctx, a.projectID, agentID, srcDeployment, dstDeployment); err != nil {
+	if err := a.client.PromoteAgent(ctx, a.projectID, agentID, srcDeployment, dstDeployment); err != nil {
 		return agentWriteError(err, agentID, projectWriter, builderDeployVersion)
 	}
 	return nil
