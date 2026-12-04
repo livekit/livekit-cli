@@ -118,6 +118,8 @@ lk project add --url <url> --api-key <key> --api-secret <secret> <project_name>
 
 Before 3.0, API keys were the default and signing in was behind `--user-auth`. See the [migration guide](https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/).
 
+`lk analytics` now runs only as a signed-in user. Reading sessions with an API key (`lk analytics --experimental session list` and `get`) is gone, along with `session list --page`: sign in, and page with `--cursor`. `--experimental` is still accepted and does nothing.
+
 ## Bootstrapping an application
 
 The LiveKit CLI can help you bootstrap applications from a number of convenient template repositories, using your project credentials to set up required environment variables and other configuration automatically. To create an application from a template, run the following:

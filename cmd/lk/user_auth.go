@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,15 +116,28 @@ func withoutAPIKeyHint(cmd *cli.Command) string {
 	return fmt.Sprintf("it runs with one here because %s; pass --user-auth to run as the signed-in user", d.reason)
 }
 
-// requireExperimentalUnlessUserAuth is the Before of a command whose API-key
-// implementation is experimental and deprecated but whose user-auth one is
-// not: with an API key it requires --experimental. The error leads with
-// signing in, the path to take.
-func requireExperimentalUnlessUserAuth(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	if !userAuthEnabled(cmd) && !cmd.Bool("experimental") {
-		return ctx, fmt.Errorf("this command runs as a signed-in user: %s (or pass --experimental for the deprecated API-key path)", withoutAPIKeyHint(cmd))
+// requireUserAuthToRun is the Before of a group whose commands all run only
+// as a signed-in user: with an API key each of them says so (see
+// requireUserAuth) before its action runs. A group with no action of its own
+// is let through to print its help.
+func requireUserAuthToRun(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if userAuthEnabled(cmd) {
+		return ctx, nil
 	}
-	return ctx, nil
+	leaf := cmd
+	for _, arg := range cmd.Args().Slice() {
+		sub := leaf.Command(arg)
+		if sub == nil {
+			break
+		}
+		leaf = sub
+	}
+	// urfave gives every command a help subcommand, which doesn't make it a
+	// group.
+	if slices.ContainsFunc(leaf.Commands, func(c *cli.Command) bool { return c.Name != "help" }) {
+		return ctx, nil
+	}
+	return ctx, requireUserAuth(cmd)
 }
 
 // userAuthOnly is the Metadata of a command that only a signed-in user can
