@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
@@ -209,4 +210,127 @@ func (c *Client) GetAgentClientSettings(ctx context.Context, projectID string) (
 		return nil, fmt.Errorf("unexpected response from server: %w", err)
 	}
 	return settings, nil
+}
+
+// RestartAgent restarts the project's cloud agent agentID. It keeps its
+// version and its secrets.
+func (c *Client) RestartAgent(ctx context.Context, projectID, agentID string) error {
+	resp, err := c.gen.AgentServiceRestartAgentWithResponse(ctx, projectID, agentID)
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// RollbackAgent points the production deployment of the project's cloud
+// agent agentID at version, which the API requires. A version the agent
+// doesn't have is NotFound, and one whose build didn't succeed is
+// FailedPrecondition.
+func (c *Client) RollbackAgent(ctx context.Context, projectID, agentID, version string) error {
+	resp, err := c.gen.AgentServiceRollbackAgentWithResponse(ctx, projectID, agentID,
+		oapi.AgentServiceRollbackAgentJSONRequestBody{Version: &version})
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// PromoteAgent points the deployment target of the project's cloud agent
+// agentID, production when target is "", at the version that the deployment
+// source runs. The API refuses production as the source, and one deployment
+// as both.
+func (c *Client) PromoteAgent(ctx context.Context, projectID, agentID, source, target string) error {
+	body := oapi.AgentServicePromoteAgentJSONRequestBody{SourceDeployment: &source}
+	if target != "" {
+		body.TargetDeployment = &target
+	}
+	resp, err := c.gen.AgentServicePromoteAgentWithResponse(ctx, projectID, agentID, body)
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// DeleteAgent deletes the project's cloud agent agentID, or only its
+// deployment when deployment is set.
+func (c *Client) DeleteAgent(ctx context.Context, projectID, agentID, deployment string) error {
+	params := &oapi.AgentServiceDeleteAgentParams{}
+	if deployment != "" {
+		params.Deployment = &deployment
+	}
+	resp, err := c.gen.AgentServiceDeleteAgentWithResponse(ctx, projectID, agentID, params)
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// UpdateAgentSecrets sets the name, value and kind of each secret in set,
+// and removes the secrets named in remove, on the project's cloud agent
+// agentID. The agent's other secrets keep their values. A request the API
+// finds invalid is InvalidArgument, with a FieldViolation for each problem.
+func (c *Client) UpdateAgentSecrets(ctx context.Context, projectID, agentID string, set []*livekit.AgentSecret, remove []string) error {
+	body := oapi.AgentServiceUpdateAgentSecretsJSONRequestBody{Set: secretValues(set)}
+	if len(remove) > 0 {
+		body.Remove = &remove
+	}
+	resp, err := c.gen.AgentServiceUpdateAgentSecretsWithResponse(ctx, projectID, agentID, body)
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// ReplaceAgentSecrets sets the secrets in set on the project's cloud agent
+// agentID, and removes each of the agent's secrets that set doesn't name.
+// The API refuses a set that would leave the agent no secret: an empty one,
+// or one with only names that LiveKit Cloud sets on each agent itself. A
+// request that fails can have removed some of the secrets and kept the
+// others: the same request again finishes it.
+func (c *Client) ReplaceAgentSecrets(ctx context.Context, projectID, agentID string, set []*livekit.AgentSecret) error {
+	overwrite := true
+	resp, err := c.gen.AgentServiceUpdateAgentSecretsWithResponse(ctx, projectID, agentID,
+		oapi.AgentServiceUpdateAgentSecretsJSONRequestBody{Set: secretValues(set), Overwrite: &overwrite})
+	if err != nil {
+		return err
+	}
+	return okOrError(resp.StatusCode(), resp.Body)
+}
+
+// secretValues returns secrets as the API takes them, or nil for none.
+func secretValues(secrets []*livekit.AgentSecret) *[]oapi.LivekitPublicapiAgentsV1AgentSecretValue {
+	if len(secrets) == 0 {
+		return nil
+	}
+	values := make([]oapi.LivekitPublicapiAgentsV1AgentSecretValue, len(secrets))
+	for i, secret := range secrets {
+		kind := oapi.LivekitAgentSecretKind(secret.GetKind().String())
+		values[i] = oapi.LivekitPublicapiAgentsV1AgentSecretValue{Name: &secret.Name, Value: &secret.Value, Kind: &kind}
+	}
+	return &values
+}
+
+// agentBuilderAgent starts the message of AgentService's FailedPrecondition
+// for a write that an Agent Builder agent refuses.
+const agentBuilderAgent = "agent is an Agent Builder agent"
+
+// IsAgentBuilderAgent reports whether err is AgentService's refusal of a
+// write to an Agent Builder agent, which Agent Builder manages itself.
+func IsAgentBuilderAgent(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && strings.HasPrefix(apiErr.Message, agentBuilderAgent)
+}
+
+// AgentBuilderID returns the ID of the Agent Builder agent that err, an
+// IsAgentBuilderAgent refusal, names in its google.rpc.ResourceInfo detail,
+// or "" when it names none.
+func AgentBuilderID(err error) string {
+	var info struct {
+		ResourceType string `json:"resourceType"`
+		ResourceName string `json:"resourceName"`
+	}
+	if !IsAgentBuilderAgent(err) || !errorDetail(err, "google.rpc.ResourceInfo", &info) || info.ResourceType != "Agent Builder agent" {
+		return ""
+	}
+	return info.ResourceName
 }

@@ -1499,6 +1499,30 @@ func (e LivekitPublicapiAgentsV1AgentStatus) Valid() bool {
 	}
 }
 
+// Defines values for LivekitPublicapiAgentsV1EmbedTheme.
+const (
+	EMBEDTHEMEDARK        LivekitPublicapiAgentsV1EmbedTheme = "EMBED_THEME_DARK"
+	EMBEDTHEMELIGHT       LivekitPublicapiAgentsV1EmbedTheme = "EMBED_THEME_LIGHT"
+	EMBEDTHEMESYSTEM      LivekitPublicapiAgentsV1EmbedTheme = "EMBED_THEME_SYSTEM"
+	EMBEDTHEMEUNSPECIFIED LivekitPublicapiAgentsV1EmbedTheme = "EMBED_THEME_UNSPECIFIED"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPublicapiAgentsV1EmbedTheme enum.
+func (e LivekitPublicapiAgentsV1EmbedTheme) Valid() bool {
+	switch e {
+	case EMBEDTHEMEDARK:
+		return true
+	case EMBEDTHEMELIGHT:
+		return true
+	case EMBEDTHEMESYSTEM:
+		return true
+	case EMBEDTHEMEUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LivekitPublicapiAnalyticsV1ModelComponent.
 const (
 	MODELCOMPONENTLLM         LivekitPublicapiAnalyticsV1ModelComponent = "MODEL_COMPONENT_LLM"
@@ -4848,6 +4872,64 @@ type LivekitPublicapiAgentsV1AgentClientSettingsGetResponse struct {
 	Params *[]LivekitSettingsParam `json:"params,omitempty"`
 }
 
+// LivekitPublicapiAgentsV1AgentEmbed The web widget settings of an agent. The widget is a voice assistant that
+//
+//	a website shows to its visitors.
+type LivekitPublicapiAgentsV1AgentEmbed struct {
+	// AgentId The ID of the agent on LiveKit Cloud (`CA_...`).
+	AgentId *string `json:"agentId,omitempty"`
+
+	// AgentName The agent name that each widget session dispatches. The API sets it on
+	//  each update. When empty, a session dispatches no agent by name.
+	AgentName *string `json:"agentName,omitempty"`
+
+	// AllowedOrigins The origins where the widget can load, such as `https://example.com` or
+	//  `https://*.example.com`. A wildcard matches one subdomain label.
+	//  `http://localhost` and `http://127.0.0.1` match any port.
+	AllowedOrigins *[]string `json:"allowedOrigins,omitempty"`
+
+	// CameraEnabled When true, a visitor can share their camera with the agent.
+	CameraEnabled *bool `json:"cameraEnabled,omitempty"`
+
+	// ChatEnabled When true, a visitor can send text messages to the agent.
+	ChatEnabled *bool `json:"chatEnabled,omitempty"`
+
+	// Color The accent color of the widget, as a hex color such as `#002cf2`. When
+	//  empty, the widget uses its default color.
+	Color *string `json:"color,omitempty"`
+
+	// Enabled When true, the widget loads on the allowed origins.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// LogoUrl The URL of a logo image that the widget shows. When empty, the widget
+	//  shows no logo.
+	LogoUrl *string `json:"logoUrl,omitempty"`
+
+	// ScreenShareEnabled When true, a visitor can share their screen with the agent.
+	ScreenShareEnabled *bool `json:"screenShareEnabled,omitempty"`
+
+	// Snippet The script tag to paste into a page. Set only when `enabled` is true and
+	//  `allowedOrigins` is not empty.
+	Snippet *string `json:"snippet,omitempty"`
+
+	// Theme The color theme of the widget.
+	Theme *LivekitPublicapiAgentsV1EmbedTheme `json:"theme,omitempty"`
+
+	// UpdatedAt When the settings last changed. Unset when the agent has no saved
+	//  settings.
+	UpdatedAt *GoogleProtobufTimestamp `json:"updatedAt,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentEmbedsGetResponse defines model for livekit.publicapi.agents.v1.AgentEmbeds.Get.Response.
+type LivekitPublicapiAgentsV1AgentEmbedsGetResponse struct {
+	Embed *LivekitPublicapiAgentsV1AgentEmbed `json:"embed,omitempty"`
+}
+
+// LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse defines model for livekit.publicapi.agents.v1.AgentEmbeds.Update.Response.
+type LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse struct {
+	Embed *LivekitPublicapiAgentsV1AgentEmbed `json:"embed,omitempty"`
+}
+
 // LivekitPublicapiAgentsV1AgentKind Where an agent runs.
 type LivekitPublicapiAgentsV1AgentKind string
 
@@ -4944,7 +5026,7 @@ type LivekitPublicapiAgentsV1AgentsListResponse struct {
 
 // LivekitPublicapiAgentsV1AgentsPromoteResponse defines model for livekit.publicapi.agents.v1.Agents.Promote.Response.
 type LivekitPublicapiAgentsV1AgentsPromoteResponse struct {
-	// Version The version that the production deployment now runs.
+	// Version The version that the target deployment now runs.
 	Version *string `json:"version,omitempty"`
 }
 
@@ -4953,6 +5035,9 @@ type LivekitPublicapiAgentsV1AgentsRestartResponse = map[string]interface{}
 
 // LivekitPublicapiAgentsV1AgentsRollbackResponse defines model for livekit.publicapi.agents.v1.Agents.Rollback.Response.
 type LivekitPublicapiAgentsV1AgentsRollbackResponse = map[string]interface{}
+
+// LivekitPublicapiAgentsV1EmbedTheme The color theme of the widget.
+type LivekitPublicapiAgentsV1EmbedTheme string
 
 // LivekitPublicapiAgentsV1PrivateLink A private link of a project, with its health.
 type LivekitPublicapiAgentsV1PrivateLink struct {
@@ -8653,6 +8738,49 @@ type AgentServiceDeleteAgentParams struct {
 	Deployment *string `form:"deployment,omitempty" json:"deployment,omitempty"`
 }
 
+// AgentServiceUpdateAgentEmbedJSONBody defines parameters for AgentServiceUpdateAgentEmbed.
+type AgentServiceUpdateAgentEmbedJSONBody struct {
+	// AllowedOrigins The origins where the widget can load. A list replaces the whole
+	//  list. When empty, the list does not change. Each origin is `http://`
+	//  or `https://`, a host and an optional port, with no path or query,
+	//  such as `https://example.com:8443`. A wildcard is allowed only as
+	//  the first label, over a domain that is not a public suffix, such as
+	//  `https://*.example.com` but not `https://*.co.uk`. The API stores
+	//  each origin as a browser sends it: with no spaces or trailing slash,
+	//  in lowercase, with an international domain name in punycode, and
+	//  with no port 443 for `https://` or 80 for `http://`. It drops
+	//  repeated origins. An origin that the settings hold already stays as
+	//  it is. At most 100 origins.
+	AllowedOrigins *[]string `json:"allowedOrigins,omitempty"`
+
+	// CameraEnabled When true, a visitor can share their camera. Agent Builder agents do
+	//  not support it. When unset, it does not change.
+	CameraEnabled *bool `json:"cameraEnabled,omitempty"`
+
+	// ChatEnabled When true, a visitor can send text messages. When unset, it does not
+	//  change.
+	ChatEnabled *bool `json:"chatEnabled,omitempty"`
+
+	// Color The accent color, as `#` and 3 or 6 hex digits, such as `#002cf2`.
+	//  An empty string removes the color. When unset, it does not change.
+	Color *string `json:"color,omitempty"`
+
+	// Enabled When true, the widget loads on the allowed origins. When unset, it
+	//  does not change.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// LogoUrl The URL of a logo image, `http://` or `https://`. An empty string
+	//  removes the logo. When unset, it does not change.
+	LogoUrl *string `json:"logoUrl,omitempty"`
+
+	// ScreenShareEnabled When true, a visitor can share their screen. Agent Builder agents do
+	//  not support it. When unset, it does not change.
+	ScreenShareEnabled *bool `json:"screenShareEnabled,omitempty"`
+
+	// Theme The color theme. `EMBED_THEME_UNSPECIFIED` keeps the theme.
+	Theme *LivekitPublicapiAgentsV1EmbedTheme `json:"theme,omitempty"`
+}
+
 // AgentServiceListAgentSecretsParams defines parameters for AgentServiceListAgentSecrets.
 type AgentServiceListAgentSecretsParams struct {
 	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
@@ -8666,6 +8794,16 @@ type AgentServiceListAgentSecretsParams struct {
 
 // AgentServiceUpdateAgentSecretsJSONBody defines parameters for AgentServiceUpdateAgentSecrets.
 type AgentServiceUpdateAgentSecretsJSONBody struct {
+	// Overwrite When true, the update replaces the secrets of the agent: it removes
+	//  each secret that `set` does not name. `remove` must be empty, and
+	//  `set` must hold at least one secret that LiveKit Cloud keeps. LiveKit
+	//  Cloud ignores a secret with the name of a variable that it sets on
+	//  each agent itself, such as `LIVEKIT_URL`, `LIVEKIT_API_KEY`, or
+	//  `LIVEKIT_API_SECRET`. A request that fails can remove some of the
+	//  secrets and keep the others. To finish the update, send the request
+	//  again.
+	Overwrite *bool `json:"overwrite,omitempty"`
+
 	// Remove The names of the secrets to remove. A name that the agent does not
 	//  have is ignored. `set` and `remove` cannot both be empty, and cannot
 	//  name the same secret.
@@ -8703,9 +8841,14 @@ type AgentServiceDeployAgentJSONBody struct {
 
 // AgentServicePromoteAgentJSONBody defines parameters for AgentServicePromoteAgent.
 type AgentServicePromoteAgentJSONBody struct {
-	// Deployment The name of the deployment whose version the production deployment
-	//  then runs. Required. It cannot be `production`.
-	Deployment *string `json:"deployment,omitempty"`
+	// SourceDeployment The name of the deployment whose version the target deployment then
+	//  runs. Required. It cannot be `production`.
+	SourceDeployment *string `json:"sourceDeployment,omitempty"`
+
+	// TargetDeployment The name of the deployment that then runs the version. When empty or
+	//  `production`, the target is the production deployment. It cannot be
+	//  the same deployment as `sourceDeployment`.
+	TargetDeployment *string `json:"targetDeployment,omitempty"`
 }
 
 // AgentServiceRollbackAgentJSONBody defines parameters for AgentServiceRollbackAgent.
@@ -9945,6 +10088,9 @@ type AgentBuilderServiceDeployAgentJSONRequestBody AgentBuilderServiceDeployAgen
 
 // AgentServiceCreateAgentJSONRequestBody defines body for AgentServiceCreateAgent for application/json ContentType.
 type AgentServiceCreateAgentJSONRequestBody AgentServiceCreateAgentJSONBody
+
+// AgentServiceUpdateAgentEmbedJSONRequestBody defines body for AgentServiceUpdateAgentEmbed for application/json ContentType.
+type AgentServiceUpdateAgentEmbedJSONRequestBody AgentServiceUpdateAgentEmbedJSONBody
 
 // AgentServiceUpdateAgentSecretsJSONRequestBody defines body for AgentServiceUpdateAgentSecrets for application/json ContentType.
 type AgentServiceUpdateAgentSecretsJSONRequestBody AgentServiceUpdateAgentSecretsJSONBody
@@ -14855,6 +15001,61 @@ type ClientInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
 	AgentServiceGetAgent(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AgentServiceGetAgentEmbed GetAgentEmbed
+	//
+	// Returns the web widget settings of an agent, with the script tag to paste
+	//  into a page. An agent with no saved settings returns the defaults, with
+	//  `enabled` false. An agent that is not in the project returns `NotFound`.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceGetAgentEmbed` operationId).
+	AgentServiceGetAgentEmbed(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceUpdateAgentEmbedWithBody Changes the web widget settings of an agent. A field that you do not set
+	//  keeps its value. When `enabled` is true, any visitor of an allowed origin
+	//  can talk to the agent, with no credentials, and the sessions count
+	//  toward the usage of the project. To stop the widget, set `enabled` to
+	//  false. Deleting the agent does not delete its settings.
+	//
+	// The API sets `agentName` on each update: the name of an Agent Builder
+	//  agent, or the name that the agent registered under. When LiveKit does not know
+	//  that name yet, `agentName` keeps its value.
+	//
+	//  `enabled` true with no allowed origins fails with `InvalidArgument`. So
+	//  do a new origin, a color or a logo URL that is not valid, and camera or
+	//  screen share on an Agent Builder agent. An origin that the settings hold
+	//  already is not checked again. A new origin that is not valid gets a
+	//  `google.rpc.BadRequest` detail with a field violation that names it,
+	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+	AgentServiceUpdateAgentEmbedWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AgentServiceUpdateAgentEmbed Changes the web widget settings of an agent. A field that you do not set
+	//  keeps its value. When `enabled` is true, any visitor of an allowed origin
+	//  can talk to the agent, with no credentials, and the sessions count
+	//  toward the usage of the project. To stop the widget, set `enabled` to
+	//  false. Deleting the agent does not delete its settings.
+	//
+	// The API sets `agentName` on each update: the name of an Agent Builder
+	//  agent, or the name that the agent registered under. When LiveKit does not know
+	//  that name yet, `agentName` keeps its value.
+	//
+	//  `enabled` true with no allowed origins fails with `InvalidArgument`. So
+	//  do a new origin, a color or a logo URL that is not valid, and camera or
+	//  screen share on an Agent Builder agent. An origin that the settings hold
+	//  already is not checked again. A new origin that is not valid gets a
+	//  `google.rpc.BadRequest` detail with a field violation that names it,
+	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+	AgentServiceUpdateAgentEmbed(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentEmbedJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AgentServiceListAgentSecrets ListAgentSecrets
 	//
 	// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
@@ -14868,13 +15069,13 @@ type ClientInterface interface {
 	// AgentServiceUpdateAgentSecretsWithBody UpdateAgentSecrets
 	//
 	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
-	//  secrets that the request does not name keep their values. Updating
-	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
-	//  a secret value. A request that is not valid fails with `InvalidArgument`
-	//  and a `google.rpc.BadRequest` detail, with a field violation for each
-	//  problem, such as `set[0].name`. An Agent Builder agent returns
-	//  `FailedPrecondition`: update its secrets with
-	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//  secrets that the request does not name keep their values, unless
+	//  `overwrite` is `true`. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. A request that
+	//  is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+	//  detail, with a field violation for each problem, such as `set[0].name`.
+	//  An Agent Builder agent returns `FailedPrecondition`: update its secrets
+	//  with `AgentBuilderService.UpdateAgentSecrets`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -14884,13 +15085,13 @@ type ClientInterface interface {
 	// AgentServiceUpdateAgentSecrets UpdateAgentSecrets
 	//
 	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
-	//  secrets that the request does not name keep their values. Updating
-	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
-	//  a secret value. A request that is not valid fails with `InvalidArgument`
-	//  and a `google.rpc.BadRequest` detail, with a field violation for each
-	//  problem, such as `set[0].name`. An Agent Builder agent returns
-	//  `FailedPrecondition`: update its secrets with
-	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//  secrets that the request does not name keep their values, unless
+	//  `overwrite` is `true`. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. A request that
+	//  is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+	//  detail, with a field violation for each problem, such as `set[0].name`.
+	//  An Agent Builder agent returns `FailedPrecondition`: update its secrets
+	//  with `AgentBuilderService.UpdateAgentSecrets`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -14955,8 +15156,9 @@ type ClientInterface interface {
 	// AgentServicePromoteAgentWithBody PromoteAgent
 	//
 	// Promotes the version that a deployment of an agent runs to the
-	//  production deployment. A deployment that the agent does not have returns
-	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//  production deployment, or to another deployment of the agent. A
+	//  deployment that the agent does not have returns `NotFound`. An Agent
+	//  Builder agent returns `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -14966,8 +15168,9 @@ type ClientInterface interface {
 	// AgentServicePromoteAgent PromoteAgent
 	//
 	// Promotes the version that a deployment of an agent runs to the
-	//  production deployment. A deployment that the agent does not have returns
-	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//  production deployment, or to another deployment of the agent. A
+	//  deployment that the agent does not have returns `NotFound`. An Agent
+	//  Builder agent returns `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -16394,8 +16597,10 @@ type ClientInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithBody CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -16409,8 +16614,10 @@ type ClientInterface interface {
 
 	// TelephonyServiceCreateSIPParticipant CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -17615,6 +17822,96 @@ func (c *Client) AgentServiceGetAgent(ctx context.Context, projectId string, age
 	return c.Client.Do(req)
 }
 
+// AgentServiceGetAgentEmbed GetAgentEmbed
+//
+// Returns the web widget settings of an agent, with the script tag to paste
+//
+//	into a page. An agent with no saved settings returns the defaults, with
+//	`enabled` false. An agent that is not in the project returns `NotFound`.
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceGetAgentEmbed` operationId).
+func (c *Client) AgentServiceGetAgentEmbed(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetAgentEmbedRequest(c.Server, projectId, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceUpdateAgentEmbedWithBody Changes the web widget settings of an agent. A field that you do not set
+//
+//	keeps its value. When `enabled` is true, any visitor of an allowed origin
+//	can talk to the agent, with no credentials, and the sessions count
+//	toward the usage of the project. To stop the widget, set `enabled` to
+//	false. Deleting the agent does not delete its settings.
+//
+// The API sets `agentName` on each update: the name of an Agent Builder
+//
+//	agent, or the name that the agent registered under. When LiveKit does not know
+//	that name yet, `agentName` keeps its value.
+//
+//	`enabled` true with no allowed origins fails with `InvalidArgument`. So
+//	do a new origin, a color or a logo URL that is not valid, and camera or
+//	screen share on an Agent Builder agent. An origin that the settings hold
+//	already is not checked again. A new origin that is not valid gets a
+//	`google.rpc.BadRequest` detail with a field violation that names it,
+//	such as `allowedOrigins[1]`. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+func (c *Client) AgentServiceUpdateAgentEmbedWithBody(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceUpdateAgentEmbedRequestWithBody(c.Server, projectId, agentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AgentServiceUpdateAgentEmbed Changes the web widget settings of an agent. A field that you do not set
+//
+//	keeps its value. When `enabled` is true, any visitor of an allowed origin
+//	can talk to the agent, with no credentials, and the sessions count
+//	toward the usage of the project. To stop the widget, set `enabled` to
+//	false. Deleting the agent does not delete its settings.
+//
+// The API sets `agentName` on each update: the name of an Agent Builder
+//
+//	agent, or the name that the agent registered under. When LiveKit does not know
+//	that name yet, `agentName` keeps its value.
+//
+//	`enabled` true with no allowed origins fails with `InvalidArgument`. So
+//	do a new origin, a color or a logo URL that is not valid, and camera or
+//	screen share on an Agent Builder agent. An origin that the settings hold
+//	already is not checked again. A new origin that is not valid gets a
+//	`google.rpc.BadRequest` detail with a field violation that names it,
+//	such as `allowedOrigins[1]`. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+func (c *Client) AgentServiceUpdateAgentEmbed(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentEmbedJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceUpdateAgentEmbedRequest(c.Server, projectId, agentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AgentServiceListAgentSecrets ListAgentSecrets
 //
 // Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
@@ -17640,13 +17937,13 @@ func (c *Client) AgentServiceListAgentSecrets(ctx context.Context, projectId str
 //
 // Sets and removes secrets of an agent that runs on LiveKit Cloud. The
 //
-//	secrets that the request does not name keep their values. Updating
-//	secrets restarts the agent, as `RestartAgent` does. The API never returns
-//	a secret value. A request that is not valid fails with `InvalidArgument`
-//	and a `google.rpc.BadRequest` detail, with a field violation for each
-//	problem, such as `set[0].name`. An Agent Builder agent returns
-//	`FailedPrecondition`: update its secrets with
-//	`AgentBuilderService.UpdateAgentSecrets`.
+//	secrets that the request does not name keep their values, unless
+//	`overwrite` is `true`. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. A request that
+//	is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+//	detail, with a field violation for each problem, such as `set[0].name`.
+//	An Agent Builder agent returns `FailedPrecondition`: update its secrets
+//	with `AgentBuilderService.UpdateAgentSecrets`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17667,13 +17964,13 @@ func (c *Client) AgentServiceUpdateAgentSecretsWithBody(ctx context.Context, pro
 //
 // Sets and removes secrets of an agent that runs on LiveKit Cloud. The
 //
-//	secrets that the request does not name keep their values. Updating
-//	secrets restarts the agent, as `RestartAgent` does. The API never returns
-//	a secret value. A request that is not valid fails with `InvalidArgument`
-//	and a `google.rpc.BadRequest` detail, with a field violation for each
-//	problem, such as `set[0].name`. An Agent Builder agent returns
-//	`FailedPrecondition`: update its secrets with
-//	`AgentBuilderService.UpdateAgentSecrets`.
+//	secrets that the request does not name keep their values, unless
+//	`overwrite` is `true`. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. A request that
+//	is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+//	detail, with a field violation for each problem, such as `set[0].name`.
+//	An Agent Builder agent returns `FailedPrecondition`: update its secrets
+//	with `AgentBuilderService.UpdateAgentSecrets`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -17793,8 +18090,9 @@ func (c *Client) AgentServiceDeployAgent(ctx context.Context, projectId string, 
 //
 // Promotes the version that a deployment of an agent runs to the
 //
-//	production deployment. A deployment that the agent does not have returns
-//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//	production deployment, or to another deployment of the agent. A
+//	deployment that the agent does not have returns `NotFound`. An Agent
+//	Builder agent returns `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17815,8 +18113,9 @@ func (c *Client) AgentServicePromoteAgentWithBody(ctx context.Context, projectId
 //
 // Promotes the version that a deployment of an agent runs to the
 //
-//	production deployment. A deployment that the agent does not have returns
-//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//	production deployment, or to another deployment of the agent. A
+//	deployment that the agent does not have returns `NotFound`. An Agent
+//	Builder agent returns `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -20524,9 +20823,11 @@ func (c *Client) TelephonyServiceUpdateOutboundTrunk(ctx context.Context, projec
 
 // TelephonyServiceCreateSIPParticipantWithBody CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -20550,9 +20851,11 @@ func (c *Client) TelephonyServiceCreateSIPParticipantWithBody(ctx context.Contex
 
 // TelephonyServiceCreateSIPParticipant CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -22693,6 +22996,101 @@ func NewAgentServiceGetAgentRequest(server string, projectId string, agentId str
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAgentServiceGetAgentEmbedRequest constructs an http.Request for the AgentServiceGetAgentEmbed method
+func NewAgentServiceGetAgentEmbedRequest(server string, projectId string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/embed", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAgentServiceUpdateAgentEmbedRequest calls the generic AgentServiceUpdateAgentEmbed builder with application/json body
+func NewAgentServiceUpdateAgentEmbedRequest(server string, projectId string, agentId string, body AgentServiceUpdateAgentEmbedJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAgentServiceUpdateAgentEmbedRequestWithBody(server, projectId, agentId, "application/json", bodyReader)
+}
+
+// NewAgentServiceUpdateAgentEmbedRequestWithBody constructs an http.Request for the AgentServiceUpdateAgentEmbed method, with any body, and a specified content type
+func NewAgentServiceUpdateAgentEmbedRequestWithBody(server string, projectId string, agentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "agentId", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agents/%s/embed", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -30769,6 +31167,63 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId} (the `AgentServiceGetAgent` operationId).
 	AgentServiceGetAgentWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentResponse, error)
 
+	// AgentServiceGetAgentEmbedWithResponse GetAgentEmbed
+	//
+	// Returns the web widget settings of an agent, with the script tag to paste
+	//  into a page. An agent with no saved settings returns the defaults, with
+	//  `enabled` false. An agent that is not in the project returns `NotFound`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceGetAgentEmbed` operationId).
+	AgentServiceGetAgentEmbedWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentEmbedResponse, error)
+
+	// AgentServiceUpdateAgentEmbedWithBodyWithResponse Changes the web widget settings of an agent. A field that you do not set
+	//  keeps its value. When `enabled` is true, any visitor of an allowed origin
+	//  can talk to the agent, with no credentials, and the sessions count
+	//  toward the usage of the project. To stop the widget, set `enabled` to
+	//  false. Deleting the agent does not delete its settings.
+	//
+	// The API sets `agentName` on each update: the name of an Agent Builder
+	//  agent, or the name that the agent registered under. When LiveKit does not know
+	//  that name yet, `agentName` keeps its value.
+	//
+	//  `enabled` true with no allowed origins fails with `InvalidArgument`. So
+	//  do a new origin, a color or a logo URL that is not valid, and camera or
+	//  screen share on an Agent Builder agent. An origin that the settings hold
+	//  already is not checked again. A new origin that is not valid gets a
+	//  `google.rpc.BadRequest` detail with a field violation that names it,
+	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+	AgentServiceUpdateAgentEmbedWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentEmbedResponse, error)
+
+	// AgentServiceUpdateAgentEmbedWithResponse Changes the web widget settings of an agent. A field that you do not set
+	//  keeps its value. When `enabled` is true, any visitor of an allowed origin
+	//  can talk to the agent, with no credentials, and the sessions count
+	//  toward the usage of the project. To stop the widget, set `enabled` to
+	//  false. Deleting the agent does not delete its settings.
+	//
+	// The API sets `agentName` on each update: the name of an Agent Builder
+	//  agent, or the name that the agent registered under. When LiveKit does not know
+	//  that name yet, `agentName` keeps its value.
+	//
+	//  `enabled` true with no allowed origins fails with `InvalidArgument`. So
+	//  do a new origin, a color or a logo URL that is not valid, and camera or
+	//  screen share on an Agent Builder agent. An origin that the settings hold
+	//  already is not checked again. A new origin that is not valid gets a
+	//  `google.rpc.BadRequest` detail with a field violation that names it,
+	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
+	//  `NotFound`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+	AgentServiceUpdateAgentEmbedWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentEmbedJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentEmbedResponse, error)
+
 	// AgentServiceListAgentSecretsWithResponse ListAgentSecrets
 	//
 	// Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
@@ -30784,13 +31239,13 @@ type ClientWithResponsesInterface interface {
 	// AgentServiceUpdateAgentSecretsWithBodyWithResponse UpdateAgentSecrets
 	//
 	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
-	//  secrets that the request does not name keep their values. Updating
-	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
-	//  a secret value. A request that is not valid fails with `InvalidArgument`
-	//  and a `google.rpc.BadRequest` detail, with a field violation for each
-	//  problem, such as `set[0].name`. An Agent Builder agent returns
-	//  `FailedPrecondition`: update its secrets with
-	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//  secrets that the request does not name keep their values, unless
+	//  `overwrite` is `true`. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. A request that
+	//  is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+	//  detail, with a field violation for each problem, such as `set[0].name`.
+	//  An Agent Builder agent returns `FailedPrecondition`: update its secrets
+	//  with `AgentBuilderService.UpdateAgentSecrets`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30800,13 +31255,13 @@ type ClientWithResponsesInterface interface {
 	// AgentServiceUpdateAgentSecretsWithResponse UpdateAgentSecrets
 	//
 	// Sets and removes secrets of an agent that runs on LiveKit Cloud. The
-	//  secrets that the request does not name keep their values. Updating
-	//  secrets restarts the agent, as `RestartAgent` does. The API never returns
-	//  a secret value. A request that is not valid fails with `InvalidArgument`
-	//  and a `google.rpc.BadRequest` detail, with a field violation for each
-	//  problem, such as `set[0].name`. An Agent Builder agent returns
-	//  `FailedPrecondition`: update its secrets with
-	//  `AgentBuilderService.UpdateAgentSecrets`.
+	//  secrets that the request does not name keep their values, unless
+	//  `overwrite` is `true`. Updating secrets restarts the agent, as
+	//  `RestartAgent` does. The API never returns a secret value. A request that
+	//  is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+	//  detail, with a field violation for each problem, such as `set[0].name`.
+	//  An Agent Builder agent returns `FailedPrecondition`: update its secrets
+	//  with `AgentBuilderService.UpdateAgentSecrets`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30875,8 +31330,9 @@ type ClientWithResponsesInterface interface {
 	// AgentServicePromoteAgentWithBodyWithResponse PromoteAgent
 	//
 	// Promotes the version that a deployment of an agent runs to the
-	//  production deployment. A deployment that the agent does not have returns
-	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//  production deployment, or to another deployment of the agent. A
+	//  deployment that the agent does not have returns `NotFound`. An Agent
+	//  Builder agent returns `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30886,8 +31342,9 @@ type ClientWithResponsesInterface interface {
 	// AgentServicePromoteAgentWithResponse PromoteAgent
 	//
 	// Promotes the version that a deployment of an agent runs to the
-	//  production deployment. A deployment that the agent does not have returns
-	//  `NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+	//  production deployment, or to another deployment of the agent. A
+	//  deployment that the agent does not have returns `NotFound`. An Agent
+	//  Builder agent returns `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32426,8 +32883,10 @@ type ClientWithResponsesInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithBodyWithResponse CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -32441,8 +32900,10 @@ type ClientWithResponsesInterface interface {
 
 	// TelephonyServiceCreateSIPParticipantWithResponse CreateSIPParticipant
 	//
-	// Calls a phone number or a SIP URI through an outbound trunk, and adds
-	//  the call to a room as a SIP participant. With `waitUntilAnswered`, the
+	// Calls a phone number or a SIP user through an outbound trunk, and adds
+	//  the call to a room as a SIP participant. The call goes to the host of
+	//  the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+	//  rejected. With `waitUntilAnswered`, the
 	//  call returns when the far end answers, up to `ringingTimeout`, which can
 	//  then be at most 75 seconds. When the
 	//  far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -34008,6 +34469,102 @@ func (r AgentServiceGetAgentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AgentServiceGetAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceGetAgentEmbedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentEmbedsGetResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetAgentEmbedResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentEmbedsGetResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetAgentEmbedResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetAgentEmbedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetAgentEmbedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetAgentEmbedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetAgentEmbedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AgentServiceUpdateAgentEmbedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceUpdateAgentEmbedResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceUpdateAgentEmbedResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceUpdateAgentEmbedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceUpdateAgentEmbedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceUpdateAgentEmbedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceUpdateAgentEmbedResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -40505,6 +41062,86 @@ func (c *ClientWithResponses) AgentServiceGetAgentWithResponse(ctx context.Conte
 	return ParseAgentServiceGetAgentResponse(rsp)
 }
 
+// AgentServiceGetAgentEmbedWithResponse GetAgentEmbed
+//
+// Returns the web widget settings of an agent, with the script tag to paste
+//
+//	into a page. An agent with no saved settings returns the defaults, with
+//	`enabled` false. An agent that is not in the project returns `NotFound`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceGetAgentEmbed` operationId).
+func (c *ClientWithResponses) AgentServiceGetAgentEmbedWithResponse(ctx context.Context, projectId string, agentId string, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentEmbedResponse, error) {
+	rsp, err := c.AgentServiceGetAgentEmbed(ctx, projectId, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetAgentEmbedResponse(rsp)
+}
+
+// AgentServiceUpdateAgentEmbedWithBodyWithResponse Changes the web widget settings of an agent. A field that you do not set
+//
+//	keeps its value. When `enabled` is true, any visitor of an allowed origin
+//	can talk to the agent, with no credentials, and the sessions count
+//	toward the usage of the project. To stop the widget, set `enabled` to
+//	false. Deleting the agent does not delete its settings.
+//
+// The API sets `agentName` on each update: the name of an Agent Builder
+//
+//	agent, or the name that the agent registered under. When LiveKit does not know
+//	that name yet, `agentName` keeps its value.
+//
+//	`enabled` true with no allowed origins fails with `InvalidArgument`. So
+//	do a new origin, a color or a logo URL that is not valid, and camera or
+//	screen share on an Agent Builder agent. An origin that the settings hold
+//	already is not checked again. A new origin that is not valid gets a
+//	`google.rpc.BadRequest` detail with a field violation that names it,
+//	such as `allowedOrigins[1]`. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+func (c *ClientWithResponses) AgentServiceUpdateAgentEmbedWithBodyWithResponse(ctx context.Context, projectId string, agentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentEmbedResponse, error) {
+	rsp, err := c.AgentServiceUpdateAgentEmbedWithBody(ctx, projectId, agentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceUpdateAgentEmbedResponse(rsp)
+}
+
+// AgentServiceUpdateAgentEmbedWithResponse Changes the web widget settings of an agent. A field that you do not set
+//
+//	keeps its value. When `enabled` is true, any visitor of an allowed origin
+//	can talk to the agent, with no credentials, and the sessions count
+//	toward the usage of the project. To stop the widget, set `enabled` to
+//	false. Deleting the agent does not delete its settings.
+//
+// The API sets `agentName` on each update: the name of an Agent Builder
+//
+//	agent, or the name that the agent registered under. When LiveKit does not know
+//	that name yet, `agentName` keeps its value.
+//
+//	`enabled` true with no allowed origins fails with `InvalidArgument`. So
+//	do a new origin, a color or a logo URL that is not valid, and camera or
+//	screen share on an Agent Builder agent. An origin that the settings hold
+//	already is not checked again. A new origin that is not valid gets a
+//	`google.rpc.BadRequest` detail with a field violation that names it,
+//	such as `allowedOrigins[1]`. An agent that is not in the project returns
+//	`NotFound`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v0/projects/{projectId}/agents/{agentId}/embed (the `AgentServiceUpdateAgentEmbed` operationId).
+func (c *ClientWithResponses) AgentServiceUpdateAgentEmbedWithResponse(ctx context.Context, projectId string, agentId string, body AgentServiceUpdateAgentEmbedJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentServiceUpdateAgentEmbedResponse, error) {
+	rsp, err := c.AgentServiceUpdateAgentEmbed(ctx, projectId, agentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceUpdateAgentEmbedResponse(rsp)
+}
+
 // AgentServiceListAgentSecretsWithResponse ListAgentSecrets
 //
 // Lists the secrets of an agent that runs on LiveKit Cloud, in name order.
@@ -40528,13 +41165,13 @@ func (c *ClientWithResponses) AgentServiceListAgentSecretsWithResponse(ctx conte
 //
 // Sets and removes secrets of an agent that runs on LiveKit Cloud. The
 //
-//	secrets that the request does not name keep their values. Updating
-//	secrets restarts the agent, as `RestartAgent` does. The API never returns
-//	a secret value. A request that is not valid fails with `InvalidArgument`
-//	and a `google.rpc.BadRequest` detail, with a field violation for each
-//	problem, such as `set[0].name`. An Agent Builder agent returns
-//	`FailedPrecondition`: update its secrets with
-//	`AgentBuilderService.UpdateAgentSecrets`.
+//	secrets that the request does not name keep their values, unless
+//	`overwrite` is `true`. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. A request that
+//	is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+//	detail, with a field violation for each problem, such as `set[0].name`.
+//	An Agent Builder agent returns `FailedPrecondition`: update its secrets
+//	with `AgentBuilderService.UpdateAgentSecrets`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -40551,13 +41188,13 @@ func (c *ClientWithResponses) AgentServiceUpdateAgentSecretsWithBodyWithResponse
 //
 // Sets and removes secrets of an agent that runs on LiveKit Cloud. The
 //
-//	secrets that the request does not name keep their values. Updating
-//	secrets restarts the agent, as `RestartAgent` does. The API never returns
-//	a secret value. A request that is not valid fails with `InvalidArgument`
-//	and a `google.rpc.BadRequest` detail, with a field violation for each
-//	problem, such as `set[0].name`. An Agent Builder agent returns
-//	`FailedPrecondition`: update its secrets with
-//	`AgentBuilderService.UpdateAgentSecrets`.
+//	secrets that the request does not name keep their values, unless
+//	`overwrite` is `true`. Updating secrets restarts the agent, as
+//	`RestartAgent` does. The API never returns a secret value. A request that
+//	is not valid fails with `InvalidArgument` and a `google.rpc.BadRequest`
+//	detail, with a field violation for each problem, such as `set[0].name`.
+//	An Agent Builder agent returns `FailedPrecondition`: update its secrets
+//	with `AgentBuilderService.UpdateAgentSecrets`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -40661,8 +41298,9 @@ func (c *ClientWithResponses) AgentServiceDeployAgentWithResponse(ctx context.Co
 //
 // Promotes the version that a deployment of an agent runs to the
 //
-//	production deployment. A deployment that the agent does not have returns
-//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//	production deployment, or to another deployment of the agent. A
+//	deployment that the agent does not have returns `NotFound`. An Agent
+//	Builder agent returns `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -40679,8 +41317,9 @@ func (c *ClientWithResponses) AgentServicePromoteAgentWithBodyWithResponse(ctx c
 //
 // Promotes the version that a deployment of an agent runs to the
 //
-//	production deployment. A deployment that the agent does not have returns
-//	`NotFound`. An Agent Builder agent returns `FailedPrecondition`.
+//	production deployment, or to another deployment of the agent. A
+//	deployment that the agent does not have returns `NotFound`. An Agent
+//	Builder agent returns `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43040,9 +43679,11 @@ func (c *ClientWithResponses) TelephonyServiceUpdateOutboundTrunkWithResponse(ct
 
 // TelephonyServiceCreateSIPParticipantWithBodyWithResponse CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -43062,9 +43703,11 @@ func (c *ClientWithResponses) TelephonyServiceCreateSIPParticipantWithBodyWithRe
 
 // TelephonyServiceCreateSIPParticipantWithResponse CreateSIPParticipant
 //
-// Calls a phone number or a SIP URI through an outbound trunk, and adds
+// Calls a phone number or a SIP user through an outbound trunk, and adds
 //
-//	the call to a room as a SIP participant. With `waitUntilAnswered`, the
+//	the call to a room as a SIP participant. The call goes to the host of
+//	the outbound trunk, so a `sipCallTo` that is a full SIP URI is
+//	rejected. With `waitUntilAnswered`, the
 //	call returns when the far end answers, up to `ringingTimeout`, which can
 //	then be at most 75 seconds. When the
 //	far end refuses the call, such as with 486 Busy Here, the call fails with
@@ -44578,6 +45221,72 @@ func ParseAgentServiceGetAgentResponse(rsp *http.Response) (*AgentServiceGetAgen
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiAgentsV1AgentsGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceGetAgentEmbedResponse parses an HTTP response from a AgentServiceGetAgentEmbedWithResponse call
+func ParseAgentServiceGetAgentEmbedResponse(rsp *http.Response) (*AgentServiceGetAgentEmbedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetAgentEmbedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentEmbedsGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAgentServiceUpdateAgentEmbedResponse parses an HTTP response from a AgentServiceUpdateAgentEmbedWithResponse call
+func ParseAgentServiceUpdateAgentEmbedResponse(rsp *http.Response) (*AgentServiceUpdateAgentEmbedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceUpdateAgentEmbedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentEmbedsUpdateResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
