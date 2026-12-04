@@ -119,11 +119,17 @@ func newTestTokenMode(t *testing.T, token string) *devTokenMode {
 	t.Helper()
 	wt := newWorkerToken(nil, "wss://one.test")
 	wt.token, wt.expiresAt = token, time.Unix(2_000_000, 0)
-	return &devTokenMode{token: wt, projectType: agentfs.ProjectTypePythonUV}
+	tm := newDevTokenMode(wt, AgentStartConfig{ProjectType: agentfs.ProjectTypePythonUV})
+	tm.version = func() string {
+		t.Error("the SDK version is checked only when the agent exits before it reports")
+		return ""
+	}
+	return tm
 }
 
 // An agent that supports token mode gets the current token when it connects
-// (its environment may hold an older one), then each refreshed one.
+// (its environment may hold an older one), then each refreshed one. lk
+// doesn't check the SDK version.
 func TestDevTokenMode_SendsCredentials(t *testing.T) {
 	tm := newTestTokenMode(t, "current")
 	rs := &devServer{tokenMode: tm, savedJobs: &agent.GetRunningAgentJobsResponse{}}
@@ -151,24 +157,16 @@ func TestDevTokenMode_SendsCredentials(t *testing.T) {
 	assert.NoError(t, tm.exitError())
 }
 
-// An agent whose SDK says it doesn't support token mode gets no token, and lk
-// asks for an SDK upgrade; one that exits without saying anything gets the
-// same when it exits.
+// An agent whose SDK says it doesn't support token mode gets no token, and
+// its run ends in errSDKTooOld (lk falls back to an API key), without a
+// version check.
 func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
-	_, stderr := captureOut(t)
 	tm := newTestTokenMode(t, "current")
-
-	err := tm.exitError()
-	require.Error(t, err, "no ServerInfo at all: the SDK may have failed on the missing key")
-	assert.True(t, strings.HasPrefix(err.Error(), "upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later"), "starts with the upgrade: %s", err)
-	assert.Contains(t, err.Error(), "exited before it reported")
-
 	rs := &devServer{tokenMode: tm}
 	cliConn, agentConn := net.Pipe()
 	defer cliConn.Close()
 	defer agentConn.Close()
-	s := rs.newSession(cliConn)
-	go s.run()
+	go rs.newSession(cliConn).run()
 
 	writeMsg(t, agentConn, serverInfo(false))
 	writeMsg(t, agentConn, jobsRequest()) // answered only once ServerInfo is handled
@@ -177,10 +175,31 @@ func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 	require.NoError(t, ipc.ReadProto(agentConn, resp))
 	assert.NotNil(t, resp.GetGetRunningJobsResponse(), "no Credentials for an SDK without token mode")
 
-	assert.Contains(t, stderr.String(), "Upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later")
-	assert.Contains(t, stderr.String(), "its SDK release doesn't support that")
-	assert.NoError(t, tm.exitError(), "already reported at ServerInfo")
+	select {
+	case <-tm.unsupportedCh():
+	default:
+		t.Fatal("unsupported isn't closed")
+	}
+	assert.ErrorIs(t, tm.exitError(), errSDKTooOld)
 	tm.push() // no agent supports token mode: nothing is sent
+}
+
+// An agent that exits before it reports gets a version check: an SDK that is
+// new enough, or one lk can't compare, ends in the upgrade message, with no
+// fallback to a key.
+func TestDevTokenMode_ExitBeforeReport(t *testing.T) {
+	tm := newTestTokenMode(t, "current")
+	for _, version := range []string{"latest", "", "1.0.0"} {
+		checked := false
+		tm.version = func() string { checked = true; return version }
+		err := tm.exitError()
+		assert.True(t, checked, "version %q", version)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, errSDKTooOld, "version %q", version)
+		assert.True(t, strings.HasPrefix(err.Error(), "upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later"), "%s", err)
+		assert.Contains(t, err.Error(), "exited before it reported")
+	}
+	assert.Nil(t, (*devTokenMode)(nil).unsupportedCh(), "no token mode: never ready")
 }
 
 // In token mode the agent gets the worker token, and an empty key and secret
@@ -199,20 +218,6 @@ func TestAgentCredentialsEnv_TokenMode(t *testing.T) {
 	// A key keeps its env as it was.
 	env = agentCredentials{url: "wss://one.test", apiKey: "APIk", apiSecret: "s"}.env()
 	assert.Equal(t, []string{"LIVEKIT_URL=wss://one.test", "LIVEKIT_API_KEY=APIk", "LIVEKIT_API_SECRET=s"}, env)
-}
-
-// An SDK older than the first release with token mode gets the upgrade error;
-// a newer one, or one lk can't compare, gets none.
-func TestSDKUpgradeError(t *testing.T) {
-	err := sdkUpgradeError("@livekit/agents (Node.js)", "1.7.0", "1.6.0")
-	require.Error(t, err)
-	assert.Equal(t, "upgrade @livekit/agents (Node.js) to 1.7.0 or later: lk agent dev runs the agent without "+
-		"an API key (token mode), which 1.6.0 doesn't support, and lk found no API key to use instead", err.Error())
-
-	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", "1.7.0"))
-	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", "2.0.0"))
-	assert.NoError(t, sdkUpgradeError("sdk", "1.7.0", ""), "version unknown: token mode")
-	assert.NoError(t, sdkUpgradeError("sdk", "X.Y.Z", "1.6.0"), "minimum not set yet: token mode")
 }
 
 // An SDK too old for token mode runs on a key that exists: one in the agent's

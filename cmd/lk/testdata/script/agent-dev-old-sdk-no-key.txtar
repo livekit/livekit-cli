@@ -1,0 +1,48 @@
+# As agent-dev-old-sdk-falls-back-to-key, but no API key exists: lk stops the
+# agent and asks for an SDK upgrade. It doesn't create a key or ask for one.
+[!exec:node] skip 'needs node to run the agent'
+mint st_1
+
+! exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<> token=yes$'
+! stdout 'token=no'
+stderr '^upgrade @livekit/agents \(Node\.js\) to X\.Y\.Z or later: lk agent dev runs the agent without an API key \(token mode\), which the agent''s SDK release doesn''t support, and lk found no API key to use instead$'
+! stderr 'Falling back'
+! stderr 're-run in a terminal'
+! grep 'api_key' home/.livekit/cli-config.yaml
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+if (env.LIVEKIT_TOKEN) {
+  // Report AgentDevMessage{server_info: ServerInfo{}} on the dev channel: an
+  // SDK without token mode. Then run until lk stops it.
+  const addr = process.argv[process.argv.indexOf('--cli-addr') + 1];
+  const i = addr.lastIndexOf(':');
+  const sock = require('net').connect(Number(addr.slice(i + 1)), addr.slice(0, i), () => {
+    sock.write(Buffer.from([0, 0, 0, 2, 0x1a, 0]));
+  });
+  setInterval(() => {}, 1000);
+}
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

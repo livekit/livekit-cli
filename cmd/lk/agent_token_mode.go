@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -42,11 +43,13 @@ import (
 // expires, lk gets a new one and sends it to the agent over the dev channel
 // (AgentDevMessage.Credentials).
 //
-// An SDK older than tokenModeMinPython or tokenModeMinNode runs on an API key
-// that already exists (steps 1-3 of the chain in app_credentials.go); without
-// one, lk asks for an SDK upgrade. When lk can't tell the installed version,
-// it uses token mode, and the agent's ServerInfo says whether its SDK supports
-// it; when it does not, lk asks for an SDK upgrade.
+// lk starts the agent in token mode at once. Only when that fails does lk
+// check the SDK: the agent's ServerInfo says that its SDK doesn't support
+// token mode, or the agent exits before it reports, and the installed SDK is
+// older than tokenModeMinPython or tokenModeMinNode. For an SDK too old, lk
+// restarts the agent on an API key that already exists (steps 1-3 of the
+// chain in app_credentials.go); without one, lk asks for an SDK upgrade. For
+// another SDK, lk reports the failure and uses no key.
 
 const (
 	// workerTokenTTL is how long a worker token is valid.
@@ -167,16 +170,15 @@ func tokenModeSDK(projectType agentfs.ProjectType) (sdk, minVersion string) {
 	return "livekit-agents (Python)", tokenModeMinPython
 }
 
-// sdkUpgradeError returns the error that asks for an upgrade of sdk to
-// minVersion when the installed version is older. It returns nil when version
-// supports token mode, or when lk can't compare the two (version unknown, or
-// minVersion not set yet).
-func sdkUpgradeError(sdk, minVersion, version string) error {
-	if ok, err := agentfs.IsVersionSatisfied(version, minVersion); err != nil || ok {
-		return nil
-	}
+// errSDKTooOld is the end of a token-mode run whose agent SDK is too old for
+// token mode: lk falls back to an API key that exists.
+var errSDKTooOld = errors.New("the agent's SDK doesn't support token mode")
+
+// upgradeError asks for an upgrade of sdk to minVersion, when its SDK is too
+// old for token mode and lk found no API key to use instead.
+func upgradeError(sdk, minVersion string) error {
 	return fmt.Errorf("upgrade %s to %s or later: lk agent dev runs the agent without an API key (token mode), "+
-		"which %s doesn't support, and lk found no API key to use instead", sdk, minVersion, version)
+		"which the agent's SDK release doesn't support, and lk found no API key to use instead", sdk, minVersion)
 }
 
 // workerTokenCredentials returns token-mode credentials for session project
@@ -201,6 +203,12 @@ func workerTokenCredentials(ctx context.Context, cmd *cli.Command, pc *config.Pr
 type devTokenMode struct {
 	token       *workerToken
 	projectType agentfs.ProjectType
+	// version returns the installed SDK version. It is called only when token
+	// mode fails, since it starts the agent's runtime.
+	version func() string
+	// unsupported is closed when an agent reports that its SDK doesn't
+	// support token mode.
+	unsupported chan struct{}
 
 	mu sync.Mutex
 	// session is the latest session whose agent supports token mode: the one
@@ -210,11 +218,31 @@ type devTokenMode struct {
 	reported bool
 }
 
+func newDevTokenMode(token *workerToken, cfg AgentStartConfig) *devTokenMode {
+	return &devTokenMode{
+		token:       token,
+		projectType: cfg.ProjectType,
+		version: func() string {
+			return agentfs.ResolveInstalledSDKVersion(cfg.Dir, cfg.Entrypoint, cfg.ProjectType)
+		},
+		unsupported: make(chan struct{}),
+	}
+}
+
+// unsupportedCh returns unsupported, or nil (never ready) without token mode.
+func (t *devTokenMode) unsupportedCh() <-chan struct{} {
+	if t == nil {
+		return nil
+	}
+	return t.unsupported
+}
+
 // onServerInfo handles an agent's ServerInfo on session s: an agent that
 // supports token mode gets the current token at once, since its environment
-// can hold an older one; for one that does not, lk says how to fix it.
+// can hold an older one; for one that does not, unsupported is closed.
 func (t *devTokenMode) onServerInfo(s *devSession, supportsTokenMode bool) {
 	t.mu.Lock()
+	first := !t.reported
 	t.reported = true
 	if supportsTokenMode {
 		t.session = s
@@ -222,7 +250,9 @@ func (t *devTokenMode) onServerInfo(s *devSession, supportsTokenMode bool) {
 	t.mu.Unlock()
 	logger.Debugw("token mode: the agent reported its SDK support", "supportsTokenMode", supportsTokenMode)
 	if !supportsTokenMode {
-		out.Warnf("%s", upperFirst(t.unsupportedMessage(true)))
+		if first {
+			close(t.unsupported)
+		}
 		return
 	}
 	if err := s.write(t.token.credentials()); err != nil {
@@ -248,28 +278,31 @@ func (t *devTokenMode) push() {
 	logger.Debugw("token mode: sent the refreshed worker token to the agent")
 }
 
-// exitError returns an error when the agent exited without ever reporting
-// over the dev channel: an SDK without token mode can fail on the missing API
-// key before it connects. It returns nil when an agent reported (an SDK
-// without support was already reported in onServerInfo).
+// exitError returns, when the agent exited or was stopped in token mode:
+//   - errSDKTooOld when its SDK reported that it doesn't support token mode,
+//     or it exited before it reported and the installed SDK is older than the
+//     minimum (an SDK without token mode can fail on the missing API key
+//     before it connects);
+//   - an error that asks for an SDK upgrade when it exited before it reported
+//     and lk can't tell that the SDK is too old;
+//   - nil when an agent reported that it supports token mode.
+//
+// Only the case without a report checks the installed version.
 func (t *devTokenMode) exitError() error {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.reported {
-		return nil
+	reported, supported := t.reported, t.session != nil
+	t.mu.Unlock()
+	if reported {
+		if supported {
+			return nil
+		}
+		return errSDKTooOld
 	}
-	return fmt.Errorf("%s", t.unsupportedMessage(false))
-}
-
-// unsupportedMessage asks for an SDK upgrade, for an agent whose SDK does not
-// support token mode (sure), or may not (the agent exited before it said).
-func (t *devTokenMode) unsupportedMessage(sure bool) string {
 	sdk, minVersion := tokenModeSDK(t.projectType)
-	why := "its SDK release doesn't support that"
-	if !sure {
-		why = "it exited before it reported that its SDK supports that. " +
-			"If its output says that an API key or secret is required, the SDK doesn't"
+	if ok, err := agentfs.IsVersionSatisfied(t.version(), minVersion); err == nil && !ok {
+		return errSDKTooOld
 	}
-	return fmt.Sprintf("upgrade %s to %s or later, which can run without an API key (token mode): "+
-		"lk started the agent on a worker token, and %s.", sdk, minVersion, why)
+	return fmt.Errorf("upgrade %s to %s or later, which can run without an API key (token mode): "+
+		"lk started the agent on a worker token, and it exited before it reported that its SDK supports that. "+
+		"If its output says that an API key or secret is required, the SDK doesn't.", sdk, minVersion)
 }

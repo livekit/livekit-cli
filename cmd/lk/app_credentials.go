@@ -27,7 +27,6 @@ import (
 	"github.com/urfave/cli/v3"
 	"gopkg.in/yaml.v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
 	"github.com/livekit/livekit-cli/v2/pkg/config"
 	"github.com/livekit/livekit-cli/v2/pkg/public"
@@ -57,8 +56,9 @@ import (
 //
 // agent dev, under --user-auth, uses none of these steps: it runs the agent
 // on a worker token (token mode, see agent_token_mode.go) for the project the
-// chain picks. An agent SDK too old for token mode uses steps 1-3 only;
-// without a key there, lk asks for an SDK upgrade.
+// chain picks. When the agent's SDK turns out to be too old for token mode,
+// lk restarts it on a key from steps 1-3 only; without one, lk asks for an
+// SDK upgrade.
 //
 // Without a terminal, the chain ends in an error that says exactly how to
 // supply a key, before any agent starts. agent console and the text-mode
@@ -187,18 +187,11 @@ func resolveAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) 
 
 // resolveDevAgentCredentials is resolveAgentCredentials for `lk agent dev`.
 // Under --user-auth, the agent runs on a worker token (token mode), and lk
-// uses no API key. An agent whose SDK is too old for token mode uses a key
-// that exists; without one, lk asks for an SDK upgrade.
-func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir, entrypoint string, projectType agentfs.ProjectType) (agentCredentials, error) {
-	if !userAuthEnabled(cmd) || cmd.Bool("dev") {
-		return agentCredentialsChain(ctx, cmd, dir, false, false, nil)
-	}
-	sdk, minVersion := tokenModeSDK(projectType)
-	version := agentfs.ResolveInstalledSDKVersion(dir, entrypoint, projectType)
-	if upgrade := sdkUpgradeError(sdk, minVersion, version); upgrade != nil {
-		return agentCredentialsChain(ctx, cmd, dir, false, false, upgrade)
-	}
-	return agentCredentialsChain(ctx, cmd, dir, false, true, nil)
+// uses no API key. When the agent's SDK turns out to be too old for token
+// mode, runAgentDev falls back to a key that exists.
+func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
+	tokenMode := userAuthEnabled(cmd) && !cmd.Bool("dev")
+	return agentCredentialsChain(ctx, cmd, dir, false, tokenMode, nil)
 }
 
 // resolveOptionalAgentCredentials is resolveAgentCredentials for an agent that

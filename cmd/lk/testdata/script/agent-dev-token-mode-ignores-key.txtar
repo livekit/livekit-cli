@@ -1,6 +1,9 @@
 # lk agent dev with --user-auth uses token mode also when API keys exist: in
 # the environment, in the agent's .env.local, and in the CLI config. The agent
-# gets LIVEKIT_TOKEN and an empty key and secret. lk creates no key.
+# gets LIVEKIT_TOKEN and an empty key and secret. lk creates no key. The agent
+# exits before it reports on the dev channel, and lk can't tell that its SDK
+# is too old for token mode, so lk reports that and doesn't restart it on a
+# key.
 [!exec:node] skip 'needs node to run the agent'
 mint st_1
 env LIVEKIT_API_KEY=APIenv
@@ -11,6 +14,9 @@ stdout '^agent ws://one.test key=<> secret=<> token=yes$'
 stderr '^Running the agent without an API key, on a worker token for project \[one\] that lk refreshes$'
 ! stderr 'API key \['
 ! stderr 'Created API key'
+! stderr 'Falling back'
+! stdout 'token=no'
+stderr 'exited before it reported that its SDK supports that'
 grep 'api_key: APIsaved' home/.livekit/cli-config.yaml
 
 requests

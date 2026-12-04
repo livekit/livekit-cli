@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -25,6 +26,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -123,9 +125,10 @@ const devCredentialsHelp = `Credentials: with --user-auth, lk runs the agent wit
 when you have one. The agent gets LIVEKIT_URL and LIVEKIT_TOKEN: a
 short-lived token for your account, which lk renews while the agent runs.
 lk creates no key. This needs livekit-agents ` + tokenModeMinPython + ` or later (Python), or
-@livekit/agents ` + tokenModeMinNode + ` or later (Node.js). An older SDK uses a key from
---api-key/--api-secret, the LIVEKIT_* environment variables, its .env.local
-(or .env), or the CLI config; without one, lk asks you to upgrade the SDK.
+@livekit/agents ` + tokenModeMinNode + ` or later (Node.js). When an older SDK fails in token
+mode, lk restarts the agent on a key from --api-key/--api-secret, the
+LIVEKIT_* environment variables, its .env.local (or .env), or the CLI config;
+without one, lk asks you to upgrade the SDK.
 
 Without --user-auth, the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
 LIVEKIT_API_SECRET as for "lk agent start" (see its help).`
@@ -372,7 +375,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
-	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir, entrypoint, projectType)
+	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir)
 	if err != nil {
 		return err
 	}
@@ -426,6 +429,26 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		out.Statusf("Using deployment [%s]", util.Accented(deployment))
 	}
 
+	err = runDevAgent(ctx, cmd, cfg, creds)
+	if !errors.Is(err, errSDKTooOld) {
+		return err
+	}
+	// Token mode failed on an SDK too old for it: restart the agent on an
+	// API key that exists. lk creates none.
+	sdk, minVersion := tokenModeSDK(projectType)
+	key, err := agentCredentialsChain(ctx, cmd, projectDir, false, false, upgradeError(sdk, minVersion))
+	if err != nil {
+		return err
+	}
+	out.Statusf("Falling back to an API key: the agent's SDK is older than %s %s", sdk, minVersion)
+	cfg.Env = append(key.env(), agentDeploymentEnv+"="+deployment)
+	return runDevAgent(ctx, cmd, cfg, key)
+}
+
+// runDevAgent runs the agent of `lk agent dev` with cfg until it exits or lk
+// is stopped. In token mode (creds.workerToken), it returns errSDKTooOld when
+// the agent's SDK is too old for token mode.
+func runDevAgent(ctx context.Context, cmd *cli.Command, cfg AgentStartConfig, creds agentCredentials) error {
 	// Take over signal handling from the global NotifyContext.
 	signal.Reset(syscall.SIGINT, syscall.SIGTERM)
 	sigCh := make(chan os.Signal, 1)
@@ -434,7 +457,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	// In token mode, lk refreshes the worker token for as long as it runs.
 	var tokenMode *devTokenMode
 	if creds.workerToken != nil {
-		tokenMode = &devTokenMode{token: creds.workerToken, projectType: projectType}
+		tokenMode = newDevTokenMode(creds.workerToken, cfg)
 		logger.Debugw("token mode: the agent starts with LIVEKIT_TOKEN, and an empty LIVEKIT_API_KEY and LIVEKIT_API_SECRET")
 		refreshCtx, stopRefresh := context.WithCancel(ctx)
 		defer stopRefresh()
@@ -461,15 +484,21 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 
+		var stopping atomic.Bool
 		go func() {
 			for range sigCh {
+				stopping.Store(true)
 				agent.Shutdown()
 			}
 		}()
 
-		<-agent.exitCh
+		select {
+		case <-agent.exitCh:
+		case <-tokenMode.unsupportedCh():
+			agent.Kill()
+		}
 		signal.Stop(sigCh)
-		if tokenMode != nil {
+		if tokenMode != nil && !stopping.Load() {
 			return tokenMode.exitError()
 		}
 		return nil

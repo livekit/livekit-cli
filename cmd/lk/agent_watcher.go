@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -290,6 +291,11 @@ func (aw *agentWatcher) Run(done <-chan struct{}) error {
 		case <-done:
 			return nil
 
+		case <-aw.devSrv.tokenMode.unsupportedCh():
+			// The deferred shutdown stops the agent; runAgentDev falls back
+			// to an API key.
+			return errSDKTooOld
+
 		case event, ok := <-aw.watcher.Events:
 			if !ok {
 				return nil
@@ -348,8 +354,15 @@ func (aw *agentWatcher) Run(done <-chan struct{}) error {
 				debounceTimer = nil
 				debounceCh = nil
 			}
+			select {
+			case <-done:
+				return nil
+			default:
+			}
 			if tm := aw.devSrv.tokenMode; tm != nil {
-				if err := tm.exitError(); err != nil {
+				if err := tm.exitError(); errors.Is(err, errSDKTooOld) {
+					return err
+				} else if err != nil {
 					out.Warnf("%s", upperFirst(err.Error()))
 				}
 			}
