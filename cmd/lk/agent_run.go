@@ -122,13 +122,13 @@ supply a key.`
 // devCredentialsHelp is agentCredentialsHelp for agent dev, which under
 // --user-auth runs the agent without a key (token mode).
 const devCredentialsHelp = `Credentials: with --user-auth, lk runs the agent without an API key, also
-when you have one. The agent gets LIVEKIT_URL and LIVEKIT_TOKEN: a
-short-lived token for your account, which lk renews while the agent runs.
-lk creates no key. This needs livekit-agents ` + tokenModeMinPython + ` or later (Python), or
-@livekit/agents ` + tokenModeMinNode + ` or later (Node.js). When an older SDK fails in token
-mode, lk restarts the agent on a key from --api-key/--api-secret, the
-LIVEKIT_* environment variables, its .env.local (or .env), or the CLI config;
-without one, lk asks you to upgrade the SDK.
+when you have one, unless you pass --api-key and --api-secret. The agent gets
+LIVEKIT_URL and LIVEKIT_TOKEN: a short-lived token for your account, which lk
+renews while the agent runs. lk creates no key. This needs livekit-agents
+` + tokenModeMinPython + ` or later (Python), or @livekit/agents ` + tokenModeMinNode + ` or later (Node.js).
+When an older SDK fails in token mode, lk restarts the agent on a key from
+the LIVEKIT_* environment variables, its .env.local (or .env), or the CLI
+config; without one, lk asks you to upgrade the SDK.
 
 Without --user-auth, the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
 LIVEKIT_API_SECRET as for "lk agent start" (see its help).`

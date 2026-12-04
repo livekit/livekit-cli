@@ -54,9 +54,9 @@ import (
 //  5. In a terminal: a key the user types in (what `lk project add` asks
 //     for).
 //
-// agent dev, under --user-auth, uses none of these steps: it runs the agent
-// on a worker token (token mode, see agent_token_mode.go) for the project the
-// chain picks. When the agent's SDK turns out to be too old for token mode,
+// agent dev, under --user-auth, uses none of these steps except
+// --api-key/--api-secret on the command line: it runs the agent on a worker
+// token (token mode, see agent_token_mode.go) for the project the chain picks. When the agent's SDK turns out to be too old for token mode,
 // lk restarts it on a key from steps 1-3 only; without one, lk asks for an
 // SDK upgrade.
 //
@@ -210,8 +210,8 @@ func resolveOptionalAgentCredentials(ctx context.Context, cmd *cli.Command, dir 
 }
 
 // agentCredentialsChain runs the chain for the agent in dir. In tokenMode it
-// ignores every key and returns a worker token for the project. upgrade is
-// keyRequest.upgrade.
+// returns a worker token for the project, and ignores every key that isn't
+// given with --api-key and --api-secret. upgrade is keyRequest.upgrade.
 func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool, upgrade error) (agentCredentials, error) {
 	explicit := explicitCredentials(cmd)
 	// The agent gets LIVEKIT_* credentials from the environment even under
@@ -238,7 +238,15 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		return mergeCredentials(explicit, credentialsOf(pc)), nil
 	}
 	if tokenMode {
-		explicit = agentCredentials{url: explicit.url}
+		// Token mode ignores every key, except a pair given with --api-key
+		// and --api-secret: the command line wins, and the agent runs on it.
+		if !onCommandLine(cmd, "api-key", "LIVEKIT_API_KEY") {
+			explicit.apiKey = ""
+		}
+		if !onCommandLine(cmd, "api-secret", "LIVEKIT_API_SECRET") {
+			explicit.apiSecret = ""
+		}
+		tokenMode = explicit.apiKey == "" || explicit.apiSecret == ""
 	}
 	if explicit.complete() {
 		return explicit, nil
@@ -321,6 +329,12 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 		}
 	}
 	return key, nil
+}
+
+// onCommandLine reports whether flag name was given on the command line, not
+// only through its environment variable env.
+func onCommandLine(cmd *cli.Command, name, env string) bool {
+	return cmd.IsSet(name) && cmd.String(name) != os.Getenv(env)
 }
 
 // wholeKeyPair drops half a key pair: an API key works only with its own

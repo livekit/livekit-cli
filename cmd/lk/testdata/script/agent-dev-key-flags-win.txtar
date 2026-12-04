@@ -1,0 +1,38 @@
+# lk agent dev with --user-auth runs the agent on the key given with
+# --api-key and --api-secret: the command line wins over token mode. lk gets
+# no worker token and creates no key. A key only in LIVEKIT_API_KEY and
+# LIVEKIT_API_SECRET doesn't win (see agent-dev-token-mode-ignores-key).
+[!exec:node] skip 'needs node to run the agent'
+mint st_1
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+
+exec lk --user-auth agent dev --no-reload --api-key APIflag --api-secret secretflag
+stdout '^agent ws://one.test key=<APIflag> token=no$'
+! stderr 'worker token'
+! stderr 'Created API key'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --
+-- want-requests --
