@@ -106,7 +106,7 @@ var simulateCommand = &cli.Command{
 		},
 		&cli.StringFlag{
 			Name:  "agent-name",
-			Usage: "Run against an already-running agent instead of spawning one locally. Pass the registered `NAME`, or an empty string (\"\") to target the project's default agent that auto-joins every room. Requires --scenarios.",
+			Usage: "Run against an already-running agent instead of spawning one locally. Pass the registered `NAME`, or an empty string (\"\") to target the project's default agent that auto-joins every room. Without --scenarios, run it from the agent's directory: scenarios are generated from the source there.",
 		},
 		&cli.StringFlag{
 			Name:  "deployment",
@@ -611,23 +611,10 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		liveAgent   bool
 	)
 
-	// --agent-name (even empty) means: run against an already-running agent,
-	// don't spawn one. https://docs.livekit.io/agents/server/agent-dispatch/#automatic
-	if callTo != "" {
-		// nothing is spawned, so there's no source to generate scenarios from.
-		if scenariosPath == "" {
-			return fmt.Errorf("--to requires --scenarios (no source to generate scenarios from when calling a number)")
-		}
-		liveAgent = true
-	} else if cmd.IsSet("agent-name") {
-		// nothing is spawned, so there's no source to generate scenarios from.
-		if scenariosPath == "" {
-			return fmt.Errorf("--agent-name requires --scenarios (no source to generate scenarios from when running against a live agent)")
-		}
-		liveAgent = true
-		agentName = liveAgentName
-	} else {
-		agentName = generateAgentName()
+	// localSource finds the agent project in the working directory and its
+	// entrypoint: what a local run starts, and what scenarios are generated
+	// from.
+	localSource := func() error {
 		projectDir, projectType, err = agentfs.DetectProjectRoot(".")
 		if err != nil {
 			return err
@@ -647,7 +634,33 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		}
 
 		entrypoint, err = findEntrypoint(projectDir, entrypointArg, projectType)
-		if err != nil {
+		return err
+	}
+
+	// --agent-name (even empty) means: run against an already-running agent,
+	// don't spawn one. https://docs.livekit.io/agents/server/agent-dispatch/#automatic
+	var generatedForLiveAgent bool
+	if callTo != "" {
+		// nothing is spawned, so there's no source to generate scenarios from.
+		if scenariosPath == "" {
+			return fmt.Errorf("--to requires --scenarios (no source to generate scenarios from when calling a number)")
+		}
+		liveAgent = true
+	} else if cmd.IsSet("agent-name") {
+		liveAgent = true
+		agentName = liveAgentName
+		// Nothing is spawned, but scenarios can still be generated from the
+		// agent's source when the command runs from its directory.
+		if scenariosPath == "" {
+			if err := localSource(); err != nil {
+				return fmt.Errorf("--agent-name without --scenarios generates scenarios from the agent's source in this directory, and that failed: %w. "+
+					"Run it from the agent's directory, or pass --scenarios", err)
+			}
+			generatedForLiveAgent = true
+		}
+	} else {
+		agentName = generateAgentName()
+		if err := localSource(); err != nil {
 			return err
 		}
 	}
@@ -669,6 +682,11 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 	}
 
 	if mode == modeGenerateFromSource {
+		// A scenario file with no scenarios in it, for an agent that isn't
+		// started from source here: there is nothing to generate from.
+		if projectDir == "" {
+			return fmt.Errorf("%s has no scenarios to run", scenariosPath)
+		}
 		if err := confirmSourceUpload(cmd, projectDir); err != nil {
 			return err
 		}
@@ -707,6 +725,10 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		liveAgent:      liveAgent,
 		agentCreds:     agentCreds,
 		warnings:       simulateConfigWarnings(mode, numSimulations),
+	}
+	if generatedForLiveAgent {
+		simCfg.warnings = append(simCfg.warnings, fmt.Sprintf(
+			"scenarios are generated from the source in %s, and run against the agent that is already running, which may run other code", projectDir))
 	}
 
 	if simulationMode == livekit.SimulationMode_SIMULATION_MODE_AUDIO {

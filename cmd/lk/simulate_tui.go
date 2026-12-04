@@ -493,6 +493,9 @@ func (m *simulateModel) runSetup() tea.Cmd {
 
 	if c.liveAgent {
 		m.steps = append(m.steps, step{label: "Creating simulation", status: "running"})
+		if c.mode == modeGenerateFromSource {
+			m.steps = append(m.steps, step{label: "Uploading source", status: "pending"})
+		}
 		return m.createSimulationCmd()
 	}
 

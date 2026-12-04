@@ -1,0 +1,39 @@
+# lk agent simulate --agent-name runs against an agent that is already
+# running, so it starts none. Without --scenarios it still generates them
+# from the agent's source when it runs from the agent's directory: it uploads
+# the source, and says that the running agent may run other code.
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateSimulationRun 200 '{"simulationRunId":"SR_1","presignedPostRequest":{"url":"http://uploads.test/bucket","values":{"key":"SR_1/source.tar.gz"}}}'
+respond POST http://uploads.test/bucket 204
+respond POST http://sim.test/twirp/livekit.AgentSimulation/ConfirmSimulationSourceUpload 200 '{}'
+respond POST http://sim.test/twirp/livekit.AgentSimulation/GetSimulationRun 200 '{"run":{"id":"SR_1","status":"STATUS_COMPLETED"}}'
+
+cd agent
+exec lk --legacy-auth agent simulate text --agent-name support -n 2 --yes --server-url http://sim.test
+stderr 'scenarios are generated from the source in .*agent, and run against the agent that is already running, which may run other code'
+! stderr 'requires --scenarios'
+
+requests
+cmp stdout $WORK/want-requests
+
+# Where there is no agent source, it says what it needs.
+cd $WORK/empty
+! exec lk --legacy-auth agent simulate text --agent-name support -n 2 --yes --server-url http://sim.test
+stderr '^--agent-name without --scenarios generates scenarios from the agent''s source in this directory, and that failed: .*\. Run it from the agent''s directory, or pass --scenarios$'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+-- agent/requirements.txt --
+livekit-agents
+-- agent/agent.py --
+-- empty/.keep --
+-- want-requests --
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateSimulationRun apikey=APIone
+POST http://uploads.test/bucket
+POST http://sim.test/twirp/livekit.AgentSimulation/ConfirmSimulationSourceUpload apikey=APIone
+POST http://sim.test/twirp/livekit.AgentSimulation/GetSimulationRun apikey=APIone
