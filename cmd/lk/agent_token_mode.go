@@ -303,5 +303,5 @@ func (t *devTokenMode) exitError() error {
 	}
 	return fmt.Errorf("upgrade %s to %s or later, which can run without an API key (token mode): "+
 		"lk started the agent on a worker token, and it exited before it reported that its SDK supports that. "+
-		"If its output says that an API key or secret is required, the SDK doesn't.", sdk, minVersion)
+		"If its output says that an API key or secret is required, the SDK doesn't", sdk, minVersion)
 }
