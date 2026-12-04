@@ -186,32 +186,32 @@ func TestGetSessionEvals(t *testing.T) {
 	require.EqualError(t, err, "session not found")
 }
 
-func TestListFailureClusters(t *testing.T) {
+func TestListFailurePatterns(t *testing.T) {
 	c, _, gotPath, gotQuery := queryServer(t, http.StatusOK,
-		`{"items":[{"name":"Booking","clusters":[{"id":"c1","failureCount":"3","cause":"FAILURE_CAUSE_AGENT"}]}],"failureCount":"3"}`)
+		`{"items":[{"name":"Booking","patterns":[{"id":"c1","failureCount":"3","cause":"FAILURE_CAUSE_AGENT"}]}],"failureCount":"3"}`)
 
-	resp, err := c.ListFailureClusters(context.Background(), "p1", FailureClusterOptions{
+	resp, err := c.ListFailurePatterns(context.Background(), "p1", FailurePatternOptions{
 		Range:              TimeRange{Start: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
 		EvalVersions:       []string{" 0123abcd "},
 		AgentNames:         []string{"support"},
 		IntentIDs:          []string{"unlabeled"},
 		Query:              " did not confirm ",
-		IncludeUnclustered: true,
+		IncludeUnpatterned: true,
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, "/v0/projects/p1/failure-clusters", *gotPath)
+	assert.Equal(t, "/v0/projects/p1/failure-patterns", *gotPath)
 	assert.Equal(t, url.Values{
 		"range.startTime":    {"2026-11-01T00:00:00Z"},
 		"evalVersions":       {"0123abcd"},
 		"agentNames":         {"support"},
 		"intentIds":          {""},
 		"query":              {"did not confirm"},
-		"includeUnclustered": {"true"},
+		"includeUnpatterned": {"true"},
 	}, *gotQuery)
 	require.Len(t, *resp.Items, 1)
 	assert.Equal(t, "3", *resp.FailureCount)
 
-	_, err = c.ListFailureClusters(context.Background(), "p1", FailureClusterOptions{EvalIDs: []string{""}})
+	_, err = c.ListFailurePatterns(context.Background(), "p1", FailurePatternOptions{EvalIDs: []string{""}})
 	require.ErrorContains(t, err, "eval ID must not be empty")
 }
