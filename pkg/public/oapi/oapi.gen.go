@@ -1687,6 +1687,8 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionJudgeExamplesVerdict) Valid() bool 
 
 // Defines values for LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar.
 const (
+	CloseReason                 LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "close_reason"
+	FailedToolCalls             LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "failed_tool_calls"
 	Handoffs                    LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "handoffs"
 	Intent                      LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "intent"
 	LatencyE2eLatencyMax        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.e2e_latency.max"
@@ -1695,8 +1697,6 @@ const (
 	LatencyEotDelayMean         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.eot_delay.mean"
 	LatencyLlmTtftMax           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.llm_ttft.max"
 	LatencyLlmTtftMean          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.llm_ttft.mean"
-	LatencyRealtimeTtftMax      LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.realtime_ttft.max"
-	LatencyRealtimeTtftMean     LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.realtime_ttft.mean"
 	LatencySttDelayMax          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.stt_delay.max"
 	LatencySttDelayMean         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.stt_delay.mean"
 	LatencyToolCallDurationMax  LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "latency.tool_call_duration.max"
@@ -1707,19 +1707,29 @@ const (
 	OutcomeRating               LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "outcome_rating"
 	Tags                        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "tags"
 	ToolCalls                   LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "tool_calls"
-	UsageBackchannels           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.backchannels"
 	UsageCachedTokens           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.cached_tokens"
+	UsageErrors                 LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.errors"
+	UsageFailedToolCalls        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.failed_tool_calls"
 	UsageInputTokens            LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.input_tokens"
+	UsageInterruptionErrors     LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.interruption_errors"
 	UsageInterruptions          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.interruptions"
+	UsageLlmErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.llm_errors"
 	UsageOutputTokens           LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.output_tokens"
+	UsageRealtimeErrors         LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.realtime_errors"
 	UsageSessionDuration        LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.session_duration"
+	UsageSttErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.stt_errors"
 	UsageTtsCharacters          LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.tts_characters"
+	UsageTtsErrors              LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.tts_errors"
 	UsageTurns                  LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar = "usage.turns"
 )
 
 // Valid indicates whether the value is a known member of the LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar enum.
 func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 	switch e {
+	case CloseReason:
+		return true
+	case FailedToolCalls:
+		return true
 	case Handoffs:
 		return true
 	case Intent:
@@ -1735,10 +1745,6 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 	case LatencyLlmTtftMax:
 		return true
 	case LatencyLlmTtftMean:
-		return true
-	case LatencyRealtimeTtftMax:
-		return true
-	case LatencyRealtimeTtftMean:
 		return true
 	case LatencySttDelayMax:
 		return true
@@ -1760,19 +1766,31 @@ func (e LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar) Valid() bool {
 		return true
 	case ToolCalls:
 		return true
-	case UsageBackchannels:
-		return true
 	case UsageCachedTokens:
+		return true
+	case UsageErrors:
+		return true
+	case UsageFailedToolCalls:
 		return true
 	case UsageInputTokens:
 		return true
+	case UsageInterruptionErrors:
+		return true
 	case UsageInterruptions:
+		return true
+	case UsageLlmErrors:
 		return true
 	case UsageOutputTokens:
 		return true
+	case UsageRealtimeErrors:
+		return true
 	case UsageSessionDuration:
 		return true
+	case UsageSttErrors:
+		return true
 	case UsageTtsCharacters:
+		return true
+	case UsageTtsErrors:
 		return true
 	case UsageTurns:
 		return true
@@ -5983,7 +6001,7 @@ type LivekitPublicapiEvalsV1EvalDefinitionRule struct {
 	GreaterThanEqual *LivekitPublicapiEvalsV1EvalDefinitionRuleCompare `json:">=,omitempty"`
 	And              *[]LivekitPublicapiEvalsV1EvalDefinitionRule      `json:"and,omitempty"`
 
-	// In [name, {"var": "tool_calls" | "handoffs" | "tags"}]: the list holds name. Or [{"var": "intent" | "outcome" | "outcome_rating"}, [names]]: the session's value is one of names.
+	// In [name, {"var": "tool_calls" | "failed_tool_calls" | "handoffs" | "tags"}]: the list holds name. Or [{"var": "intent" | "outcome" | "outcome_rating" | "close_reason"}, [names]]: the session's value is one of names.
 	In *[]interface{}                               `json:"in,omitempty"`
 	Or *[]LivekitPublicapiEvalsV1EvalDefinitionRule `json:"or,omitempty"`
 
@@ -6002,7 +6020,7 @@ type LivekitPublicapiEvalsV1EvalDefinitionRuleCompare_Item struct {
 	union json.RawMessage
 }
 
-// LivekitPublicapiEvalsV1EvalDefinitionRuleVar A session variable. tool_calls, handoffs and tags are lists of names. intent and outcome hold the session's label ID (LBL_*) or "other", and outcome_rating holds good, neutral or bad; each is empty when the session has no label of that kind. latency.* is in ms, rolled up per session by max or mean. usage.* are counts, except usage.session_duration in ms.
+// LivekitPublicapiEvalsV1EvalDefinitionRuleVar A session variable. tool_calls, failed_tool_calls, handoffs and tags are lists of names; failed_tool_calls holds the tools whose output the SDK marked is_error (the tool raised an error), once per failed call; usage.failed_tool_calls is their count. intent and outcome hold the session's label ID (LBL_*) or "other", and outcome_rating holds good, neutral or bad; each is empty when the session has no label of that kind. close_reason holds why the session closed: error, job_shutdown, participant_disconnected, user_initiated, completed or unknown; it is unset when the SDK sent none. latency.* is in ms, rolled up per session by max or mean. usage.* are counts, except usage.session_duration in ms. usage.errors counts the session's pipeline errors, and usage.<component>_errors counts one component's.
 type LivekitPublicapiEvalsV1EvalDefinitionRuleVar struct {
 	Var *LivekitPublicapiEvalsV1EvalDefinitionRuleVarVar `json:"var,omitempty"`
 }
@@ -6474,7 +6492,7 @@ type LivekitPublicapiObservabilityV1DataStatus struct {
 
 // LivekitPublicapiObservabilityV1EvalFailure One criterion that failed in a failed eval on a session, or one question
 //
-//	that the judges could not decide, as `ListFailureClusters` returns it.
+//	that the judges could not decide, as `ListFailurePatterns` returns it.
 type LivekitPublicapiObservabilityV1EvalFailure struct {
 	// AgentName The name of the agent that ran the session.
 	AgentName *string `json:"agentName,omitempty"`
@@ -6611,84 +6629,84 @@ type LivekitPublicapiObservabilityV1EvalVerdict string
 // LivekitPublicapiObservabilityV1FailureCause What a failure reason blames.
 type LivekitPublicapiObservabilityV1FailureCause string
 
-// LivekitPublicapiObservabilityV1FailureCluster A group of failures whose reasons have a similar meaning. A failure is a
+// LivekitPublicapiObservabilityV1FailurePattern A group of failures whose reasons have a similar meaning. A failure is a
 //
 //	criterion that failed in a failed eval, or a question that the judges could
 //	not decide.
-type LivekitPublicapiObservabilityV1FailureCluster struct {
-	// Cause What most of the failures of the cluster blame. Unspecified when as many
+type LivekitPublicapiObservabilityV1FailurePattern struct {
+	// Cause What most of the failures of the pattern blame. Unspecified when as many
 	//  blame the agent as the eval, or when the failures have no cause.
 	Cause *LivekitPublicapiObservabilityV1FailureCause `json:"cause,omitempty"`
 
-	// Cohesion How similar the failures of the cluster are: their mean cosine similarity
-	//  to its center, from 0 to 1. A new failure joins a cluster at a similarity
-	//  of 0.78 or more, so the failures of a cluster below 0.78 are only loosely
+	// Cohesion How similar the failures of the pattern are: their mean cosine similarity
+	//  to its center, from 0 to 1. A new failure joins a pattern at a similarity
+	//  of 0.78 or more, so the failures of a pattern below 0.78 are only loosely
 	//  related.
 	Cohesion *float32 `json:"cohesion,omitempty"`
 
-	// Description The description of the cluster. LiveKit writes it as it writes `name`.
+	// Description The description of the pattern. LiveKit writes it as it writes `name`.
 	Description *string `json:"description,omitempty"`
 
-	// FailureCount The number of failures of the cluster in the range.
+	// FailureCount The number of failures of the pattern in the range.
 	FailureCount *string `json:"failureCount,omitempty"`
 
-	// Failures The newest failures of the cluster in the range, newest first. The
+	// Failures The newest failures of the pattern in the range, newest first. The
 	//  response lists at most 2000 failures, divided equally between the
-	//  clusters. Thus, a cluster can list fewer failures than `failureCount`.
+	//  patterns. Thus, a pattern can list fewer failures than `failureCount`.
 	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
 
-	// Id The ID of the cluster. When the API merges clusters whose centers are
-	//  close, it is the ID of the largest cluster.
+	// Id The ID of the pattern. When the API merges patterns whose centers are
+	//  close, it is the ID of the largest pattern.
 	Id *string `json:"id,omitempty"`
 
-	// LastFailureAt The time of the newest failure of the cluster at the last update, for
+	// LastFailureAt The time of the newest failure of the pattern at the last update, for
 	//  any range and filter.
 	LastFailureAt *GoogleProtobufTimestamp `json:"lastFailureAt,omitempty"`
 
-	// MergedIds The IDs of all the clusters that the API merged into this cluster,
+	// MergedIds The IDs of all the patterns that the API merged into this pattern,
 	//  including `id`.
 	MergedIds *[]string `json:"mergedIds,omitempty"`
 
-	// Name The name of the cluster. LiveKit writes it from the failure reasons, so it
+	// Name The name of the pattern. LiveKit writes it from the failure reasons, so it
 	//  can quote the user or the agent.
 	Name *string `json:"name,omitempty"`
 
-	// Position The position of the cluster on the failure map, with one coordinate for
+	// Position The position of the pattern on the failure map, with one coordinate for
 	//  each of the `dimensions` of the request.
 	Position *[]float32 `json:"position,omitempty"`
 
-	// PreviousFailureCount The number of failures of the cluster in the period of the same length
-	//  just before the range. Unset when LiveKit did not cluster that whole
+	// PreviousFailureCount The number of failures of the pattern in the period of the same length
+	//  just before the range. Unset when LiveKit did not group that whole
 	//  period, or when the request has a `query`.
 	PreviousFailureCount *string `json:"previousFailureCount,omitempty"`
 
-	// Stale When true, no new failure joined the cluster for a long time.
+	// Stale When true, no new failure joined the pattern for a long time.
 	Stale *bool `json:"stale,omitempty"`
 }
 
-// LivekitPublicapiObservabilityV1FailureClusterCategory A group of failure clusters whose names mean nearly the same thing, as
+// LivekitPublicapiObservabilityV1FailurePatternCategory A group of failure patterns whose names mean nearly the same thing, as
 //
-//	`ListFailureClusters` returns it.
-type LivekitPublicapiObservabilityV1FailureClusterCategory struct {
-	// Clusters The clusters of the category, the most failures first.
-	Clusters *[]LivekitPublicapiObservabilityV1FailureCluster `json:"clusters,omitempty"`
-
+//	`ListFailurePatterns` returns it.
+type LivekitPublicapiObservabilityV1FailurePatternCategory struct {
 	// Description The description of the category. LiveKit writes it as it writes `name`.
 	Description *string `json:"description,omitempty"`
 
 	// Name The name of the category. LiveKit writes it from the failure reasons, so
-	//  it can quote the user or the agent. A category with one cluster has the
-	//  name of that cluster.
+	//  it can quote the user or the agent. A category with one pattern has the
+	//  name of that pattern.
 	Name *string `json:"name,omitempty"`
+
+	// Patterns The patterns of the category, the most failures first.
+	Patterns *[]LivekitPublicapiObservabilityV1FailurePattern `json:"patterns,omitempty"`
 }
 
-// LivekitPublicapiObservabilityV1FailureClustersListResponse defines model for livekit.publicapi.observability.v1.FailureClusters.List.Response.
-type LivekitPublicapiObservabilityV1FailureClustersListResponse struct {
-	// FailureCount The number of failures in the range, with a cluster or not.
+// LivekitPublicapiObservabilityV1FailurePatternsListResponse defines model for livekit.publicapi.observability.v1.FailurePatterns.List.Response.
+type LivekitPublicapiObservabilityV1FailurePatternsListResponse struct {
+	// FailureCount The number of failures in the range, with a pattern or not.
 	FailureCount *string `json:"failureCount,omitempty"`
 
-	// Items The categories of the clusters, the most failures first.
-	Items    *[]LivekitPublicapiObservabilityV1FailureClusterCategory `json:"items,omitempty"`
+	// Items The categories of the patterns, the most failures first.
+	Items    *[]LivekitPublicapiObservabilityV1FailurePatternCategory `json:"items,omitempty"`
 	PageInfo *LivekitPublicapiCommonV1PageInfo                        `json:"pageInfo,omitempty"`
 
 	// PreviousFailureCount The number of failures in the period of the same length just before
@@ -6699,8 +6717,8 @@ type LivekitPublicapiObservabilityV1FailureClustersListResponse struct {
 	//  response then has only the closest matches.
 	SearchTruncated *bool `json:"searchTruncated,omitempty"`
 
-	// Unclustered The failures in the range that have no cluster.
-	Unclustered *LivekitPublicapiObservabilityV1UnclusteredFailures `json:"unclustered,omitempty"`
+	// Unpatterned The failures in the range that have no pattern.
+	Unpatterned *LivekitPublicapiObservabilityV1UnpatternedFailures `json:"unpatterned,omitempty"`
 }
 
 // LivekitPublicapiObservabilityV1LogLevel The level of a log record, as the logs panel on the dashboard shows and
@@ -7415,16 +7433,16 @@ type LivekitPublicapiObservabilityV1TranscriptItemToolResult struct {
 	Output *string `json:"output,omitempty"`
 }
 
-// LivekitPublicapiObservabilityV1UnclusteredFailures The failures in the range that have no cluster, such as a failure that
+// LivekitPublicapiObservabilityV1UnpatternedFailures The failures in the range that have no pattern, such as a failure that
 //
-//	arrived after the last update of the clusters.
-type LivekitPublicapiObservabilityV1UnclusteredFailures struct {
-	// Count The number of failures in the range that have no cluster. With a `query`,
+//	arrived after the last update of the patterns.
+type LivekitPublicapiObservabilityV1UnpatternedFailures struct {
+	// Count The number of failures in the range that have no pattern. With a `query`,
 	//  only the matches count.
 	Count *string `json:"count,omitempty"`
 
 	// Failures The newest of the failures that `count` counts, newest first, at most
-	//  2000. Empty unless the request sets `includeUnclustered`.
+	//  2000. Empty unless the request sets `includeUnpatterned`.
 	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
 }
 
@@ -9116,8 +9134,8 @@ type EvalServiceValidateEvalJSONBody struct {
 	Definition *LivekitPublicapiEvalsV1EvalDefinition `json:"definition,omitempty"`
 }
 
-// ObservabilityServiceListFailureClustersParams defines parameters for ObservabilityServiceListFailureClusters.
-type ObservabilityServiceListFailureClustersParams struct {
+// ObservabilityServiceListFailurePatternsParams defines parameters for ObservabilityServiceListFailurePatterns.
+type ObservabilityServiceListFailurePatternsParams struct {
 	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
 	//  When empty, the list starts at the first item.
 	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
@@ -9168,9 +9186,9 @@ type ObservabilityServiceListFailureClustersParams struct {
 	//  3. Defaults to 2.
 	Dimensions *int `form:"dimensions,omitempty" json:"dimensions,omitempty"`
 
-	// IncludeUnclustered When true, the response lists the newest failures that have no
-	//  cluster in `unclustered.failures`.
-	IncludeUnclustered *bool `form:"includeUnclustered,omitempty" json:"includeUnclustered,omitempty"`
+	// IncludeUnpatterned When true, the response lists the newest failures that have no
+	//  pattern in `unpatterned.failures`.
+	IncludeUnpatterned *bool `form:"includeUnpatterned,omitempty" json:"includeUnpatterned,omitempty"`
 }
 
 // ProjectServiceListInvitesParams defines parameters for ProjectServiceListInvites.
@@ -15590,21 +15608,20 @@ type ClientInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/evals:validate (the `EvalServiceValidateEval` operationId).
 	EvalServiceValidateEval(ctx context.Context, projectId string, body EvalServiceValidateEvalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ObservabilityServiceListFailureClusters Lists the failure clusters of a project, in categories, the most failures
+	// ObservabilityServiceListFailurePatterns Lists the failure patterns of a project, in categories, the most failures
 	//  first. A failure is a criterion that failed in a failed eval, or a
 	//  question that the judges could not decide in any eval, with the reason
 	//  that LiveKit wrote from the transcript. Each reason blames the agent or
-	//  the eval, and each cluster has the `cause` that most of its failures
-	//  blame. LiveKit groups the failures
-	//  of a project into clusters by the meaning of their reasons, and names each
-	//  cluster from its reasons. A category holds the clusters whose names mean
-	//  nearly the same thing. These are the clusters that the evals page of the
-	//  dashboard shows.
+	//  the eval, and each pattern has the `cause` that most of its failures
+	//  blame. LiveKit groups the failures of a project into patterns by the
+	//  meaning of their reasons, and names each pattern from its reasons. A
+	//  category holds the patterns whose names mean nearly the same thing. These
+	//  are the patterns that the evals page of the dashboard shows.
 	//
-	// LiveKit updates the clusters once a day. A failure that arrives after the
-	//  update has no cluster until the next update. The clusters are those of the
+	// LiveKit updates the patterns once a day. A failure that arrives after the
+	//  update has no pattern until the next update. The patterns are those of the
 	//  whole project. The range and the filters select the failures that each
-	//  cluster counts and lists. A criterion that failed in an eval that passed has
+	//  pattern counts and lists. A criterion that failed in an eval that passed has
 	//  no reason, so it is not a failure.
 	//
 	//  The range selects failures by the end time of their session. When
@@ -15620,8 +15637,8 @@ type ClientInterface interface {
 	//  failures while user data recording is off returns the
 	//  `ObservabilityDisabled` error.
 	//
-	// Corresponds with GET /v0/projects/{projectId}/failure-clusters (the `ObservabilityServiceListFailureClusters` operationId).
-	ObservabilityServiceListFailureClusters(ctx context.Context, projectId string, params *ObservabilityServiceListFailureClustersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+	ObservabilityServiceListFailurePatterns(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProjectServiceListInvites ListInvites
 	//
@@ -18822,23 +18839,22 @@ func (c *Client) EvalServiceValidateEval(ctx context.Context, projectId string, 
 	return c.Client.Do(req)
 }
 
-// ObservabilityServiceListFailureClusters Lists the failure clusters of a project, in categories, the most failures
+// ObservabilityServiceListFailurePatterns Lists the failure patterns of a project, in categories, the most failures
 //
 //	first. A failure is a criterion that failed in a failed eval, or a
 //	question that the judges could not decide in any eval, with the reason
 //	that LiveKit wrote from the transcript. Each reason blames the agent or
-//	the eval, and each cluster has the `cause` that most of its failures
-//	blame. LiveKit groups the failures
-//	of a project into clusters by the meaning of their reasons, and names each
-//	cluster from its reasons. A category holds the clusters whose names mean
-//	nearly the same thing. These are the clusters that the evals page of the
-//	dashboard shows.
+//	the eval, and each pattern has the `cause` that most of its failures
+//	blame. LiveKit groups the failures of a project into patterns by the
+//	meaning of their reasons, and names each pattern from its reasons. A
+//	category holds the patterns whose names mean nearly the same thing. These
+//	are the patterns that the evals page of the dashboard shows.
 //
-// LiveKit updates the clusters once a day. A failure that arrives after the
+// LiveKit updates the patterns once a day. A failure that arrives after the
 //
-//	update has no cluster until the next update. The clusters are those of the
+//	update has no pattern until the next update. The patterns are those of the
 //	whole project. The range and the filters select the failures that each
-//	cluster counts and lists. A criterion that failed in an eval that passed has
+//	pattern counts and lists. A criterion that failed in an eval that passed has
 //	no reason, so it is not a failure.
 //
 //	The range selects failures by the end time of their session. When
@@ -18854,9 +18870,9 @@ func (c *Client) EvalServiceValidateEval(ctx context.Context, projectId string, 
 //	failures while user data recording is off returns the
 //	`ObservabilityDisabled` error.
 //
-// Corresponds with GET /v0/projects/{projectId}/failure-clusters (the `ObservabilityServiceListFailureClusters` operationId).
-func (c *Client) ObservabilityServiceListFailureClusters(ctx context.Context, projectId string, params *ObservabilityServiceListFailureClustersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewObservabilityServiceListFailureClustersRequest(c.Server, projectId, params)
+// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+func (c *Client) ObservabilityServiceListFailurePatterns(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObservabilityServiceListFailurePatternsRequest(c.Server, projectId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -24743,8 +24759,8 @@ func NewEvalServiceValidateEvalRequestWithBody(server string, projectId string, 
 	return req, nil
 }
 
-// NewObservabilityServiceListFailureClustersRequest constructs an http.Request for the ObservabilityServiceListFailureClusters method
-func NewObservabilityServiceListFailureClustersRequest(server string, projectId string, params *ObservabilityServiceListFailureClustersParams) (*http.Request, error) {
+// NewObservabilityServiceListFailurePatternsRequest constructs an http.Request for the ObservabilityServiceListFailurePatterns method
+func NewObservabilityServiceListFailurePatternsRequest(server string, projectId string, params *ObservabilityServiceListFailurePatternsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -24759,7 +24775,7 @@ func NewObservabilityServiceListFailureClustersRequest(server string, projectId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/v0/projects/%s/failure-clusters", pathParam0)
+	operationPath := fmt.Sprintf("/v0/projects/%s/failure-patterns", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24910,9 +24926,9 @@ func NewObservabilityServiceListFailureClustersRequest(server string, projectId 
 
 		}
 
-		if params.IncludeUnclustered != nil {
+		if params.IncludeUnpatterned != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeUnclustered", *params.IncludeUnclustered, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeUnpatterned", *params.IncludeUnpatterned, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -31811,21 +31827,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/evals:validate (the `EvalServiceValidateEval` operationId).
 	EvalServiceValidateEvalWithResponse(ctx context.Context, projectId string, body EvalServiceValidateEvalJSONRequestBody, reqEditors ...RequestEditorFn) (*EvalServiceValidateEvalResponse, error)
 
-	// ObservabilityServiceListFailureClustersWithResponse Lists the failure clusters of a project, in categories, the most failures
+	// ObservabilityServiceListFailurePatternsWithResponse Lists the failure patterns of a project, in categories, the most failures
 	//  first. A failure is a criterion that failed in a failed eval, or a
 	//  question that the judges could not decide in any eval, with the reason
 	//  that LiveKit wrote from the transcript. Each reason blames the agent or
-	//  the eval, and each cluster has the `cause` that most of its failures
-	//  blame. LiveKit groups the failures
-	//  of a project into clusters by the meaning of their reasons, and names each
-	//  cluster from its reasons. A category holds the clusters whose names mean
-	//  nearly the same thing. These are the clusters that the evals page of the
-	//  dashboard shows.
+	//  the eval, and each pattern has the `cause` that most of its failures
+	//  blame. LiveKit groups the failures of a project into patterns by the
+	//  meaning of their reasons, and names each pattern from its reasons. A
+	//  category holds the patterns whose names mean nearly the same thing. These
+	//  are the patterns that the evals page of the dashboard shows.
 	//
-	// LiveKit updates the clusters once a day. A failure that arrives after the
-	//  update has no cluster until the next update. The clusters are those of the
+	// LiveKit updates the patterns once a day. A failure that arrives after the
+	//  update has no pattern until the next update. The patterns are those of the
 	//  whole project. The range and the filters select the failures that each
-	//  cluster counts and lists. A criterion that failed in an eval that passed has
+	//  pattern counts and lists. A criterion that failed in an eval that passed has
 	//  no reason, so it is not a failure.
 	//
 	//  The range selects failures by the end time of their session. When
@@ -31843,8 +31858,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v0/projects/{projectId}/failure-clusters (the `ObservabilityServiceListFailureClusters` operationId).
-	ObservabilityServiceListFailureClustersWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailureClustersParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailureClustersResponse, error)
+	// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+	ObservabilityServiceListFailurePatternsWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailurePatternsResponse, error)
 
 	// ProjectServiceListInvitesWithResponse ListInvites
 	//
@@ -35805,32 +35820,32 @@ func (r EvalServiceValidateEvalResponse) ContentType() string {
 	return ""
 }
 
-type ObservabilityServiceListFailureClustersResponse struct {
+type ObservabilityServiceListFailurePatternsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *LivekitPublicapiObservabilityV1FailureClustersListResponse
+	JSON200 *LivekitPublicapiObservabilityV1FailurePatternsListResponse
 	// JSONDefault the response for an HTTP default `application/json` response
 	JSONDefault *GoogleRpcStatus
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ObservabilityServiceListFailureClustersResponse) GetJSON200() *LivekitPublicapiObservabilityV1FailureClustersListResponse {
+func (r ObservabilityServiceListFailurePatternsResponse) GetJSON200() *LivekitPublicapiObservabilityV1FailurePatternsListResponse {
 	return r.JSON200
 }
 
 // GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ObservabilityServiceListFailureClustersResponse) GetJSONDefault() *GoogleRpcStatus {
+func (r ObservabilityServiceListFailurePatternsResponse) GetJSONDefault() *GoogleRpcStatus {
 	return r.JSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r ObservabilityServiceListFailureClustersResponse) GetBody() []byte {
+func (r ObservabilityServiceListFailurePatternsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r ObservabilityServiceListFailureClustersResponse) Status() string {
+func (r ObservabilityServiceListFailurePatternsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -35838,7 +35853,7 @@ func (r ObservabilityServiceListFailureClustersResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r ObservabilityServiceListFailureClustersResponse) StatusCode() int {
+func (r ObservabilityServiceListFailurePatternsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -35846,7 +35861,7 @@ func (r ObservabilityServiceListFailureClustersResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ObservabilityServiceListFailureClustersResponse) ContentType() string {
+func (r ObservabilityServiceListFailurePatternsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41917,23 +41932,22 @@ func (c *ClientWithResponses) EvalServiceValidateEvalWithResponse(ctx context.Co
 	return ParseEvalServiceValidateEvalResponse(rsp)
 }
 
-// ObservabilityServiceListFailureClustersWithResponse Lists the failure clusters of a project, in categories, the most failures
+// ObservabilityServiceListFailurePatternsWithResponse Lists the failure patterns of a project, in categories, the most failures
 //
 //	first. A failure is a criterion that failed in a failed eval, or a
 //	question that the judges could not decide in any eval, with the reason
 //	that LiveKit wrote from the transcript. Each reason blames the agent or
-//	the eval, and each cluster has the `cause` that most of its failures
-//	blame. LiveKit groups the failures
-//	of a project into clusters by the meaning of their reasons, and names each
-//	cluster from its reasons. A category holds the clusters whose names mean
-//	nearly the same thing. These are the clusters that the evals page of the
-//	dashboard shows.
+//	the eval, and each pattern has the `cause` that most of its failures
+//	blame. LiveKit groups the failures of a project into patterns by the
+//	meaning of their reasons, and names each pattern from its reasons. A
+//	category holds the patterns whose names mean nearly the same thing. These
+//	are the patterns that the evals page of the dashboard shows.
 //
-// LiveKit updates the clusters once a day. A failure that arrives after the
+// LiveKit updates the patterns once a day. A failure that arrives after the
 //
-//	update has no cluster until the next update. The clusters are those of the
+//	update has no pattern until the next update. The patterns are those of the
 //	whole project. The range and the filters select the failures that each
-//	cluster counts and lists. A criterion that failed in an eval that passed has
+//	pattern counts and lists. A criterion that failed in an eval that passed has
 //	no reason, so it is not a failure.
 //
 //	The range selects failures by the end time of their session. When
@@ -41951,13 +41965,13 @@ func (c *ClientWithResponses) EvalServiceValidateEvalWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v0/projects/{projectId}/failure-clusters (the `ObservabilityServiceListFailureClusters` operationId).
-func (c *ClientWithResponses) ObservabilityServiceListFailureClustersWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailureClustersParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailureClustersResponse, error) {
-	rsp, err := c.ObservabilityServiceListFailureClusters(ctx, projectId, params, reqEditors...)
+// Corresponds with GET /v0/projects/{projectId}/failure-patterns (the `ObservabilityServiceListFailurePatterns` operationId).
+func (c *ClientWithResponses) ObservabilityServiceListFailurePatternsWithResponse(ctx context.Context, projectId string, params *ObservabilityServiceListFailurePatternsParams, reqEditors ...RequestEditorFn) (*ObservabilityServiceListFailurePatternsResponse, error) {
+	rsp, err := c.ObservabilityServiceListFailurePatterns(ctx, projectId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseObservabilityServiceListFailureClustersResponse(rsp)
+	return ParseObservabilityServiceListFailurePatternsResponse(rsp)
 }
 
 // ProjectServiceListInvitesWithResponse ListInvites
@@ -46091,22 +46105,22 @@ func ParseEvalServiceValidateEvalResponse(rsp *http.Response) (*EvalServiceValid
 	return response, nil
 }
 
-// ParseObservabilityServiceListFailureClustersResponse parses an HTTP response from a ObservabilityServiceListFailureClustersWithResponse call
-func ParseObservabilityServiceListFailureClustersResponse(rsp *http.Response) (*ObservabilityServiceListFailureClustersResponse, error) {
+// ParseObservabilityServiceListFailurePatternsResponse parses an HTTP response from a ObservabilityServiceListFailurePatternsWithResponse call
+func ParseObservabilityServiceListFailurePatternsResponse(rsp *http.Response) (*ObservabilityServiceListFailurePatternsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ObservabilityServiceListFailureClustersResponse{
+	response := &ObservabilityServiceListFailurePatternsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest LivekitPublicapiObservabilityV1FailureClustersListResponse
+		var dest LivekitPublicapiObservabilityV1FailurePatternsListResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
