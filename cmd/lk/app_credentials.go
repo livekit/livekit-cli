@@ -267,9 +267,11 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	// The URL the agent will connect to, when something names one: --url,
 	// else the agent's env file (whether or not it has a key). It picks the
 	// project, so a key is never paired with another project's URL.
+	// The fallback from token mode (upgrade is set) keeps the project that
+	// token mode picked: the first file with a URL, not the one with a key.
 	target, fromFile := explicit.url, ""
 	if target == "" && !namedProject(cmd) {
-		if fileCreds.url != "" {
+		if fileCreds.url != "" && upgrade == nil {
 			target, fromFile = fileCreds.url, file
 		} else if u, f := envFileURL(dir, req.files...); u != "" {
 			target, fromFile = u, f
