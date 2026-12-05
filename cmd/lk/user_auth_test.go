@@ -18,15 +18,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
 )
 
 func TestMatchDefaultProject(t *testing.T) {
@@ -78,102 +77,6 @@ func TestMatchDefaultProject(t *testing.T) {
 			assert.Equal(t, tc.wantID, got.ProjectId)
 		})
 	}
-}
-
-// TestUserAuthEnabled checks that --user-auth alone selects
-// user-based auth: API-key credentials, from flags or the LIVEKIT_* env vars
-// most shells have set, don't push the command back onto the API-key path.
-func TestUserAuthEnabled(t *testing.T) {
-	t.Setenv("LIVEKIT_URL", "wss://example.livekit.cloud")
-	t.Setenv("LIVEKIT_API_KEY", "envkey")
-	t.Setenv("LIVEKIT_API_SECRET", "envsecret")
-
-	enabled := func(t *testing.T, args ...string) bool {
-		t.Helper()
-		var got bool
-		cmd := &cli.Command{
-			Name: "lk",
-			Flags: []cli.Flag{
-				&cli.BoolFlag{Name: "user-auth", Aliases: []string{"experimental-auth"}},
-				&cli.BoolFlag{Name: "legacy-auth"},
-				&cli.StringFlag{Name: "url", Sources: cli.EnvVars("LIVEKIT_URL")},
-				&cli.StringFlag{Name: "api-key", Sources: cli.EnvVars("LIVEKIT_API_KEY")},
-				&cli.StringFlag{Name: "api-secret", Sources: cli.EnvVars("LIVEKIT_API_SECRET")},
-			},
-			Action: func(_ context.Context, cmd *cli.Command) error {
-				got = userAuthEnabled(cmd)
-				return nil
-			},
-		}
-		require.NoError(t, cmd.Run(context.Background(), append([]string{"lk"}, args...)))
-		return got
-	}
-
-	assert.True(t, enabled(t, "--user-auth"), "env credentials must not override --user-auth")
-	assert.True(t, enabled(t, "--user-auth", "--api-key", "k", "--api-secret", "s", "--url", "ws://x"),
-		"flag credentials must not override --user-auth")
-	assert.True(t, enabled(t, "--experimental-auth"), "the old --experimental-auth spelling still selects user auth")
-	assert.False(t, enabled(t), "API-key auth remains the default")
-	assert.False(t, enabled(t, "--legacy-auth"))
-}
-
-// TestResolveAuthMode checks the order resolveAuthMode decides the auth mode
-// in: --legacy-auth, --user-auth, LIVEKIT_LEGACY_AUTH, then the default.
-func TestResolveAuthMode(t *testing.T) {
-	resolve := func(t *testing.T, userAuthDefault bool, env string, args ...string) authDecision {
-		t.Helper()
-		t.Setenv(legacyAuthEnv, env)
-		var got authDecision
-		cmd := &cli.Command{
-			Name: "lk",
-			Flags: []cli.Flag{
-				&cli.BoolFlag{Name: "user-auth"},
-				&cli.BoolFlag{Name: "legacy-auth"},
-			},
-			Action: func(_ context.Context, cmd *cli.Command) error {
-				got = decideAuthMode(cmd, userAuthDefault)
-				return nil
-			},
-		}
-		require.NoError(t, cmd.Run(context.Background(), append([]string{"lk"}, args...)))
-		return got
-	}
-
-	cases := []struct {
-		name string
-		// userAuthDefault is the default mode: false now, true from 3.0.
-		userAuthDefault bool
-		env             string
-		args            []string
-		want            authDecision
-	}{
-		{"default", false, "", nil, authDecision{reason: "default"}},
-		{"--legacy-auth", false, "", []string{"--legacy-auth"}, authDecision{explicit: true, reason: "--legacy-auth"}},
-		{"--user-auth", false, "", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
-		{"env", false, "1", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
-		{"env spelled true", false, "true", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
-		{"--user-auth beats env", false, "1", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
-		{"env off", false, "0", nil, authDecision{reason: "default"}},
-		// initLogger rejects it before any command runs; here it's just not on.
-		{"env invalid", false, "maybe", nil, authDecision{reason: "default"}},
-
-		// From 3.0, user auth is the default, and the flag and env var are
-		// how to keep using API keys.
-		{"3.0 default", true, "", nil, authDecision{userAuth: true, reason: "default"}},
-		{"3.0 --legacy-auth", true, "", []string{"--legacy-auth"}, authDecision{explicit: true, reason: "--legacy-auth"}},
-		{"3.0 env beats default", true, "1", nil, authDecision{explicit: true, reason: legacyAuthEnv}},
-		{"3.0 --user-auth beats env", true, "1", []string{"--user-auth"}, authDecision{userAuth: true, explicit: true, reason: "--user-auth"}},
-		{"3.0 env off", true, "0", nil, authDecision{userAuth: true, reason: "default"}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, resolve(t, tc.userAuthDefault, tc.env, tc.args...))
-		})
-	}
-
-	t.Setenv(legacyAuthEnv, "maybe")
-	_, err := legacyAuthFromEnv()
-	assert.EqualError(t, err, `LIVEKIT_LEGACY_AUTH="maybe": set it to true or false`)
 }
 
 // TestMatchProjectRef checks how a project named on the command line maps
@@ -389,23 +292,27 @@ func TestRequireUserSessionAPIURL(t *testing.T) {
 	})
 }
 
-// TestSignInHint checks that re-auth hints name the user-auth sign-in (a bare
-// `lk cloud auth` runs the API-key flow) and carry --public-api-url when
-// the session belongs to a non-default API.
+// TestSignInHint checks that re-auth hints carry --public-api-url when the
+// session belongs to a non-default API, and --user-auth when
+// LIVEKIT_LEGACY_AUTH would otherwise make `lk cloud auth` claim an API key.
 func TestSignInHint(t *testing.T) {
 	const staging = "https://api.staging.livekit.cloud"
 	prev := publicAPIURL
 	t.Cleanup(func() { publicAPIURL = prev })
 
 	publicAPIURL = public.DefaultBaseURL
-	assert.Equal(t, "`lk cloud auth --user-auth`", signInCommand())
+	assert.Equal(t, "`lk cloud auth`", signInCommand())
 	publicAPIURL = staging
-	assert.Equal(t, "`lk cloud auth --user-auth --public-api-url "+staging+"`", signInCommand())
+	assert.Equal(t, "`lk cloud auth --public-api-url "+staging+"`", signInCommand())
+	t.Run("LIVEKIT_LEGACY_AUTH", func(t *testing.T) {
+		t.Setenv(legacyAuthEnv, "1")
+		assert.Equal(t, "`lk cloud auth --user-auth --public-api-url "+staging+"`", signInCommand())
+	})
 
 	setHome(t, t.TempDir())
 	publicAPIURL = public.DefaultBaseURL
 	_, _, err := requireUserSession(nil)
-	assert.ErrorContains(t, err, "no user is signed in (run `lk cloud auth --user-auth` to sign in)")
+	assert.ErrorContains(t, err, "no user is signed in. Sign in with `lk cloud auth`: it prints a link for a person to open in a browser.")
 
 	conf := &config.CLIConfig{
 		DefaultUser: "usr_stg",
@@ -413,7 +320,7 @@ func TestSignInHint(t *testing.T) {
 	}
 	require.NoError(t, conf.PersistQuietly())
 	_, _, err = requireUserSession(nil)
-	assert.ErrorContains(t, err, "has expired (run `lk cloud auth --user-auth --public-api-url "+staging+"` to sign in again)",
+	assert.ErrorContains(t, err, "session for usr_stg has expired. Sign in with `lk cloud auth --public-api-url "+staging+"`: it prints a link",
 		"the hint follows the API the default user signed in to")
 }
 
@@ -432,10 +339,10 @@ func TestCloudAPIError(t *testing.T) {
 	}{
 		{"unauthenticated says how to sign in again",
 			&public.APIError{Status: http.StatusUnauthorized, Message: "authentication required"},
-			"authentication required (run `lk cloud auth --user-auth` to sign in again)"},
+			"authentication required (run `lk cloud auth` to sign in again)"},
 		{"permission denied says why and what to do instead",
 			&public.APIError{Status: http.StatusForbidden, Message: "permission denied: this needs ADMIN on the project"},
-			"permission denied: this needs ADMIN on the project — your account doesn't have access to this project or action. To act with API-key credentials instead, re-run without `--user-auth`"},
+			"permission denied: this needs ADMIN on the project — your account doesn't have access to this project or action. Ask a project admin for access, or re-run with `--legacy-auth` to use an API key instead"},
 		{"not found passes through",
 			&public.APIError{Status: http.StatusNotFound, Message: "project not found"},
 			"project not found"},
@@ -450,7 +357,7 @@ func TestCloudAPIError(t *testing.T) {
 }
 
 // TestCloudOnlyAPIError checks that a command with no API-key implementation
-// doesn't suggest re-running without --user-auth, and otherwise reads as
+// doesn't suggest re-running with --legacy-auth, and otherwise reads as
 // cloudAPIError.
 func TestCloudOnlyAPIError(t *testing.T) {
 	prev := publicAPIURL
@@ -486,9 +393,9 @@ func TestAnnounceUserNamesIgnoredEnvCredentials(t *testing.T) {
 		// LIVEKIT_URL can pick the project, so resolveProjectRef, not
 		// announceUser, says when it's ignored (see ignoreEnvURL).
 		{name: "all three", url: "ws://env.test", key: "APIenv", secret: "secretenv",
-			wantIgnoring: "Ignoring LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment (--user-auth uses your session)"},
+			wantIgnoring: "Ignoring LIVEKIT_API_KEY, LIVEKIT_API_SECRET from environment (you're signed in; pass --legacy-auth to use the API key)"},
 		{name: "only the key", key: "APIenv",
-			wantIgnoring: "Ignoring LIVEKIT_API_KEY from environment (--user-auth uses your session)"},
+			wantIgnoring: "Ignoring LIVEKIT_API_KEY from environment (you're signed in; pass --legacy-auth to use the API key)"},
 		{name: "none set"},
 		{name: "handed to an agent", url: "ws://env.test", key: "APIenv", secret: "secretenv", usedByAgent: true},
 	} {
@@ -510,13 +417,15 @@ func TestAnnounceUserNamesIgnoredEnvCredentials(t *testing.T) {
 	}
 }
 
-func TestSetUserAuthHidden(t *testing.T) {
+// TestUserAuthCommandsListed checks which signed-in-only commands and flags
+// help and completion show: all of them, since signing in is the default,
+// except the unlisted ones, which still run when typed. --user-auth itself is
+// hidden: it is the default.
+func TestUserAuthCommandsListed(t *testing.T) {
 	root := &cli.Command{Flags: globalFlags}
-	for _, cmds := range [][]*cli.Command{ProjectCommands, WorkspaceCommands, UserCommands, CloudCommands, AgentCommands} {
+	for _, cmds := range [][]*cli.Command{ProjectCommands, WorkspaceCommands, UserCommands, CloudCommands, AgentCommands, AnalyticsCommands} {
 		root.Commands = append(root.Commands, cmds...)
 	}
-	t.Cleanup(func() { setUserAuthHidden(root, true) })
-
 	names := func(cmds []*cli.Command) []string {
 		var out []string
 		for _, c := range cmds {
@@ -524,41 +433,27 @@ func TestSetUserAuthHidden(t *testing.T) {
 		}
 		return out
 	}
-	project := root.Command("project")
-	simulateList := root.Command("agent").Command("simulate").Command("list")
-
-	setUserAuthHidden(root, true)
-	assert.NotContains(t, names(root.VisibleCommands()), "workspace")
-	assert.NotContains(t, names(project.VisibleCommands()), "member")
-	assert.True(t, userAuthFlag.Hidden)
-	assert.True(t, simulateList.Flags[1].(*cli.StringFlag).Hidden)
-
-	setUserAuthHidden(root, false)
-	assert.NotContains(t, names(root.VisibleCommands()), "workspace", "workspace stays unlisted after sign-in")
+	assert.NotContains(t, names(root.VisibleCommands()), "workspace", "workspace is unlisted")
 	assert.NotNil(t, root.Command("workspace"), "an unlisted command still runs when typed")
 	assert.Contains(t, names(root.VisibleCommands()), "user")
-	assert.Contains(t, names(project.VisibleCommands()), "member")
+	assert.Contains(t, names(root.Command("project").VisibleCommands()), "member")
 	assert.Contains(t, names(root.Command("cloud").VisibleCommands()), "whoami")
-	assert.False(t, userAuthFlag.Hidden)
-	assert.False(t, simulateList.Flags[1].(*cli.StringFlag).Hidden)
-}
+	assert.True(t, userAuthFlag.Hidden)
+	assert.False(t, legacyAuthFlag.Hidden)
+	assert.False(t, root.Command("agent").Command("simulate").Command("list").Flags[1].(*cli.StringFlag).Hidden)
 
-// A Hidden command that requires --user-auth must carry the userAuthOnly
-// marker, or it stays invisible to signed-in beta users.
-func TestUserAuthOnlyCommandsMarked(t *testing.T) {
 	var walk func(path string, cmds []*cli.Command)
 	walk = func(path string, cmds []*cli.Command) {
 		for _, c := range cmds {
 			p := path + " " + c.Name
-			if c.Hidden && strings.Contains(c.Usage, "requires --user-auth") {
-				assert.Equal(t, true, c.Metadata[userAuthOnlyKey], "%s is not marked userAuthOnly", p)
+			if c.Metadata[userAuthOnlyKey] == true {
+				assert.Equal(t, c.Metadata[unlistedKey] == true, c.Hidden, "%s: a signed-in-only command is hidden only when unlisted", p)
 			}
+			assert.NotContains(t, c.Usage+c.UsageText, "--user-auth", "%s: signing in is the default", p)
 			walk(p, c.Commands)
 		}
 	}
-	for _, cmds := range [][]*cli.Command{ProjectCommands, WorkspaceCommands, UserCommands, CloudCommands, AgentCommands, AnalyticsCommands} {
-		walk("lk", cmds)
-	}
+	walk("lk", root.Commands)
 }
 
 // The command sent to the API is the command's name, never its arguments.

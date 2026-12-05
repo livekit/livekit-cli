@@ -26,8 +26,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
 )
 
 const (

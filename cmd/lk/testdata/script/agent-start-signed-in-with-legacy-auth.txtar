@@ -1,14 +1,15 @@
-# Signed in with --user-auth only, but run without it: API-key mode has no
-# project, and never uses the session on its own. Without a terminal to ask
-# in, lk stops before the agent starts and names --user-auth among the fixes.
+# Signed in, with no API key saved, and run with --legacy-auth: API-key mode
+# has no project, and never uses the session on its own. Without a terminal
+# to ask in, lk stops before the agent starts and names dropping --legacy-auth
+# among the fixes.
 [!exec:node] skip 'needs node to run the agent'
 
-! exec lk agent start
+! exec lk --legacy-auth agent start
 ! stdout .
 stderr '^no LiveKit API key to run the agent with: no LiveKit project is configured$'
-stderr '^  - run `lk cloud auth` in a terminal to sign in and add a project$'
-stderr '^  - re-run with --user-auth to use your signed-in account \(dev@example.com\)$'
+stderr '^  - re-run without --legacy-auth \(or LIVEKIT_LEGACY_AUTH\) to use your signed-in account \(dev@example.com\)$'
 stderr '^  - add LIVEKIT_URL=URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET to .*[/\\]\.env\.local$'
+! stderr 'lk cloud auth'
 
 requests
 ! stdout .

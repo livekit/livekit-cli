@@ -17,12 +17,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -57,9 +58,10 @@ var (
 					},
 				},
 				{
-					Name:   "purchase",
-					Usage:  "Purchase phone numbers from inventory",
-					Action: purchasePhoneNumbers,
+					Name:        "purchase",
+					Usage:       "Purchase phone numbers from inventory",
+					Description: "Asks before it purchases. Where lk can't ask (a script, CI, a coding agent), pass --yes.",
+					Action:      purchasePhoneNumbers,
 					Flags: []cli.Flag{
 						&cli.StringSliceFlag{
 							Name:     "numbers",
@@ -89,11 +91,10 @@ var (
 							Value: 0,
 						},
 						// user-auth only: the Public API pages by cursor.
-						userAuthOnlyFlag(&cli.StringFlag{
-							Name:   "cursor",
-							Usage:  "Page `CURSOR` that a previous page printed (requires --user-auth)",
-							Hidden: true,
-						}),
+						&cli.StringFlag{
+							Name:  "cursor",
+							Usage: "Page `CURSOR` that a previous page printed (signed-in users only; not with an API key)",
+						},
 						&cli.StringSliceFlag{
 							Name:  "status",
 							Usage: "Filter by status(es) (active, pending, released, offline; default: active and offline). Multiple values can be specified.",
@@ -148,9 +149,10 @@ var (
 					ArgsUsage: "Either --id or --number must be provided",
 				},
 				{
-					Name:   "release",
-					Usage:  "Release phone numbers",
-					Action: releasePhoneNumbers,
+					Name:        "release",
+					Usage:       "Release phone numbers",
+					Description: "Asks before it releases. Where lk can't ask (a script, CI, a coding agent), pass --yes.",
+					Action:      releasePhoneNumbers,
 					Flags: []cli.Flag{
 						&cli.StringSliceFlag{
 							Name:  "ids",
@@ -169,7 +171,7 @@ var (
 )
 
 // createPhoneNumberClient returns the phone number API: server-sdk-go's
-// client with an API key, or the Public API under --user-auth.
+// client with an API key, or the Public API as a signed-in user.
 func createPhoneNumberClient(ctx context.Context, cmd *cli.Command) (phoneNumberAPI, error) {
 	if userAuthEnabled(cmd) {
 		client, projectID, err := telephonyProject(ctx, cmd)
@@ -235,14 +237,30 @@ func searchPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 }
 
 func purchasePhoneNumbers(ctx context.Context, cmd *cli.Command) error {
+	phoneNumbers := cmd.StringSlice("numbers")
+	if len(phoneNumbers) == 0 {
+		return fmt.Errorf("at least one phone number must be provided")
+	}
+
+	// A purchase spends money, so it is agreed to: in a terminal by
+	// answering, and otherwise with --yes. A run that can't ask stops here,
+	// before any request.
+	refusal := fmt.Sprintf("this purchases %s (%s), which the project is billed for",
+		phoneNumbersCount(len(phoneNumbers)), strings.Join(phoneNumbers, ", "))
+	if err := requireYesIfCantAsk(cmd, refusal); err != nil {
+		return err
+	}
+
 	client, err := createPhoneNumberClient(ctx, cmd)
 	if err != nil {
 		return err
 	}
 
-	phoneNumbers := cmd.StringSlice("numbers")
-	if len(phoneNumbers) == 0 {
-		return fmt.Errorf("at least one phone number must be provided")
+	if err := confirmAction(ctx, cmd.Bool("yes"),
+		fmt.Sprintf("Purchase %s?", strings.Join(phoneNumbers, ", ")),
+		"The project is billed for a purchased number until it is released.",
+		refusal); err != nil {
+		return err
 	}
 
 	dispatchRuleID := cmd.String("sip-dispatch-rule-id")
@@ -350,7 +368,7 @@ func listPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 
 // cloudListPhoneNumbers prints one page of the project's phone numbers from
 // the Public API, newest first, with the command for the next page. --limit
-// is the page size, as without --user-auth.
+// is the page size, as with an API key.
 func cloudListPhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	statuses, err := phoneNumberStatuses(cmd.StringSlice("status"))
 	if err != nil {
@@ -545,11 +563,6 @@ func updatePhoneNumber(ctx context.Context, cmd *cli.Command) error {
 }
 
 func releasePhoneNumbers(ctx context.Context, cmd *cli.Command) error {
-	client, err := createPhoneNumberClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-
 	ids := cmd.StringSlice("ids")
 	phoneNumbers := cmd.StringSlice("numbers")
 
@@ -558,6 +571,28 @@ func releasePhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	}
 	if len(ids) > 0 && len(phoneNumbers) > 0 {
 		return fmt.Errorf("only one of --ids or --numbers can be provided")
+	}
+
+	// A released number goes back to inventory, where anyone can purchase
+	// it, so a release is agreed to, as a purchase is: a run that can't ask
+	// stops here, before any request.
+	named := strings.Join(append(slices.Clone(ids), phoneNumbers...), ", ")
+	refusal := fmt.Sprintf("this releases %s (%s), which may not be available to purchase again",
+		phoneNumbersCount(len(ids)+len(phoneNumbers)), named)
+	if err := requireYesIfCantAsk(cmd, refusal); err != nil {
+		return err
+	}
+
+	client, err := createPhoneNumberClient(ctx, cmd)
+	if err != nil {
+		return err
+	}
+
+	if err := confirmAction(ctx, cmd.Bool("yes"),
+		fmt.Sprintf("Release %s?", named),
+		"Calls to a released number stop reaching the project, and the number may not be available to purchase again.",
+		refusal); err != nil {
+		return err
 	}
 
 	req := &livekit.ReleasePhoneNumbersRequest{}
@@ -573,12 +608,13 @@ func releasePhoneNumbers(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if len(ids) > 0 {
-		out.Resultf("Successfully released %s by ID: %s\n", phoneNumbersCount(len(ids)), strings.Join(ids, ", "))
-	} else {
-		out.Resultf("Successfully released %s: %s\n", phoneNumbersCount(len(phoneNumbers)), strings.Join(phoneNumbers, ", "))
+		return renderDone(cmd,
+			fmt.Sprintf("Successfully released %s by ID: %s", phoneNumbersCount(len(ids)), strings.Join(ids, ", ")),
+			"released", "ids", ids)
 	}
-
-	return nil
+	return renderDone(cmd,
+		fmt.Sprintf("Successfully released %s: %s", phoneNumbersCount(len(phoneNumbers)), strings.Join(phoneNumbers, ", ")),
+		"released", "numbers", phoneNumbers)
 }
 
 // phoneNumbersCount is n with the noun, such as "1 phone number".

@@ -1,5 +1,7 @@
 # With an API key, the sip and number commands still call the project's SIP
 # API through server-sdk-go, signed with the key, and never the Public API.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 respond POST http://one.test/twirp/livekit.SIP/ListSIPInboundTrunk 200 ''
 exec lk sip inbound list
 
@@ -30,7 +32,7 @@ exec lk number list
 stdout '^Total phone numbers: 0$'
 
 ! exec lk number list --cursor c2
-stderr '^--cursor is only supported with --user-auth'
+stderr '^--cursor is only supported as a signed-in user, not with an API key; unset LIVEKIT_LEGACY_AUTH, or pass --user-auth$'
 
 requests
 cmp stdout want-requests

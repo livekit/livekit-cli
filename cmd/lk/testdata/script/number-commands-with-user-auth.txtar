@@ -5,9 +5,9 @@ exec lk --user-auth number search --country-code US --area-code 415
 stdout '\+14155550100.*US.*415.*LOCAL'
 
 respond POST http://publicapi.test/v0/projects/p_1/phone-numbers 200 '{"phoneNumber":{"id":"PN_1","e164Format":"+14155550100","status":"PHONE_NUMBER_STATUS_ACTIVE"}}'
-exec lk --user-auth number purchase --numbers +14155550100 --numbers +14155550101
+exec lk --user-auth number purchase --numbers +14155550100 --numbers +14155550101 --yes
 stdout '^Successfully purchased 2 phone numbers:$'
-exec lk --user-auth number purchase --numbers +14155550100
+exec lk --user-auth number purchase --numbers +14155550100 --yes
 stdout '^Successfully purchased 1 phone number:$'
 
 respond GET http://publicapi.test/v0/projects/p_1/phone-numbers/+14155550100 200 '{"phoneNumber":{"id":"PN_1","name":"lobby","e164Format":"+14155550100","status":"PHONE_NUMBER_STATUS_ACTIVE"}}'
@@ -21,10 +21,10 @@ stdout '^  Name: front desk$'
 stdout '^  SIP Dispatch Rules: SDR_1$'
 
 respond DELETE http://publicapi.test/v0/projects/p_1/phone-numbers/PN_1 200 '{}'
-exec lk --user-auth number release --ids PN_1
-stdout '^Successfully released 1 phone number by ID: PN_1$'
+exec lk --user-auth number release --ids PN_1 --yes
+stderr '^Successfully released 1 phone number by ID: PN_1$'
 respond DELETE http://publicapi.test/v0/projects/p_1/phone-numbers/PN_2 404 '{"code":5,"message":"phone number not found"}'
-! exec lk --user-auth number release --ids PN_1 --ids PN_2 --ids PN_3
+! exec lk --user-auth number release --ids PN_1 --ids PN_2 --ids PN_3 --yes
 stderr 'released PN_1, then PN_2 failed: phone number not found'
 
 requests

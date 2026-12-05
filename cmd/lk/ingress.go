@@ -19,7 +19,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
@@ -96,69 +96,6 @@ var (
 				},
 			},
 		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `ingress create`
-			Name:   "create-ingress",
-			Usage:  "Create an ingress",
-			Before: createIngressClient,
-			Action: createIngress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "CreateIngressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `ingress update`
-			Name:   "update-ingress",
-			Usage:  "Update an ingress",
-			Before: createIngressClient,
-			Action: updateIngress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "UpdateIngressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `ingress list`
-			Name:   "list-ingress",
-			Usage:  "List all active ingress",
-			Before: createIngressClient,
-			Action: listIngress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "room",
-					Usage:    "limits list to a certain room name ",
-					Required: false,
-				},
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "list a specific ingress id",
-					Required: false,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `ingress delete`
-			Name:   "delete-ingress",
-			Usage:  "Delete ingress",
-			Before: createIngressClient,
-			Action: deleteIngress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "Ingress ID",
-					Required: true,
-				},
-			},
-		},
 	}
 
 	ingressClient *lksdk.IngressClient
@@ -189,7 +126,7 @@ func createIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
@@ -208,7 +145,7 @@ func updateIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
@@ -287,10 +224,7 @@ func listIngress(ctx context.Context, cmd *cli.Command) error {
 }
 
 func deleteIngress(ctx context.Context, cmd *cli.Command) error {
-	id := cmd.String("id")
-	if id == "" {
-		id = cmd.Args().First()
-	}
+	id := cmd.Args().First()
 	info, err := ingressClient.DeleteIngress(ctx, &livekit.DeleteIngressRequest{
 		IngressId: id,
 	})
@@ -298,11 +232,18 @@ func deleteIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printIngressInfo(info)
+	printIngressInfo(cmd, info)
 	return nil
 }
 
-func printIngressInfo(info *livekit.IngressInfo) {
+// printIngressInfo prints an ingress that a command created, changed or
+// deleted: its ID, status, URL and stream key, or with --json the ingress as
+// the server returned it.
+func printIngressInfo(cmd *cli.Command, info *livekit.IngressInfo) {
+	if cmd.Bool("json") {
+		util.PrintJSON(info)
+		return
+	}
 	var status, errorStr string
 
 	if info.State != nil {

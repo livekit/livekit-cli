@@ -8,7 +8,7 @@ exec lk --user-auth project key create --project one
 cmp stdout want-create-stdout
 
 respond DELETE http://publicapi.test/v0/projects/p_1/keys/APIold 200 '{}'
-exec lk --user-auth project key delete APIold --project one
+exec lk --user-auth project key delete APIold --project one --yes
 stderr 'Revoked API key APIold'
 
 requests

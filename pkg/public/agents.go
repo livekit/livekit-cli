@@ -22,7 +22,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
 )
 

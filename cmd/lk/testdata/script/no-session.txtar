@@ -6,4 +6,4 @@ cmp stderr want-stderr
 requests
 ! stdout .
 -- want-stderr --
-no user is signed in (run `lk cloud auth --user-auth` to sign in)
+no user is signed in. Sign in with `lk cloud auth`: it prints a link for a person to open in a browser. To use an API key instead, as a script, CI or a self-hosted server does, pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1

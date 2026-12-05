@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 	"github.com/livekit/protocol/livekit"
 )
 

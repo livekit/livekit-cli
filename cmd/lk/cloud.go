@@ -15,21 +15,24 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"charm.land/huh/v2"
 	"github.com/pkg/browser"
 	"github.com/urfave/cli/v3"
 
-	authutil "github.com/livekit/livekit-cli/v2/pkg/auth"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	authutil "github.com/livekit/livekit-cli/v3/pkg/auth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 )
 
@@ -80,16 +83,28 @@ var (
 			Usage: "Interact with LiveKit Cloud services",
 			Commands: []*cli.Command{
 				{
-					Name:   "auth",
-					Usage:  "Authenticate LiveKit Cloud account to link your projects",
+					Name:  "auth",
+					Usage: "Sign in to LiveKit Cloud",
+					Description: `Signs you in to LiveKit Cloud: lk prints a link, and you approve the sign-in
+in a browser. Later commands then act as you, on the projects you can access.
+Without a terminal (in a script, or run by a coding agent) lk still prints the
+link and waits for a person to open it.
+
+With --legacy-auth, lk instead claims an API key for one project and saves it
+in the CLI config, as lk cloud auth did before LiveKit CLI 3. Only a project
+admin can claim a key.`,
 					Before: initAuth,
 					Action: handleAuth,
 					Flags: []cli.Flag{
 						&cli.BoolFlag{
 							Name:        "revoke",
 							Aliases:     []string{"R"},
-							Usage:       "Revoke an authorization for an existing project, selected with --project or the default project. This revokes the API keys that were issued with lk cloud auth, and then removes the project from the CLI. With --user-auth, it signs a user out instead: the user selected with --user, or the default user. It revokes their session and removes them from the CLI. Access tokens that lk already fetched for that session stay valid until they expire.",
+							Usage:       "Sign out: revoke the session of the user selected with --user, or the default user, and remove them from the CLI. Access tokens that lk already fetched for that session stay valid until they expire. With --legacy-auth, revoke an API key that lk cloud auth --legacy-auth claimed instead, for the project selected with --project or the default project, and remove that project from the CLI.",
 							Destination: &revoke,
+						},
+						&cli.StringFlag{
+							Name:  "project",
+							Usage: "After signing in, make `PROJECT` (its name or ID) the default project that later commands act on. It doesn't affect the sign-in itself. With --legacy-auth --revoke, the project whose API key to revoke.",
 						},
 						&cli.IntFlag{
 							Name:        "timeout",
@@ -109,9 +124,8 @@ var (
 				},
 				{
 					Name:      "whoami",
-					Usage:     "Show the signed-in LiveKit Cloud user (requires --user-auth)",
-					UsageText: "lk cloud whoami --user-auth",
-					Hidden:    true,
+					Usage:     "Show the signed-in LiveKit Cloud user",
+					UsageText: "lk cloud whoami",
 					Metadata:  userAuthOnly,
 					Action:    cloudWhoami,
 					Flags:     []cli.Flag{jsonFlag},
@@ -120,6 +134,10 @@ var (
 		},
 	}
 )
+
+// openBrowser opens a sign-in page in the user's browser. The tests replace
+// it, so that running them opens nothing.
+var openBrowser = browser.OpenURL
 
 type VerificationToken struct {
 	Identifier string
@@ -202,8 +220,8 @@ func (a *AuthClient) ClaimCliKey(ctx context.Context) (*ClaimAccessKeyResponse, 
 	return ak, nil
 }
 
-// ClaimCliSession polls the session claim endpoint for the experimental
-// user-based auth flow. It mirrors ClaimCliKey: 401 means "not yet approved"
+// ClaimCliSession polls the session claim endpoint for the
+// sign-in flow. It mirrors ClaimCliKey: 401 means "not yet approved"
 // (returns nil, nil so the caller keeps polling), 404 means access was denied,
 // and 200 returns the claimed session.
 func (a *AuthClient) ClaimCliSession(ctx context.Context) (*ClaimCliSessionResponse, error) {
@@ -295,9 +313,22 @@ func initAuth(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	return nil, nil
 }
 
+// handleAuth is `lk cloud auth`: it signs a user in, or out with --revoke.
+// Only an explicit --legacy-auth (or LIVEKIT_LEGACY_AUTH) runs the API-key
+// flow instead, which claims a key or revokes one: the other reasons for
+// API-key mode (see resolveAuthMode), such as nobody being signed in yet,
+// are no reason to claim a key here.
 func handleAuth(ctx context.Context, cmd *cli.Command) error {
+	legacy := legacyAuthForced(cmd)
 	if revoke {
-		if userAuthEnabled(cmd) {
+		if !legacy {
+			// Before LiveKit CLI 3, --revoke revoked a project's API key.
+			if conf := authConfig(); !hasSignedInUser(conf) {
+				if len(conf.Projects) > 0 {
+					return errors.New("nobody is signed in, so there is no session to revoke. To revoke a project's API key, run `lk cloud auth --revoke --legacy-auth`")
+				}
+				return errors.New("nobody is signed in, so there is no session to revoke")
+			}
 			return revokeUserSession(ctx, cmd)
 		}
 		if _, err := loadProjectConfig(ctx, cmd); err != nil {
@@ -309,10 +340,10 @@ func handleAuth(ctx context.Context, cmd *cli.Command) error {
 		}
 		return authClient.Deauthenticate(ctx, project.Name, token)
 	}
-	if userAuthEnabled(cmd) {
-		return tryUserAuthIfNeeded(ctx, cmd)
+	if legacy {
+		return tryAuthIfNeeded(ctx, cmd)
 	}
-	return tryAuthIfNeeded(ctx, cmd)
+	return signInUser(ctx, cmd, cmd.String("project"))
 }
 
 func requireToken(ctx context.Context, cmd *cli.Command) (string, error) {
@@ -346,7 +377,7 @@ func tryAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if SkipPrompts(cmd) {
-		return errors.New("run `lk cloud auth` in an interactive terminal, add project credentials manually, or set required credentials via command line arguments or environment variables")
+		return errors.New("run `lk cloud auth --legacy-auth` in an interactive terminal, add project credentials manually, or set required credentials via command line arguments or environment variables")
 	}
 
 	// get devicename
@@ -379,7 +410,7 @@ func tryAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 
 	// poll for keys
 	out.Statusf("Please confirm access by visiting:\n\n   %s\n", authURL.String())
-	_ = browser.OpenURL(authURL.String()) // discard result; this will fail in headless environments
+	_ = openBrowser(authURL.String()) // discard result; this will fail in headless environments
 
 	var ak *ClaimAccessKeyResponse
 	err = out.Await(
@@ -496,30 +527,49 @@ func pollClaim(ctx context.Context, _ *cli.Command) (*ClaimAccessKeyResponse, er
 	}
 }
 
-// tryUserAuthIfNeeded runs the experimental user-based auth flow: it requests a
-// verification token (shared with the API-key flow), opens the browser to the
-// user-auth confirm page, polls the session claim endpoint, and persists the
-// resulting session as a config.UserConfig. It mirrors tryAuthIfNeeded.
-func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
-	if _, err := loadProjectConfig(ctx, cmd); err != nil {
-		return err
+// deviceName returns the name this device signs in as. In a terminal it asks,
+// offering the saved name or else the hostname; otherwise it uses that
+// default without asking, so that a script or a coding agent can start a
+// sign-in for a person to approve.
+func deviceName(cmd *cli.Command, conf *config.CLIConfig) (string, error) {
+	name := conf.DeviceName
+	if name == "" {
+		name, _ = os.Hostname()
 	}
-
 	if SkipPrompts(cmd) {
-		return errors.New("run `lk cloud auth --user-auth` in an interactive terminal to sign in")
+		return cmp.Or(name, "lk"), nil
 	}
-
-	// get device name
 	if err := huh.NewForm(huh.NewGroup(huh.NewInput().
 		Title("What is the name of this device?").
 		Prompt("").
-		Value(&cliConfig.DeviceName).
+		Value(&name).
 		WithTheme(util.FormTheme()))).
 		Run(); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// signInUser signs a user in to LiveKit Cloud: it requests a verification
+// token, prints (and tries to open) the page where a person approves the
+// sign-in, waits for the session, and saves it as a config.UserConfig, with
+// the user's projects and workspaces. defaultProject, if not empty, becomes
+// the default project (see setSignInDefaultProject).
+//
+// It needs no terminal: without one it asks nothing, and the person opens
+// the printed link wherever they have a browser.
+func signInUser(ctx context.Context, cmd *cli.Command, defaultProject string) error {
+	if _, err := loadProjectConfig(ctx, cmd); err != nil {
 		return err
 	}
+	authClient = *NewAuthClient(&http.Client{}, serverURL)
 
+	name, err := deviceName(cmd, cliConfig)
+	if err != nil {
+		return err
+	}
 	// remember device name for next time
+	cliConfig.DeviceName = name
 	if err := cliConfig.PersistIfNeeded(); err != nil {
 		return err
 	}
@@ -539,7 +589,7 @@ func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 
 	// poll for the session
 	out.Statusf("Please confirm access by visiting:\n\n   %s\n", authURL.String())
-	_ = browser.OpenURL(authURL.String()) // discard result; this will fail in headless environments
+	_ = openBrowser(authURL.String()) // discard result; this will fail in headless environments
 
 	var session *ClaimCliSessionResponse
 	err = out.Await(
@@ -586,11 +636,14 @@ func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 	// staging vs production) is stored separately.
 	wasFirstUser := len(cliConfig.Users) == 0
 	stored, replaced := cliConfig.UpsertUser(user)
+	var keptDefault string
 	if !replaced {
-		// New user: the first one becomes the default automatically; otherwise
-		// ask whether to make it the default.
-		isDefault := wasFirstUser
-		if !isDefault {
+		// New user: the first one becomes the default automatically, and
+		// --yes makes any new one the default. Otherwise lk asks. A run that
+		// can't ask leaves the default alone and says so: who later commands
+		// run as isn't changed without being asked for.
+		isDefault := wasFirstUser || cmd.Bool("yes")
+		if !isDefault && !SkipPrompts(cmd) {
 			if err := huh.NewForm(huh.NewGroup(util.Confirm().
 				Title("Make this the default user?").
 				Value(&isDefault).
@@ -598,6 +651,8 @@ func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 				Run(); err != nil {
 				return err
 			}
+		} else if !isDefault && !isDefaultUser(cliConfig, stored) {
+			keptDefault = cliConfig.DefaultUser
 		}
 		if isDefault {
 			cliConfig.DefaultUser = userKey
@@ -607,13 +662,18 @@ func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 	// ensure a default is always set
 	if cliConfig.DefaultUser == "" {
 		cliConfig.DefaultUser = userKey
+		keptDefault = ""
 	}
+
+	// Signing in is the choice to use the account: it ends an earlier choice
+	// to keep using API keys (see resolveAuthMode).
+	cliConfig.AuthMode = ""
 
 	// Populate the per-user project cache immediately from the Public API so that
 	// `--project` can resolve project names/ids offline. Best-effort: a failure
 	// here does not fail sign-in (the cache can be refreshed later).
 	if projects, ferr := fetchUserProjects(ctx, stored.SessionToken); ferr != nil {
-		out.Warnf("Signed in, but couldn't fetch your projects (%v); run `lk project list --user-auth` to retry", ferr)
+		out.Warnf("Signed in, but couldn't fetch your projects (%v); run `lk project list` to retry", ferr)
 	} else {
 		stored.Projects = projects
 		stored.ProjectsFetchedAt = time.Now().Unix()
@@ -629,7 +689,108 @@ func tryUserAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 		out.Statusf("Cached %d workspace(s)", len(workspaces))
 	}
 
-	return cliConfig.PersistIfNeeded()
+	// The session is saved before the default project is settled, so that a
+	// failure there doesn't lose the sign-in.
+	if err := cliConfig.PersistIfNeeded(); err != nil {
+		return err
+	}
+	if len(cliConfig.Projects) > 0 {
+		out.Status("The API keys saved in the CLI config are kept: lk still uses them to run your agents locally.")
+	}
+	if on, _ := legacyAuthFromEnv(); on {
+		out.Warnf("%s is set, so commands still use API keys: unset it to run them as %s.", legacyAuthEnv, label)
+	}
+	if keptDefault != "" {
+		out.Statusf("The default user is still %s. Pass %s to run a command as %s. To make a new sign-in the default without being asked, pass --yes.",
+			util.Accented(defaultUserLabel(cliConfig)), util.Accented("--user "+label), label)
+	}
+	// The default project is the one the default user's commands act on, so
+	// a sign-in that didn't become the default leaves it alone.
+	if !isDefaultUser(cliConfig, stored) {
+		if defaultProject != "" {
+			out.Warnf("--project %s wasn't made the default project: %s isn't the default user. Pass --project with --user to each command instead.", defaultProject, label)
+		}
+		return nil
+	}
+	return setSignInDefaultProject(cmd, cliConfig, stored, defaultProject)
+}
+
+// isDefaultUser reports whether u is the person the CLI config names as its
+// default user (by ID or email, on any Public API).
+func isDefaultUser(conf *config.CLIConfig, u *config.UserConfig) bool {
+	return conf.DefaultUser != "" &&
+		(u.Id == conf.DefaultUser || (u.Email != "" && strings.EqualFold(u.Email, conf.DefaultUser)))
+}
+
+// defaultUserLabel names the default user for a message: their email when a
+// signed-in user matches, else what the config holds.
+func defaultUserLabel(conf *config.CLIConfig) string {
+	if users := conf.FindUsers(conf.DefaultUser); len(users) > 0 {
+		return userLabel(users[0])
+	}
+	return conf.DefaultUser
+}
+
+// setSignInDefaultProject settles the default project after user signs in:
+//
+//   - ref (from `lk cloud auth --project`), when given, is made the default,
+//     and is an error if it isn't one of the user's projects;
+//   - a default that is already one of the user's projects is kept;
+//   - the user's only project becomes the default;
+//   - with several, a terminal asks which, and may be answered with none.
+//     A run that can't ask sets none, and says how to: it accepts
+//     confirmations, but doesn't make a choice for the user.
+func setSignInDefaultProject(cmd *cli.Command, conf *config.CLIConfig, user *config.UserConfig, ref string) error {
+	set := func(p *config.UserProjectConfig) error {
+		setDefaultProjectEntry(conf, p)
+		if err := conf.PersistIfNeeded(); err != nil {
+			return err
+		}
+		out.Statusf("Default project set to [%s]", util.Accented(cmp.Or(p.Name, p.ProjectId)))
+		return nil
+	}
+	if ref != "" {
+		p := matchProjectRef(conf, user, ref)
+		if p == nil {
+			return fmt.Errorf("signed in, but --project %s isn't one of %s's projects, so the default project wasn't set; see `lk project list`, then `lk project set-default`", ref, userLabel(user))
+		}
+		return set(p)
+	}
+	if conf.DefaultProject != "" && matchDefaultProject(conf, user) != nil {
+		return nil
+	}
+	switch {
+	case len(user.Projects) == 0:
+		return nil
+	case len(user.Projects) == 1:
+		return set(&user.Projects[0])
+	case SkipPrompts(cmd):
+		out.Statusf("No default project is set. Set one with %s, or pass --project to each command.", util.Accented("lk project set-default PROJECT"))
+		return nil
+	}
+	const none = ""
+	selected := none
+	options := []huh.Option[string]{huh.NewOption("No default: choose a project for each command", none)}
+	for _, p := range user.Projects {
+		label := cmp.Or(p.Name, p.ProjectId)
+		if p.Subdomain != "" {
+			label += " " + util.Dimmed(p.Subdomain)
+		}
+		options = append(options, huh.NewOption(label, p.ProjectId))
+	}
+	if err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().
+		Title("Choose a default project").
+		Description("Commands act on it unless you pass --project. Change it later with `lk project set-default`.").
+		Options(options...).
+		Value(&selected).
+		WithTheme(util.FormTheme()))).
+		Run(); err != nil {
+		return err
+	}
+	if selected == none {
+		return nil
+	}
+	return set(user.FindProject(selected))
 }
 
 func pollSessionClaim(ctx context.Context) (*ClaimCliSessionResponse, error) {

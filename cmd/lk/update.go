@@ -27,11 +27,15 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/urfave/cli/v3"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 const latestReleaseURL = "https://api.github.com/repos/livekit/livekit-cli/releases/latest"
+
+// migrationGuideURL is where the guide to lk's major version %d is: what
+// changes from the one before, and what to do before updating.
+const migrationGuideURL = "https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v%d/"
 
 var UpdateCommands = []*cli.Command{
 	{
@@ -70,25 +74,7 @@ func setCommandNotFound(cmds []*cli.Command) {
 }
 
 func canUpdateCLI(ctx context.Context, cmd *cli.Command) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("checking the latest release: %s", resp.Status)
-	}
-	var release struct {
-		TagName string `json:"tag_name"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return err
-	}
-	latest, err := semver.NewVersion(release.TagName)
+	latest, err := latestRelease(ctx)
 	if err != nil {
 		return err
 	}
@@ -99,10 +85,45 @@ func canUpdateCLI(ctx context.Context, cmd *cli.Command) error {
 
 	if current.LessThan(latest) {
 		out.Statusf("Yes: %s is available (you have %s). Run [%s] to update.", latest, current, util.Accented("lk update"))
+		majorUpdateNotice(current, latest)
 	} else {
 		out.Statusf("No: %s is the latest version.", current)
 	}
 	return nil
+}
+
+// latestRelease returns the version of the latest lk release.
+func latestRelease(ctx context.Context) (*semver.Version, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("checking the latest release: %s", resp.Status)
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+		return nil, err
+	}
+	return semver.NewVersion(release.TagName)
+}
+
+// majorUpdateNotice says, when latest is a later major version than current,
+// that the update changes how lk behaves, and where to read how. A warning,
+// so --quiet doesn't hide it.
+func majorUpdateNotice(current, latest *semver.Version) {
+	if latest.Major() <= current.Major() {
+		return
+	}
+	out.Warnf("lk %d is a major update: some commands and defaults change, which can break scripts and CI. Read %s before you update.",
+		latest.Major(), fmt.Sprintf(migrationGuideURL, latest.Major()))
 }
 
 func updateCLI(ctx context.Context, cmd *cli.Command) error {
@@ -117,6 +138,14 @@ func updateCLI(ctx context.Context, cmd *cli.Command) error {
 	args := updateCommandFor(exe)
 	if args == nil {
 		return fmt.Errorf("can't tell how %s was installed; reinstall it with the instructions at https://docs.livekit.io/intro/basics/cli/start/", exe)
+	}
+
+	// Best-effort: the update goes ahead without the notice when the latest
+	// release can't be read.
+	if current, err := semver.NewVersion(livekitcli.Version); err == nil {
+		if latest, err := latestRelease(ctx); err == nil {
+			majorUpdateNotice(current, latest)
+		}
 	}
 
 	out.Statusf("Running [%s]", util.Accented(strings.Join(args, " ")))

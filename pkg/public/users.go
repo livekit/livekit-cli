@@ -18,7 +18,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // GetCurrentUser returns the signed-in user.

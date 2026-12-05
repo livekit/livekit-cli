@@ -2,6 +2,8 @@
 # another project (two) than the one the agent is created in (one): the new
 # agent's livekit.toml names the project it was created in, with its new ID,
 # whether or not the directory is named.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 respond GET http://templates.test/templates.yaml 200 '[]'
 exec git -C template init -q
 exec git -C template add .

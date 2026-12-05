@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
 )
 
 // notConfirmed is the google.rpc.Status the Public API answers a removal with
@@ -61,8 +61,17 @@ func TestRemoveMember(t *testing.T) {
 	}{
 		{
 			name:     "no keys",
+			yes:      true,
 			answers:  map[string]cannedRemoval{"0": {http.StatusOK, `{}`}},
 			wantSent: []string{"0"},
+		},
+		{
+			// The first request removes a member who owns no keys, so a run
+			// that can't ask sends none.
+			name:    "no keys without --yes",
+			answers: map[string]cannedRemoval{"0": {http.StatusOK, `{}`}},
+			wantErr: "this removes u_2 from the project and deletes any API keys they own, which can't be undone; " +
+				"unless the project is private, this removes them from its whole workspace and every project in it; re-run with --yes to go ahead",
 		},
 		{
 			name: "keys confirmed with --yes",
@@ -75,10 +84,9 @@ func TestRemoveMember(t *testing.T) {
 			wantNumKeys: 3,
 		},
 		{
-			name:     "keys without --yes",
-			answers:  map[string]cannedRemoval{"0": {http.StatusBadRequest, notConfirmed(3)}},
-			wantSent: []string{"0"},
-			wantErr: "removing u_2 deletes the 3 API key(s) they own, and anything using them stops working; " +
+			name:    "keys without --yes",
+			answers: map[string]cannedRemoval{"0": {http.StatusBadRequest, notConfirmed(3)}},
+			wantErr: "this removes u_2 from the project and deletes any API keys they own, which can't be undone; " +
 				"unless the project is private, this removes them from its whole workspace and every project in it; re-run with --yes to go ahead",
 		},
 		{
@@ -169,7 +177,7 @@ func TestRemoveMember(t *testing.T) {
 				Name:  "lk",
 				Flags: []cli.Flag{&cli.BoolFlag{Name: "yes"}},
 				Action: func(ctx context.Context, cmd *cli.Command) error {
-					numKeys, removeErr = removeMember(ctx, cmd, "u_2", projectRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
+					numKeys, removeErr = removeMember(ctx, cmd, "u_2", "the project", projectRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
 						return client.RemoveProjectMember(ctx, "p_1", "u_2", confirmedNumKeys)
 					})
 					return nil

@@ -1,7 +1,10 @@
 package agentfs
 
 import (
+	"os"
 	"path"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,4 +27,55 @@ func TestLoadDockerFiles(t *testing.T) {
 			t.Fatalf("Dockerfile empty: %s", file)
 		}
 	}
+}
+
+// The Dockerfile runs the entrypoint from the container's working directory,
+// which is the agent's directory, so the path in CMD is relative to it
+// however the directory was named: from the repository root, by an absolute
+// path, or from inside it.
+func TestGeneratedEntrypointIsRelativeToTheAgentDirectory(t *testing.T) {
+	root := t.TempDir()
+	agentDir := filepath.Join(root, "apps", "agent")
+	for name, content := range map[string]string{
+		"src/agent.py":            "",
+		"src/__init__.py":         "",
+		".venv/lib/site/thing.py": "",
+	} {
+		file := filepath.Join(agentDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settings := map[string]string{"any": "setting"}
+	const want = `CMD ["uv", "run", "src/agent.py", "start"]`
+
+	t.Chdir(root)
+	for _, dir := range []string{filepath.Join("apps", "agent"), agentDir, "./apps/agent/"} {
+		dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, settings, true)
+		if err != nil {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		if !strings.Contains(string(dockerfile), want) {
+			t.Errorf("from %s: Dockerfile has no %s:\n%s", dir, want, lastLines(string(dockerfile), 3))
+		}
+	}
+	t.Chdir(agentDir)
+	dockerfile, _, err := GenerateDockerArtifacts(".", ProjectTypePythonUV, settings, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(dockerfile), want) {
+		t.Errorf("from inside: Dockerfile has no %s:\n%s", want, lastLines(string(dockerfile), 3))
+	}
+}
+
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }

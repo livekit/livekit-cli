@@ -17,8 +17,8 @@ package render
 import (
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // EmbedThemePrefix is the prefix of each value of the web widget's theme

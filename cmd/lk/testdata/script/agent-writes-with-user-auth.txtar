@@ -8,41 +8,41 @@ respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"messag
 
 respond POST http://agents.test/twirp/livekit.CloudAgent/RestartAgent 200 '{"success":true}'
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart 200 '{}'
-exec lk agent restart --id CA_1
+exec lk --legacy-auth agent restart --id CA_1
 stderr '^Restarted agent \[CA_1\]$'
 exec lk --user-auth agent restart --id CA_1
 stderr '^Restarted agent \[CA_1\]$'
 
 respond POST http://agents.test/twirp/livekit.CloudAgent/RollbackAgent 200 '{"success":true}'
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:rollback 200 '{}'
-exec lk agent rollback --id CA_1 --version v1
+exec lk --legacy-auth agent rollback --id CA_1 --version v1
 stderr '^Rolled back agent \[CA_1\] to version \[v1\]$'
 exec lk --user-auth agent rollback --id CA_1 --version v1
 stderr '^Rolled back agent \[CA_1\] to version \[v1\]$'
 
 respond POST http://agents.test/twirp/livekit.CloudAgent/PromoteAgent 200 '{"success":true}'
 respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:promote 200 '{"version":"v2"}'
-exec lk agent promote --id CA_1 --deployment staging
+exec lk --legacy-auth agent promote --id CA_1 --deployment staging
 stderr '^Promoted agent from deployment \[staging\] to production$'
 exec lk --user-auth agent promote --id CA_1 --deployment staging
 stderr '^Promoted agent from deployment \[staging\] to production$'
 
 respond POST http://agents.test/twirp/livekit.CloudAgent/DeleteAgent 200 '{"success":true}'
 respond DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{}'
-exec lk agent delete --id CA_1 --deployment staging --yes
-stderr '^Deleted agent agent \[CA_1\] deployment \[staging\]$'
+exec lk --legacy-auth agent delete --id CA_1 --deployment staging --yes
+stderr '^Deleted deployment \[staging\] of agent \[CA_1\]$'
 exec lk --user-auth agent delete --id CA_1 --deployment staging --yes
-stderr '^Deleted agent agent \[CA_1\] deployment \[staging\]$'
-exec lk agent delete --id CA_1 --yes
-stderr '^Deleted agent agent \[CA_1\]$'
+stderr '^Deleted deployment \[staging\] of agent \[CA_1\]$'
+exec lk --legacy-auth agent delete --id CA_1 --yes
+stderr '^Deleted agent \[CA_1\]$'
 exec lk --user-auth agent delete --id CA_1 --yes
-stderr '^Deleted agent agent \[CA_1\]$'
+stderr '^Deleted agent \[CA_1\]$'
 
 # update-secrets merges. The requests show the names of the secrets it
 # sends; TestUserAuthUpdateAgentSecrets checks their values.
 respond POST http://agents.test/twirp/livekit.CloudAgent/UpdateAgentSecrets 200 '{"success":true}'
 respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 200 '{}'
-exec lk agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t
+exec lk --legacy-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t
 stderr '^Updated agent secrets$'
 exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t
 stderr '^Updated agent secrets$'
@@ -51,11 +51,11 @@ stderr '^Updated agent secrets$'
 # API key; cloud agents drops the names that it sets on each agent itself.
 # lk drops LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET before it
 # sends, in both modes.
-exec lk agent update-secrets --id CA_1 --secrets LIVEKIT_AGENT_NAME=support
+exec lk --legacy-auth agent update-secrets --id CA_1 --secrets LIVEKIT_AGENT_NAME=support
 stderr '^Updated agent secrets$'
 exec lk --user-auth agent update-secrets --id CA_1 --secrets LIVEKIT_AGENT_NAME=support
 stderr '^Updated agent secrets$'
-! exec lk agent update-secrets --id CA_1 --secrets LIVEKIT_URL=wss://elsewhere.test
+! exec lk --legacy-auth agent update-secrets --id CA_1 --secrets LIVEKIT_URL=wss://elsewhere.test
 stderr 'no valid secrets provided, LIVEKIT_ secrets are ignored and injected automatically to your agent'
 ! exec lk --user-auth agent update-secrets --id CA_1 --secrets LIVEKIT_URL=wss://elsewhere.test
 stderr 'no valid secrets provided, LIVEKIT_ secrets are ignored and injected automatically to your agent'
@@ -64,11 +64,11 @@ stderr 'no valid secrets provided, LIVEKIT_ secrets are ignored and injected aut
 # is given none.
 respond POST http://agents.test/twirp/livekit.CloudAgent/UpdateAgent 200 '{"success":true}'
 cd agent
-exec lk agent update --secrets API_TOKEN=s3cr3t
+exec lk --legacy-auth agent update --secrets API_TOKEN=s3cr3t
 stderr '^Updated agent \[CA_1\]$'
 exec lk --user-auth agent update --secrets API_TOKEN=s3cr3t
 stderr '^Updated agent \[CA_1\]$'
-exec lk agent update
+exec lk --legacy-auth agent update
 stderr '^Updated agent \[CA_1\]$'
 exec lk --user-auth agent update
 stderr '^Updated agent \[CA_1\]$'
@@ -76,7 +76,7 @@ cd ..
 
 # update-secrets --overwrite replaces the agent's secrets with the ones it
 # is given: the request says overwrite.
-exec lk agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
+exec lk --legacy-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
 stderr '^Updated agent secrets$'
 exec lk --user-auth agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --overwrite --yes
 stderr '^Updated agent secrets$'

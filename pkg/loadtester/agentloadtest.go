@@ -19,7 +19,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 )
 
 type AgentLoadTestParams struct {

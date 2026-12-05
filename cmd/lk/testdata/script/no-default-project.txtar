@@ -1,9 +1,9 @@
 # With several projects, no default and no --project, a non-interactive run is
-# a clear error, in API-key mode and under --user-auth.
-! exec lk room list
+# a clear error, in API-key mode and as the signed-in user.
+! exec lk --legacy-auth room list
 cmp stderr want-api-key-stderr
 
-! exec lk --user-auth project member list
+! exec lk project member list
 cmp stderr want-user-auth-stderr
 
 requests

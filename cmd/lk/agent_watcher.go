@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 )
 
 // skipDirs are generated output, installed dependencies, and caches. Hidden

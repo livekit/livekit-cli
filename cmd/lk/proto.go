@@ -27,7 +27,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 const flagRequest = "request"
@@ -156,27 +156,6 @@ func createAndPrintReq[T any, P protoTypeValidator[T], R any](
 	}
 	if err := req.Validate(); err != nil {
 		return err
-	}
-	info, err := create(ctx, req)
-	if err != nil {
-		return err
-	}
-	print(info)
-	return nil
-}
-
-func createAndPrintLegacy[T any, P protoType[T], R any](
-	ctx context.Context,
-	cmd *cli.Command,
-	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
-	req, err := ReadRequest[T, P](cmd)
-	if err != nil {
-		return err
-	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
 	}
 	info, err := create(ctx, req)
 	if err != nil {

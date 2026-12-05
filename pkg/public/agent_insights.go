@@ -19,7 +19,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // AgentInsightsOptions selects the agents and the range of GetAgentInsights.

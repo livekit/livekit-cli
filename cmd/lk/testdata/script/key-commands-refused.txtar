@@ -1,13 +1,13 @@
 # A member below ADMIN (READ or WRITE: the Public API refuses every key RPC
 # below ADMIN with the same google.rpc.Status) gets the refusal and a
 # non-zero exit. Keys have no API-key implementation, so the refusal doesn't
-# suggest re-running without --user-auth. lk never sees the role; the
+# suggest re-running with --legacy-auth. lk never sees the role; the
 # refusal is all it has.
 respond GET http://publicapi.test/v0/projects/p_1/keys 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
 ! exec lk --user-auth project key list --project one
 ! stdout .
 stderr '^permission denied: this needs ADMIN on the project — your account doesn''t have access to this project or action$'
-! stderr 'without'
+! stderr 'legacy-auth'
 
 requests
 cmp stdout want-requests

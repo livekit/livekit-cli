@@ -17,7 +17,7 @@ package public
 import (
 	"context"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // ListWebhooks returns every webhook destination of a project, reading each

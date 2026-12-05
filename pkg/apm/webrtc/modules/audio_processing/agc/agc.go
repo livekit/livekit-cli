@@ -8,5 +8,5 @@ package agc
 import "C"
 
 import (
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/modules/audio_processing/agc/legacy"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/modules/audio_processing/agc/legacy"
 )

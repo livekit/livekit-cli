@@ -29,10 +29,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
@@ -63,191 +62,78 @@ func TestAnalyticsCommandTree(t *testing.T) {
 	assert.True(t, cursor.(*cli.StringFlag).Hidden, "--cursor must be hidden")
 }
 
-func TestAnalyticsCommandRequiresExperimentalFlag(t *testing.T) {
-	analyticsCmd := findCommandByName(AnalyticsCommands, "analytics")
-	require.NotNil(t, analyticsCmd, "top-level 'analytics' command must exist")
-
-	experimental := findFlagByName(analyticsCmd.Flags, "experimental")
-	require.NotNil(t, experimental, "'analytics' command must declare an --experimental flag")
-
-	_, ok := experimental.(*cli.BoolFlag)
-	require.True(t, ok, "--experimental must be a bool flag")
-	require.NotNil(t, analyticsCmd.Before, "'analytics' must check for --experimental before running")
-}
-
 // runAnalytics runs the analytics command tree in isolation (as a subcommand of
 // a bare root) so flag validation is exercised without touching global CLI state.
-// args before "analytics" (e.g. --user-auth) go to the root.
+// args before "analytics" (--user-auth, --legacy-auth) go to the root.
 func runAnalytics(args ...string) error {
 	var rootArgs []string
-	for len(args) > 0 && args[0] == "--user-auth" {
+	for len(args) > 0 && (args[0] == "--user-auth" || args[0] == "--legacy-auth") {
 		rootArgs, args = append(rootArgs, args[0]), args[1:]
 	}
 	app := &cli.Command{
 		Name:     "lk",
-		Flags:    []cli.Flag{&cli.BoolFlag{Name: "user-auth"}},
+		Flags:    []cli.Flag{&cli.BoolFlag{Name: "user-auth"}, &cli.BoolFlag{Name: "legacy-auth"}},
 		Commands: AnalyticsCommands,
 	}
 	argv := append(append([]string{"lk"}, rootArgs...), "analytics")
 	return app.Run(context.Background(), append(argv, args...))
 }
 
-func TestAnalyticsFailsWithoutExperimentalFlag(t *testing.T) {
-	// Every leaf must reject invocation when --experimental is omitted, before
-	// any action (and its network calls) runs.
-	err := runAnalytics("session", "list")
-	require.Error(t, err, "'analytics session list' must fail without --experimental")
-	assert.Contains(t, err.Error(), "--user-auth is required (or --experimental for the deprecated API-key path)")
-
-	err = runAnalytics("session", "get", "sess_123")
-	require.Error(t, err, "'analytics session get' must fail without --experimental")
-	assert.Contains(t, err.Error(), "--user-auth is required (or --experimental for the deprecated API-key path)")
-}
-
-func TestAnalyticsFailsWithExperimentalFlagDisabled(t *testing.T) {
-	// An explicit --experimental=false must be rejected by the flag's
-	// Validator rather than running the command.
-	err := runAnalytics("--experimental=false", "session", "list")
-	require.Error(t, err, "'analytics session list' must fail when --experimental is disabled")
-	assert.Contains(t, err.Error(), "--experimental must be enabled")
-}
-
-func TestAnalyticsPassesFlagValidationWithExperimentalFlag(t *testing.T) {
-	// With --experimental set, flag validation passes; any resulting error comes
-	// from the action itself (e.g. project resolution), not the flag check.
-	err := runAnalytics("--experimental", "session", "list")
-	if err != nil {
-		assert.NotContains(t, err.Error(), "--user-auth is required")
+// The analytics commands run only as a signed-in user: with an API key each
+// says so before its action runs, wherever the old --experimental flag is
+// put. The API-key path that flag unlocked in 2.x is gone.
+func TestAnalyticsRequiresUserAuth(t *testing.T) {
+	const want = "this command isn't available with an API key; re-run without --legacy-auth"
+	for _, args := range [][]string{
+		{"--legacy-auth", "session", "list"},
+		{"--legacy-auth", "--experimental", "session", "list"},
+		{"--legacy-auth", "session", "list", "--experimental"},
+		{"--legacy-auth", "session", "get", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "get", "RM_1"},
+		{"--legacy-auth", "session", "transcript", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "transcript", "RM_1"},
+		{"--legacy-auth", "session", "participant", "list", "RM_1"},
+		{"--legacy-auth", "--experimental", "logs"},
+	} {
+		err := runAnalytics(args...)
+		require.Error(t, err, "%v", args)
+		assert.EqualError(t, err, want, "%v", args)
 	}
+	// A group prints its help: it has nothing to refuse.
+	require.NoError(t, runAnalytics("--legacy-auth"))
+	require.NoError(t, runAnalytics("--legacy-auth", "session"))
 }
 
-func TestAnalyticsUnderUserAuthDoesNotNeedExperimentalFlag(t *testing.T) {
-	// Under --user-auth the commands run against the Public API, which isn't
-	// experimental; any error comes from the action (no one is signed in here).
+// --experimental is still accepted from a signed-in user, where 2.x accepted
+// it too, and changes nothing: the error is the action's (no one is signed in
+// here). It stays out of help.
+func TestAnalyticsAcceptsExperimentalFlag(t *testing.T) {
 	setHome(t, t.TempDir())
-	err := runAnalytics("--user-auth", "session", "list")
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "experimental")
-	assert.Contains(t, err.Error(), "no user is signed in")
-}
-
-func TestValidateAnalyticsDateRange(t *testing.T) {
-	start, end, err := validateAnalyticsDateRange("2026-03-01", "2026-03-09")
-	require.NoError(t, err)
-	assert.Equal(t, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), start)
-	assert.Equal(t, time.Date(2026, 3, 9, 0, 0, 0, 0, time.UTC), end)
-
-	_, _, err = validateAnalyticsDateRange("2026-03-10", "2026-03-09")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "start date must be before end date")
-
-	_, _, err = validateAnalyticsDateRange("2026-03-09", "2026-03-09")
-	require.Error(t, err, "equal dates are an empty window")
-	assert.Contains(t, err.Error(), "start date must be before end date")
-
-	_, _, err = validateAnalyticsDateRange("", "2026-03-09")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--end requires --start")
-
-	start, end, err = validateAnalyticsDateRange("2026-03-01", "")
-	require.NoError(t, err, "--start alone leaves the end open")
-	assert.Equal(t, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), start)
-	assert.True(t, end.IsZero())
-
-	_, _, err = validateAnalyticsDateRange("03-01-2026", "")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid start date")
-
-	_, _, err = validateAnalyticsDateRange("2026-03-01", "03-09-2026")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid end date")
-
-	// The API-key endpoint reads only dates; a time is for --user-auth.
-	_, _, err = validateAnalyticsDateRange("2026-03-01T08:00:00Z", "")
-	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
-	_, _, err = validateAnalyticsDateRange("2026-03-01", "2026-03-09T08:00:00+02:00")
-	require.EqualError(t, err, "a time in --end is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
-}
-
-// TestBuildAnalyticsListQueryDates checks the API-key endpoint still gets
-// --start and --end as dates, with no end added, and refuses a time.
-func TestBuildAnalyticsListQueryDates(t *testing.T) {
-	run := func(args ...string) (url.Values, error) {
-		var query url.Values
-		var queryErr error
-		cmd := &cli.Command{
-			Name:  "list",
-			Flags: analyticsSessionListFlags(),
-			Action: func(_ context.Context, cmd *cli.Command) error {
-				query, queryErr = buildAnalyticsListQuery(cmd)
-				return nil
-			},
-		}
-		require.NoError(t, cmd.Run(context.Background(), append([]string{"list"}, args...)))
-		return query, queryErr
+	for _, args := range [][]string{
+		{"--user-auth", "session", "list"},
+		{"--user-auth", "--experimental", "session", "list"},
+		{"--user-auth", "session", "list", "--experimental"},
+		{"--user-auth", "--experimental=false", "session", "list"},
+	} {
+		err := runAnalytics(args...)
+		require.Error(t, err, "%v", args)
+		assert.Contains(t, err.Error(), "no user is signed in", "%v", args)
+		assert.NotContains(t, err.Error(), "experimental", "%v", args)
 	}
 
-	query, err := run("--start", "2026-10-01", "--end", "2026-10-03")
-	require.NoError(t, err)
-	assert.Equal(t, "2026-10-01", query.Get("start"))
-	assert.Equal(t, "2026-10-03", query.Get("end"))
-
-	query, err = run("--start", "2026-10-01")
-	require.NoError(t, err)
-	assert.Equal(t, "2026-10-01", query.Get("start"))
-	assert.False(t, query.Has("end"), "no end: the endpoint lists up to now")
-
-	_, err = run("--start", "2026-10-01T08:00:00Z")
-	require.EqualError(t, err, "a time in --start is only supported with --user-auth; without it, use a date (YYYY-MM-DD)")
+	analyticsCmd := findCommandByName(AnalyticsCommands, "analytics")
+	flag := findFlagByName(analyticsCmd.Flags, "experimental")
+	require.NotNil(t, flag)
+	assert.True(t, flag.(*cli.BoolFlag).Hidden, "--experimental must stay out of help")
 }
 
-func TestMapAnalyticsHTTPError(t *testing.T) {
-	err := mapAnalyticsHTTPError(401, "scale plan or higher is required")
+// The API-key session list paged with --page; the Public API pages with
+// --cursor, so the flag is gone.
+func TestSessionListHasNoPageFlag(t *testing.T) {
+	assert.Nil(t, findFlagByName(analyticsSessionListFlags(), "page"))
+	err := runAnalytics("--user-auth", "session", "list", "--page", "1")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Scale plan or higher")
-
-	err = mapAnalyticsHTTPError(403, "forbidden")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not authorized")
-
-	err = mapAnalyticsHTTPError(500, "internal error")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "HTTP 500")
-}
-
-func TestBuildAnalyticsListQueryUsesDefaultLimit(t *testing.T) {
-	var queryLimit string
-	cmd := &cli.Command{
-		Flags: []cli.Flag{
-			&cli.IntFlag{Name: "limit", Value: defaultAnalyticsLimit},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			query, err := buildAnalyticsListQuery(cmd)
-			queryLimit = query.Get("limit")
-			return err
-		},
-	}
-
-	require.NoError(t, cmd.Run(context.Background(), []string{"analytics-list"}))
-	assert.Equal(t, "10", queryLimit)
-}
-
-func TestResolveAnalyticsProjectID(t *testing.T) {
-	originalProject := project
-	defer func() {
-		project = originalProject
-	}()
-
-	project = &config.ProjectConfig{Name: "staging", ProjectId: "p_123"}
-	projectID, err := resolveAnalyticsProjectID()
-	require.NoError(t, err)
-	assert.Equal(t, "p_123", projectID)
-
-	project = &config.ProjectConfig{Name: "staging", ProjectId: ""}
-	_, err = resolveAnalyticsProjectID()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "selected project [staging] is missing project_id")
-	assert.Contains(t, err.Error(), "Select a cloud project via --project or run `lk cloud auth`")
+	assert.Contains(t, err.Error(), "flag provided but not defined: -page")
 }
 
 // sessionListCmdOptions runs sessionListOptions with the given arguments on a
@@ -446,50 +332,6 @@ func TestParseLookback(t *testing.T) {
 	}
 }
 
-// TestBuildAnalyticsListQuerySince checks that the API-key endpoint, which
-// reads whole UTC days, gets --since as the date the window begins.
-func TestBuildAnalyticsListQuerySince(t *testing.T) {
-	origNow := analyticsNow
-	analyticsNow = func() time.Time { return time.Date(2026, 10, 14, 3, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { analyticsNow = origNow })
-
-	var query url.Values
-	cmd := &cli.Command{
-		Name:  "list",
-		Flags: analyticsSessionListFlags(),
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			var err error
-			query, err = buildAnalyticsListQuery(cmd)
-			return err
-		},
-	}
-	require.NoError(t, cmd.Run(context.Background(), []string{"list", "--since", "6h"}))
-	assert.Equal(t, "2026-10-13", query.Get("start"))
-	assert.Empty(t, query.Get("end"))
-}
-
-// TestBuildAnalyticsListQueryDefaultWindow checks that the API-key endpoint
-// gets the default window as the date it begins.
-func TestBuildAnalyticsListQueryDefaultWindow(t *testing.T) {
-	origNow := analyticsNow
-	analyticsNow = func() time.Time { return time.Date(2026, 10, 14, 3, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { analyticsNow = origNow })
-
-	var query url.Values
-	cmd := &cli.Command{
-		Name:  "list",
-		Flags: analyticsSessionListFlags(),
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			var err error
-			query, err = buildAnalyticsListQuery(cmd)
-			return err
-		},
-	}
-	require.NoError(t, cmd.Run(context.Background(), []string{"list"}))
-	assert.Equal(t, "2026-09-30", query.Get("start"))
-	assert.Empty(t, query.Get("end"))
-}
-
 // TestUsesDefaultWindow checks when a listing searches the default window, and
 // so when an empty one gets the hint that only the last 14 days were searched:
 // when no --since, --start, --end or cursor sets the window.
@@ -518,57 +360,6 @@ func TestUsesDefaultWindow(t *testing.T) {
 		}
 		require.NoError(t, cmd.Run(context.Background(), append([]string{"list"}, tt.args...)))
 		assert.Equal(t, tt.want, got, tt.args)
-	}
-}
-
-// validateListModeFlags runs analyticsListModeFlags.validate on a command built
-// from fresh analyticsSessionListFlags plus the --user-auth selector,
-// which production declares on the root.
-func validateListModeFlags(t *testing.T, args ...string) error {
-	t.Helper()
-	var validateErr error
-	cmd := &cli.Command{
-		Name:  "list",
-		Flags: append([]cli.Flag{&cli.BoolFlag{Name: "user-auth"}}, analyticsSessionListFlags()...),
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			validateErr = analyticsListModeFlags.validate(cmd)
-			return nil
-		},
-	}
-	require.NoError(t, cmd.Run(context.Background(), append([]string{"list"}, args...)))
-	return validateErr
-}
-
-func TestAnalyticsListModeFlags(t *testing.T) {
-	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
-	}{
-		{name: "dates in API-key mode", args: []string{"--start", "2026-10-01", "--end", "2026-10-03"}},
-		{name: "since in API-key mode", args: []string{"--since", "14d"}},
-		{name: "since in user session mode", args: []string{"--user-auth", "--since", "14d"}},
-		{name: "dates in user session mode", args: []string{"--user-auth", "--start", "2026-10-01", "--end", "2026-10-03"}},
-		{
-			name: "filters in user session mode",
-			args: []string{"--user-auth", "--cursor", "abc", "--status", "active", "--room", "demo-", "--tag", "a", "--sort-order", "asc"},
-		},
-		{name: "page in user session mode", args: []string{"--user-auth", "--page", "1"}, wantErr: "--page is not supported with --user-auth"},
-		{name: "cursor in API-key mode", args: []string{"--cursor", "abc"}, wantErr: "--cursor is only supported with --user-auth"},
-		{name: "status in API-key mode", args: []string{"--status", "active"}, wantErr: "--status is only supported with --user-auth"},
-		{name: "room in API-key mode", args: []string{"--room", "demo-"}, wantErr: "--room is only supported with --user-auth"},
-		{name: "tag in API-key mode", args: []string{"--tag", "a"}, wantErr: "--tag is only supported with --user-auth"},
-		{name: "sort order in API-key mode", args: []string{"--sort-order", "asc"}, wantErr: "--sort-order is only supported with --user-auth"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validateListModeFlags(t, tt.args...)
-			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
-				return
-			}
-			require.NoError(t, err)
-		})
 	}
 }
 
@@ -621,15 +412,15 @@ func TestParticipantListOptions(t *testing.T) {
 }
 
 // TestParticipantListRequiresUserAuth checks the participant listing,
-// which has no API-key endpoint, refuses to run without --user-auth
+// which has no API-key endpoint, refuses to run with an API key
 // before reading its arguments or any config.
 func TestParticipantListRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "participant", "list", "RM_1"},
-		{"--experimental", "session", "participant", "list"},
+		{"--legacy-auth", "--experimental", "session", "participant", "list", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "participant", "list"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -726,16 +517,16 @@ func TestSessionRecordingCommand(t *testing.T) {
 }
 
 // TestSessionRecordingRequiresUserAuth checks the recording download,
-// which has no API-key endpoint, refuses to run without --user-auth
+// which has no API-key endpoint, refuses to run with an API key
 // before reading its arguments or any config.
 func TestSessionRecordingRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "recording", "RM_1", "--type", "audio"},
-		{"--experimental", "session", "recording", "RM_1", "--type", "bogus"},
-		{"--experimental", "session", "recording"},
+		{"--legacy-auth", "--experimental", "session", "recording", "RM_1", "--type", "audio"},
+		{"--legacy-auth", "--experimental", "session", "recording", "RM_1", "--type", "bogus"},
+		{"--legacy-auth", "--experimental", "session", "recording"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1202,12 +993,12 @@ func TestSessionTranscriptCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionTranscriptRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "transcript", "RM_1"},
-		{"--experimental", "session", "transcript", "RM_1", "--limit", "0"},
-		{"--experimental", "session", "transcript"},
+		{"--legacy-auth", "--experimental", "session", "transcript", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "transcript", "RM_1", "--limit", "0"},
+		{"--legacy-auth", "--experimental", "session", "transcript"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1586,12 +1377,12 @@ func TestSessionLogsCommand(t *testing.T) {
 // its arguments or any config.
 func TestSessionLogsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "logs", "RM_1"},
-		{"--experimental", "session", "logs", "RM_1", "--log-level", "loud"},
-		{"--experimental", "session", "logs"},
+		{"--legacy-auth", "--experimental", "session", "logs", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "logs", "RM_1", "--log-level", "loud"},
+		{"--legacy-auth", "--experimental", "session", "logs"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -1813,12 +1604,12 @@ func TestSessionTracesCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionTracesRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "traces", "RM_1"},
-		{"--experimental", "session", "traces", "RM_1", "--limit", "0"},
-		{"--experimental", "session", "traces"},
+		{"--legacy-auth", "--experimental", "session", "traces", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "traces", "RM_1", "--limit", "0"},
+		{"--legacy-auth", "--experimental", "session", "traces"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -2093,12 +1884,12 @@ func TestSessionMetricsCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionMetricsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "metrics", "RM_1"},
-		{"--experimental", "session", "metrics", "RM_1", "--name", " "},
-		{"--experimental", "session", "metrics"},
+		{"--legacy-auth", "--experimental", "session", "metrics", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "metrics", "RM_1", "--name", " "},
+		{"--legacy-auth", "--experimental", "session", "metrics"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 
@@ -2324,12 +2115,12 @@ func TestSessionEventsCommand(t *testing.T) {
 // reading its arguments or any config.
 func TestSessionEventsRequiresUserAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"--experimental", "session", "events", "RM_1"},
-		{"--experimental", "session", "events", "RM_1", "--type", "joined"},
-		{"--experimental", "session", "events"},
+		{"--legacy-auth", "--experimental", "session", "events", "RM_1"},
+		{"--legacy-auth", "--experimental", "session", "events", "RM_1", "--type", "joined"},
+		{"--legacy-auth", "--experimental", "session", "events"},
 	} {
 		err := runAnalytics(args...)
-		require.ErrorContains(t, err, "only available under --user-auth")
+		require.ErrorContains(t, err, "this command isn't available with an API key; re-run without --legacy-auth")
 	}
 }
 

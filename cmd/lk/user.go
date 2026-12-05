@@ -21,29 +21,27 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 )
 
-// UserCommands are the Public-API-only user commands. The group is Hidden and
-// requires --user-auth (user-based auth).
+// UserCommands are the Public-API-only user commands. The group runs only as a signed-in user.
 var UserCommands = []*cli.Command{
 	{
 		Name:     "user",
-		Usage:    "List and inspect LiveKit Cloud users (requires --user-auth)",
-		Hidden:   true,
+		Usage:    "List and inspect LiveKit Cloud users",
 		Metadata: userAuthOnly,
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
 				Usage:     "List users in a project or workspace",
-				UsageText: "lk user list --project PROJECT | --workspace WORKSPACE --user-auth",
+				UsageText: "lk user list --project PROJECT | --workspace WORKSPACE",
 				Action:    listUsers,
 				Flags:     []cli.Flag{workspaceFlag, limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a user by ID",
-				UsageText: "lk user get USER_ID --user-auth",
+				UsageText: "lk user get USER_ID",
 				ArgsUsage: "USER_ID",
 				Action:    getUser,
 				Flags:     []cli.Flag{jsonFlag},

@@ -1,6 +1,6 @@
-# Under --user-auth, simulation calls carry a token the Public API creates
-# for the session, not an API key, and the hint to follow the run keeps
-# --user-auth so it runs as the same user.
+# For a signed-in user, simulation calls carry a token the Public API creates
+# for the session, not an API key. The hint to follow the run keeps a
+# --user-auth that chose the mode, so it runs as the same user.
 mint st_1
 respond POST http://sim.test/twirp/livekit.AgentSimulation/GetSimulationRun 200 ''
 

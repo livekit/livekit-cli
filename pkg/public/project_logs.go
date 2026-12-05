@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // TimeRange bounds a read of a project's data over time. A zero Start or End

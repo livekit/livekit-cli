@@ -1,0 +1,81 @@
+# lk agent dev runs a Python agent with a worker token (LIVEKIT_TOKEN, from the
+# signed-in user's session) when it finds no API key and can't create one,
+# instead of failing for want of a key nobody can type in. The token comes
+# last: a key, where there is one, still runs the agent. The agent gets
+# LIVEKIT_API_KEY and LIVEKIT_API_SECRET set but empty, so that its own env
+# file can't bring in a key for token mode to lose to.
+[!exec:python3] skip 'needs python3 to run the agent'
+mint st_1
+respond POST http://publicapi.test/v0/projects/p_1/keys 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
+
+exec lk agent dev --no-reload
+stdout '^agent url=ws://one.test token=yes key='''' secret=''''$'
+stderr '^Your role on project \[one\] can''t create API keys \(that takes Admin\)\. Running the agent with a token from your sign-in instead, which lasts 24h0m0s\. To use a key, pass --api-key and --api-secret or add one to .*\.env\.local\.$'
+! exists .env.local
+! grep 'api_key' home/.livekit/cli-config.yaml
+
+# The hidden --token-mode asks for the token first: no key is looked for or
+# created.
+exec lk agent dev --no-reload --token-mode
+stdout '^agent url=ws://one.test token=yes key='''' secret=''''$'
+stderr '^Running the agent with a token from your sign-in, which lasts 24h0m0s$'
+exec lk agent dev --help
+! stdout 'token-mode'
+
+requests
+cmp stdout want-requests
+
+# It is for a signed-in user.
+! exec lk --legacy-auth agent dev --no-reload --token-mode
+stderr '^--token-mode runs the agent as a signed-in user, not with an API key; re-run without --legacy-auth$'
+
+# An SDK from before token mode would fail for want of a key, so it isn't
+# given a token: the run stops as it did, with the ways to supply a key.
+rm livekit_agents-1.9.1.dist-info
+mkdir livekit_agents-1.9.0.dist-info
+cp old-METADATA livekit_agents-1.9.0.dist-info/METADATA
+! exec lk agent dev --no-reload
+! stdout .
+stderr '^no LiveKit API key to run the agent with for project \[one\]: your role on project \[one\] can''t create API keys \(that takes Admin\)$'
+! exec lk agent dev --no-reload --token-mode
+stderr '^--token-mode needs livekit-agents 1\.9\.1 or later, and this agent has 1\.9\.0$'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- requirements.txt --
+livekit-agents
+-- agent.py --
+-- livekit/__init__.py --
+-- livekit/agents/__init__.py --
+-- livekit/agents/__main__.py --
+import os
+
+print("agent url=%s token=%s key=%r secret=%r" % (
+    os.environ.get("LIVEKIT_URL"),
+    "yes" if os.environ.get("LIVEKIT_TOKEN") else "no",
+    os.environ.get("LIVEKIT_API_KEY"),
+    os.environ.get("LIVEKIT_API_SECRET"),
+))
+-- livekit_agents-1.9.1.dist-info/METADATA --
+Metadata-Version: 2.1
+Name: livekit-agents
+Version: 1.9.1
+-- old-METADATA --
+Metadata-Version: 2.1
+Name: livekit-agents
+Version: 1.9.0
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/keys bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

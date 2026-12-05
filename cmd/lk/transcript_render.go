@@ -21,7 +21,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // Transcript styles. Colors come from the active theme palette at render time

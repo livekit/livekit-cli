@@ -23,141 +23,35 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
-// legacyAuthEnv selects API-key auth for every command run with it set, as
-// --legacy-auth does for one. A CI job or a shell profile sets it once, so it
-// keeps using API keys when signing in becomes the default. An explicit
-// --user-auth still wins over it.
-const legacyAuthEnv = "LIVEKIT_LEGACY_AUTH"
-
-// authDecision is how a command authenticates, and why.
-type authDecision struct {
-	// userAuth is true for a signed-in user's session, false for API keys.
-	userAuth bool
-	// explicit is true when the user chose the mode, with a flag or
-	// legacyAuthEnv, rather than getting the default.
-	explicit bool
-	// reason names what decided the mode, for --verbose.
-	reason string
-}
-
-// resolveAuthMode decides how cmd authenticates. It is the one place the
-// mode is decided: userAuthEnabled and legacyAuthForced only read it. The
-// first match wins:
-//
-//  1. --legacy-auth
-//  2. --user-auth (the two flags together are a usage error)
-//  3. LIVEKIT_LEGACY_AUTH
-//  4. the default: API keys while userAuthIsDefault is false
-//
-// API-key credentials (--api-key/--api-secret/--url, or their LIVEKIT_* env
-// equivalents) don't switch modes, since most users have those set in their
-// shell and would otherwise be silently put on the API-key path.
-func resolveAuthMode(cmd *cli.Command) authDecision {
-	return decideAuthMode(cmd, userAuthIsDefault)
-}
-
-// decideAuthMode is resolveAuthMode with userAuthDefault as the default
-// mode, so tests cover both the current default and 3.0's.
-func decideAuthMode(cmd *cli.Command, userAuthDefault bool) authDecision {
-	switch {
-	case cmd.Bool("legacy-auth"):
-		return authDecision{explicit: true, reason: "--legacy-auth"}
-	case cmd.Bool("user-auth"):
-		return authDecision{userAuth: true, explicit: true, reason: "--user-auth"}
-	}
-	if on, err := legacyAuthFromEnv(); on && err == nil {
-		return authDecision{explicit: true, reason: legacyAuthEnv}
-	}
-	return authDecision{userAuth: userAuthDefault, reason: "default"}
-}
-
-// legacyAuthFromEnv reads legacyAuthEnv: unset or empty is false, otherwise it
-// must parse as a boolean (1, true, 0, false, ...).
-func legacyAuthFromEnv() (bool, error) {
-	v := strings.TrimSpace(os.Getenv(legacyAuthEnv))
-	if v == "" {
-		return false, nil
-	}
-	on, err := strconv.ParseBool(v)
-	if err != nil {
-		return false, fmt.Errorf("%s=%q: set it to true or false", legacyAuthEnv, v)
-	}
-	return on, nil
-}
-
-// userAuthEnabled reports whether the command runs with a signed-in user's
-// session (user auth) rather than API keys. See resolveAuthMode.
-func userAuthEnabled(cmd *cli.Command) bool {
-	return resolveAuthMode(cmd).userAuth
-}
-
-// legacyAuthForced reports whether the user explicitly chose API-key auth,
-// with --legacy-auth or LIVEKIT_LEGACY_AUTH. See resolveAuthMode.
-func legacyAuthForced(cmd *cli.Command) bool {
-	d := resolveAuthMode(cmd)
-	return !d.userAuth && d.explicit
-}
-
-// userAuthIsDefault reports whether user-based (session) auth is the default
-// auth mode. It is false during the experimental phase, where user auth is
-// strictly opt-in via --user-auth. Flip it to true when user auth
-// becomes the default (phase 2): at that point `lk cloud auth` signs a user in
-// by default and the upgrade nudge below becomes correct to show.
-const userAuthIsDefault = false
-
-// maybeShowUpgradeNotice nudges users who haven't adopted user-based auth to run
-// `lk cloud auth`. It prints once per invocation to stderr (never stdout, so it
-// can't corrupt piped data), is suppressed by --quiet, and is skipped for `cloud`
-// commands (where it would be redundant), when a session already exists, and
-// when the user explicitly opted into legacy auth (--legacy-auth) — they've
-// made their choice, so don't nag them.
-//
-// It is dormant while user auth is experimental: nudging every API-key user to a
-// mode that's opt-in (and that most commands don't yet support) would be noise,
-// and the message would be wrong — today it takes `lk cloud auth --user-auth`.
-// The userAuthIsDefault gate turns it on once that command form is the default.
-func maybeShowUpgradeNotice(cmd *cli.Command, conf *config.CLIConfig) {
-	if !userAuthIsDefault {
-		return
-	}
-	if conf == nil || len(conf.Users) > 0 {
-		return
-	}
-	if cmd.Args().First() == "cloud" || legacyAuthForced(cmd) {
-		return
-	}
-	out.Statusf("Tip: run %s to upgrade to LiveKit's account-based API — richer access control and audit logging.", util.Accented("lk cloud auth"))
-}
-
-// userAuthGate refuses a command that only supports API-key auth when
-// the user requested experimental user-based auth. User auth routes through the
-// Public API, which does not yet implement most operations; rather than
-// silently fall back to API-key auth — a different security model than the user
-// asked for — we fail clearly. Command paths that DO support user auth branch on
+// userAuthGate refuses a command that only works with an API key when the
+// command runs as a signed-in user. Rather than silently fall back to an API
+// key (a different security model than the one in effect) it fails, saying
+// how to use one. Command paths that support user auth branch on
 // userAuthEnabled before reaching this gate.
 func userAuthGate(cmd *cli.Command) error {
 	if userAuthEnabled(cmd) {
-		return errors.New("this command is not yet available under --user-auth (user-based auth); re-run without it to use API-key authentication")
+		return errors.New("this command needs an API key, and isn't available to a signed-in user yet; re-run with --legacy-auth to use an API key")
 	}
 	return nil
 }
 
-// devUnderUserAuthGate refuses --dev under --user-auth. --dev asks for the
-// local dev server's API key, which no user-auth path reads, so lk would
-// otherwise act on the session's cloud project instead of the dev server.
+// devUnderUserAuthGate refuses --dev with an explicit --user-auth. --dev asks
+// for the local dev server's API key, which no user-auth path reads, so lk
+// would otherwise act on the session's cloud project instead of the dev
+// server. Without --user-auth, --dev selects API keys (see resolveAuthMode).
 func devUnderUserAuthGate(cmd *cli.Command) error {
 	if userAuthEnabled(cmd) && cmd.Bool("dev") {
 		return errors.New("--dev can't be combined with --user-auth; remove --user-auth or drop --dev")
@@ -168,8 +62,8 @@ func devUnderUserAuthGate(cmd *cli.Command) error {
 // authModeFlags declares, for a dual-mode command, which flags are valid only in
 // one auth mode. It lets a command reject cross-mode misuse up front with a clear
 // message instead of silently ignoring a flag the active mode can't honor:
-// legacyOnly flags need API-key (SDK) auth; userAuthOnly flags need
-// --user-auth. (This is validated at the command level rather than via
+// legacyOnly flags need API-key (SDK) auth; userAuthOnly flags need a
+// signed-in user. (This is validated at the command level rather than via
 // urfave MutuallyExclusiveFlags because the auth selector is a root flag and the
 // rule is conditional on the resolved mode, not a pairwise exclusion.)
 type authModeFlags struct {
@@ -182,111 +76,112 @@ func (a authModeFlags) validate(cmd *cli.Command) error {
 	if userAuthEnabled(cmd) {
 		for _, name := range a.legacyOnly {
 			if cmd.IsSet(name) {
-				return fmt.Errorf("--%s is not supported with --user-auth", name)
+				return fmt.Errorf("--%s is only supported with an API key (--legacy-auth), not as a signed-in user", name)
 			}
 		}
 		return nil
 	}
 	for _, name := range a.userAuthOnly {
 		if cmd.IsSet(name) {
-			return fmt.Errorf("--%s is only supported with --user-auth", name)
+			return fmt.Errorf("--%s is only supported as a signed-in user, not with an API key; %s", name, withoutAPIKeyHint(cmd))
 		}
 	}
 	return nil
 }
 
-// requireUserAuth is the inverse gate: it refuses commands that only
-// exist in user-based auth mode when --user-auth is not set. The
-// Public API operations (e.g. ProjectService create/update/delete) have no
-// API-key/SDK equivalent, so they are available only in that mode.
+// requireUserAuth is the inverse gate: it refuses commands that only a
+// signed-in user can run when the command runs with an API key. The Public
+// API operations (e.g. ProjectService create/update/delete) have no
+// API-key/SDK equivalent.
 func requireUserAuth(cmd *cli.Command) error {
 	if !userAuthEnabled(cmd) {
-		return errors.New("this command is only available under --user-auth (user-based auth)")
+		return fmt.Errorf("this command isn't available with an API key; %s", withoutAPIKeyHint(cmd))
 	}
 	return nil
 }
 
-// requireExperimentalUnlessUserAuth is the Before of a command whose API-key
-// implementation is experimental and deprecated but whose user-auth one is
-// not: it requires --experimental unless the command runs under --user-auth.
-// The error leads with --user-auth, the path to take.
-func requireExperimentalUnlessUserAuth(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	if !userAuthEnabled(cmd) && !cmd.Bool("experimental") {
-		return ctx, errors.New("--user-auth is required (or --experimental for the deprecated API-key path)")
+// withoutAPIKeyHint says how to run cmd as a signed-in user, for an error
+// about a command that runs with an API key: what to undo follows from what
+// selected API keys (see resolveAuthMode).
+func withoutAPIKeyHint(cmd *cli.Command) string {
+	d := resolveAuthMode(cmd)
+	switch d.reason {
+	case reasonSavedLegacy:
+		return fmt.Sprintf("auth_mode: legacy is saved in the CLI config: run %s to sign in instead", signInCommand())
+	case legacyAuthEnv:
+		return "unset " + legacyAuthEnv + ", or pass --user-auth"
+	case "--legacy-auth":
+		return "re-run without --legacy-auth"
 	}
-	return ctx, nil
+	return fmt.Sprintf("it runs with one here because %s; pass --user-auth to run as the signed-in user", d.reason)
 }
 
-// userAuthOnly is the Metadata of a command that exists only under
-// --user-auth. Such commands are also declared Hidden; setUserAuthHidden
-// reveals them in help and completion once a user has signed in.
+// requireUserAuthToRun is the Before of a group whose commands all run only
+// as a signed-in user: with an API key each of them says so (see
+// requireUserAuth) before its action runs. A group with no action of its own
+// is let through to print its help.
+func requireUserAuthToRun(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if userAuthEnabled(cmd) {
+		return ctx, nil
+	}
+	leaf := cmd
+	for _, arg := range cmd.Args().Slice() {
+		sub := leaf.Command(arg)
+		if sub == nil {
+			break
+		}
+		leaf = sub
+	}
+	// urfave gives every command a help subcommand, which doesn't make it a
+	// group.
+	if slices.ContainsFunc(leaf.Commands, func(c *cli.Command) bool { return c.Name != "help" }) {
+		return ctx, nil
+	}
+	return ctx, requireUserAuth(cmd)
+}
+
+// userAuthOnly is the Metadata of a command that only a signed-in user can
+// run (see requireUserAuth).
 var userAuthOnly = map[string]any{userAuthOnlyKey: true}
 
 const userAuthOnlyKey = "userAuthOnly"
 
 // userAuthUnlisted is the Metadata of a userAuthOnly command that stays out of
-// help and completion even after a user signs in. It still runs when typed,
-// but nothing advertises it, so a coding agent reading --help doesn't reach
-// for it. Use it for a command group that isn't generally available yet.
+// help and completion. It still runs when typed, but nothing advertises it,
+// so a coding agent reading --help doesn't reach for it. Use it for a command
+// group that isn't generally available yet. Such commands are also declared
+// Hidden.
 var userAuthUnlisted = map[string]any{userAuthOnlyKey: true, unlistedKey: true}
 
 const unlistedKey = "unlisted"
 
-// userAuthOnlyFlags holds the Hidden fields of the flags registered with
-// userAuthOnlyFlag (flags have no Metadata to mark them with).
-var userAuthOnlyFlags []*bool
-
-// userAuthOnlyFlag registers f, a Hidden flag that only applies under
-// --user-auth, to be revealed along with the userAuthOnly commands.
-func userAuthOnlyFlag[T, C any, VC cli.ValueCreator[T, C]](f *cli.FlagBase[T, C, VC]) *cli.FlagBase[T, C, VC] {
-	userAuthOnlyFlags = append(userAuthOnlyFlags, &f.Hidden)
-	return f
-}
-
-// hasSignedInUser reports whether any user has signed in with
-// `lk cloud auth --user-auth`. An expired session still counts: the user is in
-// the beta, and the commands themselves say how to sign in again.
+// hasSignedInUser reports whether any user has signed in with `lk cloud
+// auth`, whether or not their session has since expired.
 func hasSignedInUser(conf *config.CLIConfig) bool {
 	return conf != nil && len(conf.Users) > 0
 }
 
-// setUserAuthHidden hides or reveals the userAuthOnly commands under root and
-// every userAuthOnlyFlag. Hidden only affects help and completion (hidden
-// commands still run), so this is purely about discoverability: closed-beta
-// users and their agents can find these commands without exposing them to
-// everyone else.
-func setUserAuthHidden(root *cli.Command, hidden bool) {
-	var walk func(*cli.Command)
-	walk = func(cmd *cli.Command) {
-		for _, c := range cmd.Commands {
-			if c.Metadata[userAuthOnlyKey] == true {
-				c.Hidden = hidden || c.Metadata[unlistedKey] == true
-			}
-			walk(c)
-		}
-	}
-	walk(root)
-	for _, h := range userAuthOnlyFlags {
-		*h = hidden
-	}
-}
-
 // signInCommand is the command that signs a user in to the Public API this
-// invocation targets. A bare `lk cloud auth` runs the API-key flow, so the hint
-// must carry --user-auth, plus --public-api-url when the target isn't
-// the default API (a session is only valid against the API that issued it).
+// invocation targets: with --public-api-url when that isn't the default API
+// (a session is only valid against the API that issued it), and with
+// --user-auth when LIVEKIT_LEGACY_AUTH is set, which otherwise makes `lk cloud
+// auth` claim an API key, as --legacy-auth does.
 func signInCommand() string {
-	if config.SameAPIURL(publicAPIURL, public.DefaultBaseURL) {
-		return "`lk cloud auth --user-auth`"
+	command := "lk cloud auth"
+	if on, _ := legacyAuthFromEnv(); on {
+		command += " --user-auth"
 	}
-	return fmt.Sprintf("`lk cloud auth --user-auth --public-api-url %s`", publicAPIURL)
+	if !config.SameAPIURL(publicAPIURL, public.DefaultBaseURL) {
+		command += " --public-api-url " + publicAPIURL
+	}
+	return "`" + command + "`"
 }
 
 // cloudAPIError annotates Public API failures with actionable hints. An expired
 // or missing session suggests re-auth; a permission denial explains that the
 // signed-in account/session lacks access and points at the API-key escape hatch
 // (rather than silently falling back to API-key "admin" access): re-running
-// without --user-auth. A refused request lists the fields that are wrong, one
+// with --legacy-auth. A refused request lists the fields that are wrong, one
 // per line, when the API named them. A refusal because the project's user data
 // recording is off, such as every eval command's, says where an admin turns it
 // on. Other errors pass through unchanged.
@@ -306,7 +201,7 @@ func cloudAPIError(err error) error {
 		return fmt.Errorf("%w (run %s to sign in again)", err, signInCommand())
 	case public.IsPermissionDenied(err):
 		return fmt.Errorf("%w — your account doesn't have access to this project or action. "+
-			"To act with API-key credentials instead, re-run without `--user-auth`", err)
+			"Ask a project admin for access, or re-run with `--legacy-auth` to use an API key instead", err)
 	default:
 		return err
 	}
@@ -323,11 +218,59 @@ func cloudOnlyAPIError(err error) error {
 }
 
 // requireUserSession loads the CLI config and resolves the signed-in user with
-// a valid (unexpired) session, for commands running under --user-auth:
+// a valid (unexpired) session, for commands that run as a signed-in user:
 // the --user flag if given, otherwise the default user (see resolveSessionUser).
 // The returned *CLIConfig is the same instance the user was read from, so
 // callers may cache data on it (e.g. via SetUserProjects) and persist.
+//
+// When nobody is signed in, or the session has expired, a terminal is asked
+// whether to sign in now, and the command goes on once they have. It asks
+// before the command does any work, so no output or TUI is under way.
 func requireUserSession(cmd *cli.Command) (*config.CLIConfig, *config.UserConfig, error) {
+	conf, user, err := loadUserSession(cmd)
+	var signIn *signInError
+	if !errors.As(err, &signIn) {
+		return conf, user, err
+	}
+	if cmd == nil || SkipPrompts(cmd) {
+		return nil, nil, fmt.Errorf("%w. Sign in with %s: it prints a link for a person to open in a browser. "+
+			"To use an API key instead, as a script, CI or a self-hosted server does, pass --legacy-auth or set %s=1",
+			err, signInCommand(), legacyAuthEnv)
+	}
+	yes := true
+	if err := huh.NewForm(huh.NewGroup(util.Confirm().
+		Title(signIn.question).
+		Description("lk opens a page in your browser where you approve the sign-in.").
+		Value(&yes).
+		WithTheme(util.FormTheme()))).
+		Run(); err != nil {
+		return nil, nil, err
+	}
+	if !yes {
+		return nil, nil, fmt.Errorf("%w (run %s to sign in, or pass --legacy-auth to use an API key)", err, signInCommand())
+	}
+	if err := signInUser(cmp.Or(runContext, context.Background()), cmd, ""); err != nil {
+		return nil, nil, err
+	}
+	return loadUserSession(cmd)
+}
+
+// runContext is the context of the command being run, for a sign-in started
+// where none is passed down (see requireUserSession). The root Before sets it.
+var runContext context.Context
+
+// signInError is the error for a command that needs a user to sign in (or
+// sign in again) before it can run: question asks whether to do so now.
+type signInError struct{ msg, question string }
+
+func (e *signInError) Error() string { return e.msg }
+
+func needsSignIn(format string, a ...any) error {
+	return &signInError{msg: fmt.Sprintf(format, a...), question: "You're not signed in to LiveKit Cloud. Sign in now?"}
+}
+
+// loadUserSession is requireUserSession without the offer to sign in.
+func loadUserSession(cmd *cli.Command) (*config.CLIConfig, *config.UserConfig, error) {
 	conf, err := config.LoadOrCreate()
 	if err != nil {
 		return nil, nil, err
@@ -343,7 +286,10 @@ func requireUserSession(cmd *cli.Command) (*config.CLIConfig, *config.UserConfig
 		return nil, nil, err
 	}
 	if !user.SessionValid() {
-		return nil, nil, fmt.Errorf("session for %s has expired (run %s to sign in again)", userLabel(user), signInCommand())
+		return nil, nil, &signInError{
+			msg:      fmt.Sprintf("session for %s has expired", userLabel(user)),
+			question: fmt.Sprintf("Your session for %s has expired. Sign in again?", userLabel(user)),
+		}
 	}
 	announceUser(user)
 	return conf, user, nil
@@ -360,7 +306,7 @@ func signedInToSeveralAPIs(ref string, matches []*config.UserConfig) error {
 		ref, strings.Join(apis, ", "))
 }
 
-// revokeUserSession signs a user out under --user-auth: the --user flag if
+// revokeUserSession signs a user out: the --user flag if
 // given, otherwise the default user. It revokes their session on the Public
 // API, then removes them from the CLI config. A 401 means the session is
 // no longer valid, and an expired session isn't sent at all, so both still
@@ -448,7 +394,7 @@ func announceUser(user *config.UserConfig) {
 		}
 	}
 	if len(ignored) > 0 {
-		out.Statusf("Ignoring %s from environment (--user-auth uses your session)", strings.Join(ignored, ", "))
+		out.Statusf("Ignoring %s from environment (you're signed in; pass --legacy-auth to use the API key)", strings.Join(ignored, ", "))
 	}
 }
 
@@ -470,14 +416,14 @@ func resolveSessionUser(conf *config.CLIConfig, userRef string, apiURLSet bool) 
 		userRef = conf.DefaultUser
 	}
 	if len(conf.Users) == 0 {
-		return nil, fmt.Errorf("no user is signed in (run %s to sign in)", signInCommand())
+		return nil, needsSignIn("no user is signed in")
 	}
 
 	if userRef != "" && !apiURLSet {
 		matches := conf.FindUsers(userRef)
 		switch {
 		case len(matches) == 0 && explicit:
-			return nil, fmt.Errorf("user %q is not signed in (run %s to sign in)", userRef, signInCommand())
+			return nil, needsSignIn("user %q is not signed in", userRef)
 		case len(matches) > 1 && explicit:
 			return nil, signedInToSeveralAPIs(userRef, matches)
 		case len(matches) > 0:
@@ -494,7 +440,7 @@ func resolveSessionUser(conf *config.CLIConfig, userRef string, apiURLSet bool) 
 			return u, nil
 		}
 		if explicit {
-			return nil, fmt.Errorf("user %q is not signed in to %s (run %s to sign in)", userRef, publicAPIURL, signInCommand())
+			return nil, needsSignIn("user %q is not signed in to %s", userRef, publicAPIURL)
 		}
 	}
 	users := conf.UsersForAPIURL(publicAPIURL)
@@ -509,12 +455,12 @@ func resolveSessionUser(conf *config.CLIConfig, userRef string, apiURLSet bool) 
 			len(users), publicAPIURL)
 	case userRef != "":
 		if elsewhere := conf.FindUsers(userRef); len(elsewhere) > 0 {
-			return nil, fmt.Errorf("the default user %q is signed in to %s, not %s (run %s to sign in there)",
-				userRef, cmp.Or(elsewhere[0].APIURL, public.DefaultBaseURL), publicAPIURL, signInCommand())
+			return nil, needsSignIn("the default user %q is signed in to %s, not %s",
+				userRef, cmp.Or(elsewhere[0].APIURL, public.DefaultBaseURL), publicAPIURL)
 		}
-		return nil, fmt.Errorf("the default user %q is not signed in to %s (run %s to sign in)", userRef, publicAPIURL, signInCommand())
+		return nil, needsSignIn("the default user %q is not signed in to %s", userRef, publicAPIURL)
 	}
-	return nil, fmt.Errorf("no user is signed in to %s (run %s to sign in)", publicAPIURL, signInCommand())
+	return nil, needsSignIn("no user is signed in to %s", publicAPIURL)
 }
 
 // apiClientInfo identifies this run on every Public API request: the CLI, its
@@ -535,7 +481,7 @@ func commandName(cmd *cli.Command) string {
 }
 
 // requireCloudClient is the entry point for the Public-API-only commands: it
-// enforces --user-auth, then builds a client authenticated as the
+// refuses an API key, then builds a client authenticated as the
 // signed-in user. It returns the same *CLIConfig/*UserConfig the session was
 // read from, so callers can resolve project refs and persist the cache.
 func requireCloudClient(cmd *cli.Command) (*public.Client, *config.CLIConfig, *config.UserConfig, error) {

@@ -71,7 +71,15 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Setup ---
 
-	report := newSimLog(out.ResultWriter(), out.StatusWriter())
+	// A setup that fails returns its error, which lk prints once, as it
+	// prints every command's error. The report doesn't print it too.
+	// With --json, stdout is the finished run alone, so the report goes to
+	// stderr with the rest of what lk says about the run.
+	reportOut := out.ResultWriter()
+	if config.jsonOutput {
+		reportOut = out.StatusWriter()
+	}
+	report := newSimLog(reportOut, out.StatusWriter())
 	report.BeginSetup()
 
 	for _, w := range config.warnings {
@@ -87,7 +95,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 		logFwd.enabled.Store(true)
 		agent, err = startSimulationAgent(config, logFwd)
 		if err != nil {
-			report.AgentStartFailed(err)
 			report.EndSetup()
 			return fmt.Errorf("failed to start agent: %w", err)
 		}
@@ -115,7 +122,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 	var presigned *livekit.PresignedPostRequest
 	runID, presigned, err = createSimulationRun(ctx, config)
 	if err != nil {
-		report.SetupFailed(err)
 		report.EndSetup()
 		return err
 	}
@@ -124,7 +130,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 	if config.mode == modeGenerateFromSource {
 		start = time.Now()
 		if err := uploadSource(ctx, config.client, runID, presigned, config.projectDir, config.entrypoint); err != nil {
-			report.SetupFailed(err)
 			report.EndSetup()
 			return err
 		}
@@ -195,7 +200,7 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Results ---
 
-	if !out.Interactive() {
+	if config.jsonOutput || !out.Interactive() {
 		report.Results(run, agent)
 	} else {
 		// A terminal is watching; we just couldn't open the TUI (e.g. stdin
@@ -220,6 +225,11 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 		out.Statusf("Dashboard:  %s", url)
 	}
 
+	if config.jsonOutput {
+		if err := writeSimulationRunJSON(out.ResultWriter(), run); err != nil {
+			return err
+		}
+	}
 	return runFailureError(run)
 }
 

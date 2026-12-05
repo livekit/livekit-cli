@@ -1,8 +1,9 @@
-# Without --user-auth, --revoke works as before: lk revokes the project's API
-# key on LiveKit Cloud, signing the request with that key, then removes the
-# project from the CLI config. The signed-in user stays.
+# With --legacy-auth, --revoke works as it did before signing in was the
+# default: lk revokes the project's API key on LiveKit Cloud, signing the
+# request with that key, then removes the project from the CLI config. The
+# signed-in user stays.
 respond DELETE http://cloud.test/cli/revoke 200
-exec lk cloud auth --revoke --server-url http://cloud.test
+exec lk --legacy-auth cloud auth --revoke --server-url http://cloud.test
 ! stdout .
 stderr '^Using project \[one\]$'
 stderr '^Saved CLI config to \[.*cli-config\.yaml\]$'

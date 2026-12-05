@@ -4,7 +4,7 @@
 respond PATCH http://publicapi.test/v0/projects/p_1 403 '{"code":7,"message":"permission denied: this needs ADMIN on the project"}'
 ! exec lk --user-auth project update one --name renamed
 ! stdout .
-stderr '^permission denied: this needs ADMIN on the project — .*re-run without `--user-auth`$'
+stderr '^permission denied: this needs ADMIN on the project — .*re-run with `--legacy-auth` to use an API key instead$'
 cp stderr lk.stderr
 requests
 cmp stdout want-requests

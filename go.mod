@@ -1,4 +1,4 @@
-module github.com/livekit/livekit-cli/v2
+module github.com/livekit/livekit-cli/v3
 
 go 1.26.8
 

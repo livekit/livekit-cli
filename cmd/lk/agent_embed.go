@@ -22,9 +22,9 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // embedBoolSettings maps each boolean flag of lk agent embed update to the
@@ -60,15 +60,12 @@ func embedUpdateFlags() []cli.Flag {
 }
 
 // init appends lk agent embed to lk agent. The web widget settings are rows
-// of the Public API's own database, so every embed command requires
-// --user-auth: there is no API-key implementation. Like the other
-// Public-API-only groups, it is Hidden until a user signs in (see
-// setUserAuthHidden).
+// of the Public API's own database, so every embed command runs only as a
+// signed-in user: there is no API-key implementation (see userAuthOnly).
 func init() {
 	embedCommand := &cli.Command{
 		Name:     "embed",
-		Usage:    "Manage an agent's web widget settings (requires --user-auth)",
-		Hidden:   true,
+		Usage:    "Manage an agent's web widget settings",
 		Metadata: userAuthOnly,
 		Description: `The web widget is a voice assistant that a website shows to its visitors.
 Its settings say whether the widget is on, where it can load, and how it looks.`,
@@ -110,8 +107,8 @@ label, such as https://*.example.com.
 }
 
 // createUserAuthAgentClient is createAgentClient for a command that only the
-// Public API serves, so it requires --user-auth, under which agentsClient is
-// a *userAuthAgentAPI.
+// Public API serves, so it runs only as a signed-in user, for whom
+// agentsClient is a *userAuthAgentAPI.
 func createUserAuthAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	if err := requireUserAuth(cmd); err != nil {
 		return ctx, err

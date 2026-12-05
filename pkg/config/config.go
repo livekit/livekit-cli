@@ -22,10 +22,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"gopkg.in/yaml.v3"
 )
 
@@ -35,7 +36,10 @@ type CLIConfig struct {
 	Projects       []ProjectConfig `yaml:"projects"`
 	Users          []UserConfig    `yaml:"users"`
 	DeviceName     string          `yaml:"device_name"`
-	Theme          string          `yaml:"theme"`
+	// AuthMode is AuthModeLegacy once the user has chosen to keep using API
+	// keys instead of signing in; empty otherwise.
+	AuthMode string `yaml:"auth_mode,omitempty"`
+	Theme    string `yaml:"theme"`
 	// SkillsPrompted records that the first-run offer to install LiveKit's
 	// coding agent skills was answered, so it's asked only once.
 	SkillsPrompted bool `yaml:"skills_prompted,omitempty"`
@@ -85,7 +89,7 @@ type UserWorkspaceConfig struct {
 	OrganizationId string `yaml:"organization_id,omitempty" json:"organizationId,omitempty"`
 }
 
-// UserProjectConfig is a project accessible under user-based auth. Unlike
+// UserProjectConfig is a project a signed-in user can access. Unlike
 // ProjectConfig it carries no API key/secret: requests are authorized with the
 // user's session token and scoped to a project by id.
 type UserProjectConfig struct {
@@ -289,7 +293,7 @@ func LoadDefaultUser(apiURL string) (*UserConfig, error) {
 		return nil, err
 	}
 	if conf.DefaultUser == "" {
-		return nil, errors.New("no default user set. Run `lk cloud auth --user-auth` to sign in")
+		return nil, errors.New("no default user set. Run `lk cloud auth` to sign in")
 	}
 	if u := conf.GetUser(conf.DefaultUser, apiURL); u != nil {
 		return u, nil
@@ -365,7 +369,7 @@ func LoadProject(name string) (*ProjectConfig, error) {
 
 func ProjectNotFoundError(projects []ProjectConfig) error {
 	if len(projects) == 0 {
-		return errors.New("project not found. No projects configured, use `lk cloud auth` or `lk project add` to add a new project")
+		return errors.New("project not found. No API-key projects configured: run `lk cloud auth` to sign in, or `lk project add` to save an API key")
 	}
 	names := make([]string, len(projects))
 	for i, p := range projects {
@@ -392,7 +396,13 @@ func LoadOrCreate() (*CLIConfig, error) {
 		// only the owner should have permission to access it. Go reports
 		// 0666 for every writable file on Windows (0444 if read-only), so
 		// the mode says nothing there.
-		util.Warnf("WARNING: config file %s should have permissions %o", configPath, 0600)
+		// Once per run: a command loads the config more than once. A load
+		// from before there is a printer to warn with doesn't count.
+		if util.Default != nil {
+			if _, warned := permissionsWarned.LoadOrStore(configPath, true); !warned {
+				util.Warnf("WARNING: config file %s should have permissions %o", configPath, 0600)
+			}
+		}
 	}
 
 	content, err := os.ReadFile(configPath)
@@ -455,7 +465,7 @@ func (c *CLIConfig) PersistQuietly() error {
 }
 
 func (c *CLIConfig) persist(announce bool) error {
-	if len(c.Projects) == 0 && len(c.Users) == 0 && c.Theme == "" && !c.SkillsPrompted && !c.hasPersisted {
+	if len(c.Projects) == 0 && len(c.Users) == 0 && c.Theme == "" && c.AuthMode == "" && !c.SkillsPrompted && !c.hasPersisted {
 		// nothing worth persisting yet
 		return nil
 	}
@@ -482,6 +492,17 @@ func (c *CLIConfig) persist(announce bool) error {
 	c.hasPersisted = true
 	return nil
 }
+
+// AuthModeLegacy is the CLIConfig.AuthMode of a user who keeps using API keys.
+const AuthModeLegacy = "legacy"
+
+// Path returns where the CLI config is read from and written to.
+func Path() (string, error) {
+	return getConfigLocation()
+}
+
+// permissionsWarned holds the config files LoadOrCreate has warned about.
+var permissionsWarned sync.Map
 
 func getConfigLocation() (string, error) {
 	dir, err := os.UserHomeDir()

@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // CreateSimulationOptions configures a new simulation run. When ScenarioGroup

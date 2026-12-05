@@ -28,7 +28,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
@@ -385,7 +385,7 @@ var (
 								},
 								&cli.DurationFlag{
 									Name:  "timeout",
-									Usage: "timeout for the call to dial (at most 75s with --wait under --user-auth)",
+									Usage: "timeout for the call to dial (at most 75s with --wait as a signed-in user)",
 									Value: 80 * time.Second,
 								},
 								&cli.StringSliceFlag{
@@ -430,70 +430,6 @@ var (
 						},
 					},
 				},
-			},
-		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `sip trunk list`
-			Name:   "list-sip-trunk",
-			Usage:  "List all SIP trunk",
-			Before: refuseUnderUserAuth("lk sip inbound list and lk sip outbound list"),
-			Action: listSipTrunk,
-		},
-		{
-			Hidden: true, // deprecated: use `sip trunk delete`
-			Name:   "delete-sip-trunk",
-			Usage:  "Delete SIP Trunk",
-			Before: refuseUnderUserAuth("lk sip inbound delete or lk sip outbound delete"),
-			Action: deleteSIPTrunkLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPTrunk ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch create`
-			Name:   "create-sip-dispatch-rule",
-			Usage:  "Create a SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch create"),
-			Action: createSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPDispatchRuleRequest](),
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch list`
-			Name:   "list-sip-dispatch-rule",
-			Usage:  "List all SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch list"),
-			Action: listSipDispatchRule,
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch delete`
-			Name:   "delete-sip-dispatch-rule",
-			Usage:  "Delete SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch delete"),
-			Action: deleteSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPDispatchRule ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip participant create`
-			Name:   "create-sip-participant",
-			Usage:  "Create a SIP Participant",
-			Before: refuseUnderUserAuth("lk sip participant create"),
-			Action: createSIPParticipantLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPParticipantRequest](),
 			},
 		},
 	}
@@ -617,7 +553,7 @@ func parseSIPMediaConfig(cmd *cli.Command) (*livekit.SIPMediaConfig, error) {
 }
 
 // createSIPClient returns the SIP API: server-sdk-go's client with an API
-// key, or the Public API under --user-auth.
+// key, or the Public API as a signed-in user.
 func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
 	if userAuthEnabled(cmd) {
 		client, projectID, err := telephonyProject(ctx, cmd)
@@ -630,7 +566,7 @@ func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
 }
 
 // createSIPSDKClient returns server-sdk-go's SIP client, for the hidden
-// legacy commands, which refuse --user-auth.
+// legacy commands, which refuse a signed-in user.
 func createSIPSDKClient(ctx context.Context, cmd *cli.Command) (*lksdk.SIPClient, error) {
 	_, err := requireProjectForSDK(ctx, cmd)
 	if err != nil {
@@ -672,7 +608,7 @@ func createSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 			p.AuthPassword = val
 		}
 		return nil
-	}, cli.CreateSIPInboundTrunk, printSIPInboundTrunkID)
+	}, cli.CreateSIPInboundTrunk, printOrJSON(cmd, printSIPInboundTrunkID))
 }
 
 func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -706,7 +642,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPInboundTrunkID(info)
+		printOrJSON(cmd, printSIPInboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -743,7 +679,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPInboundTrunkID(info)
+	printOrJSON(cmd, printSIPInboundTrunkID)(info)
 	return err
 }
 
@@ -797,7 +733,7 @@ func createSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 			p.AuthPassword = val
 		}
 		return nil
-	}, cli.CreateSIPOutboundTrunk, printSIPOutboundTrunkID)
+	}, cli.CreateSIPOutboundTrunk, printOrJSON(cmd, printSIPOutboundTrunkID))
 }
 
 func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -831,7 +767,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPOutboundTrunkID(info)
+		printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -886,7 +822,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPOutboundTrunkID(info)
+	printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 	return err
 }
 
@@ -933,31 +869,6 @@ func printHeaderMaps(arr ...map[string]string) string {
 		return ""
 	}
 	return strings.Join(out, "\n\n")
-}
-
-func listSipTrunk(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	//lint:ignore SA1019 we still support it
-	return listAndPrint(ctx, cmd, cli.ListSIPTrunk, &livekit.ListSIPTrunkRequest{}, []string{
-		"SipTrunkID", "Name", "Kind", "Number",
-		"AllowAddresses", "AllowNumbers", "InboundAuth",
-		"OutboundAddress", "OutboundAuth",
-		"Metadata",
-	}, func(item *livekit.SIPTrunkInfo) []string {
-		inboundNumbers := item.InboundNumbers
-		for _, re := range item.InboundNumbersRegex {
-			inboundNumbers = append(inboundNumbers, "regexp("+re+")")
-		}
-		return []string{
-			item.SipTrunkId, item.Name, strings.TrimPrefix(item.Kind.String(), "TRUNK_"), item.OutboundNumber,
-			strings.Join(item.InboundAddresses, ","), strings.Join(inboundNumbers, ","), userPass(item.InboundUsername, item.InboundPassword != ""),
-			item.OutboundAddress, userPass(item.OutboundUsername, item.OutboundPassword != ""),
-			item.Metadata,
-		}
-	})
 }
 
 func listSipInboundTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -1057,7 +968,7 @@ func getSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 // redactedPassword is what lk sip inbound|outbound get print for a trunk's
 // password, when it has one. With an API key, server-sdk-go has no Get by
 // ID, and GetSIP...TrunksByIDs reads through the SIP API's list, which lk
-// doesn't rely on to leave out the password; under --user-auth the Public
+// doesn't rely on to leave out the password; as a signed-in user the Public
 // API's Get answers with this placeholder. lk redacts it itself in both
 // modes, so neither prints a password.
 const redactedPassword = "********"
@@ -1098,24 +1009,12 @@ func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
+		if cmd.Bool("json") {
+			return util.RenderAction(out, true, "sipTrunkId", info.GetSipTrunkId(), "deleted", "")
+		}
 		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
 		return nil
 	})
-}
-
-func deleteSIPTrunkLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPTrunk(ctx, &livekit.DeleteSIPTrunkRequest{
-		SipTrunkId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
-	return nil
 }
 
 func printSIPInboundTrunkID(info *livekit.SIPInboundTrunkInfo) {
@@ -1190,15 +1089,7 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 			}
 		}
 		return nil
-	}, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
-}
-
-func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
+	}, cli.CreateSIPDispatchRule, printOrJSON(cmd, printSIPDispatchRuleID))
 }
 
 func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
@@ -1232,7 +1123,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPDispatchRuleID(info)
+		printOrJSON(cmd, printSIPDispatchRuleID)(info)
 		return err
 	}
 	// Update from flags
@@ -1300,7 +1191,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPDispatchRuleID(info)
+	printOrJSON(cmd, printSIPDispatchRuleID)(info)
 	return err
 }
 
@@ -1379,24 +1270,12 @@ func deleteSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
+		if cmd.Bool("json") {
+			return util.RenderAction(out, true, "sipDispatchRuleId", info.GetSipDispatchRuleId(), "deleted", "")
+		}
 		out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(info.GetSipDispatchRuleId()))
 		return nil
 	})
-}
-
-func deleteSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPDispatchRule(ctx, &livekit.DeleteSIPDispatchRuleRequest{
-		SipDispatchRuleId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(info.GetSipDispatchRuleId()))
-	return nil
 }
 
 func printSIPDispatchRuleID(info *livekit.SIPDispatchRuleInfo) {
@@ -1412,7 +1291,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 	agentName := cmd.String("agent-name")
 	var dispatchCli *lksdk.AgentDispatchClient
 	if agentName != "" {
-		// Agent dispatch has no Public API RPC, so under --user-auth it goes
+		// Agent dispatch has no Public API RPC, so as a signed-in user it goes
 		// through the session's token bridge, to the project the call uses.
 		// Resolving the project again could prompt again, and pick another.
 		if p, ok := cli.(*publicSIP); ok {
@@ -1545,7 +1424,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 			err = fmt.Errorf("SIP call failed (agent dispatch %s in room %q was created): %w", dispatchID, req.RoomName, err)
 		}
 		return resp, err
-	}, printSIPParticipantInfo)
+	}, printOrJSON(cmd, printSIPParticipantInfo))
 }
 
 // publicAPIMaxRinging is the longest ringing timeout that the Public API
@@ -1553,8 +1432,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 const publicAPIMaxRinging = 75 * time.Second
 
 // sipWaitTimeout is how long lk waits for a call placed with --wait: the
-// --timeout flag, or 30s if it is zero. The call rings for 0.5s less. Under
-// --user-auth it is at most publicAPIMaxRinging: an explicit --timeout over
+// --timeout flag, or 30s if it is zero. The call rings for 0.5s less. As a signed-in user, it is at most publicAPIMaxRinging: an explicit --timeout over
 // that is refused before any request, and the 80s default is lowered to it.
 func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, error) {
 	timeout := flag
@@ -1563,26 +1441,11 @@ func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, erro
 	}
 	if userAuth && timeout > publicAPIMaxRinging {
 		if set {
-			return 0, fmt.Errorf("under --user-auth, --wait waits at most %s for an answer: set --timeout to %s or less", publicAPIMaxRinging, publicAPIMaxRinging)
+			return 0, fmt.Errorf("as a signed-in user, --wait waits at most %s for an answer: set --timeout to %s or less", publicAPIMaxRinging, publicAPIMaxRinging)
 		}
 		timeout = publicAPIMaxRinging
 	}
 	return timeout, nil
-}
-
-func createSIPParticipantLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, func(ctx context.Context, req *livekit.CreateSIPParticipantRequest) (*livekit.SIPParticipantInfo, error) {
-		// CreateSIPParticipant will wait for LiveKit Participant to be created and that can take some time.
-		// Default deadline is too short, thus, we must set a higher deadline for it.
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-
-		return cli.CreateSIPParticipant(ctx, req)
-	}, printSIPParticipantInfo)
 }
 
 func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1607,7 +1470,8 @@ func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return nil
+	return renderDone(cmd, fmt.Sprintf("Transferred participant %s of room %s to %s", identity, roomName, to),
+		"transferred", "room", roomName, "identity", identity, "to", to)
 }
 
 func printSIPParticipantInfo(info *livekit.SIPParticipantInfo) {

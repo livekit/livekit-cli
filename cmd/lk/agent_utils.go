@@ -22,7 +22,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 )
 
 // splitForwardedArgs recovers the argument split around a "--" separator.
