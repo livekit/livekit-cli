@@ -16,11 +16,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -225,7 +227,13 @@ func (aw *agentWatcher) restart() error {
 	out.Status("Reloading agent...")
 
 	// 3. Start new process
-	agent, err := startAgent(aw.config)
+	cfg := aw.config
+	if tm := aw.devSrv.tokenMode; tm != nil {
+		// The worker token may have been refreshed since the first start; the
+		// last LIVEKIT_TOKEN in the environment wins.
+		cfg.Env = append(slices.Clip(cfg.Env), "LIVEKIT_TOKEN="+tm.token.current())
+	}
+	agent, err := startAgent(cfg)
 	if err != nil {
 		return err
 	}
@@ -282,6 +290,11 @@ func (aw *agentWatcher) Run(done <-chan struct{}) error {
 		select {
 		case <-done:
 			return nil
+
+		case <-aw.devSrv.tokenMode.unsupportedCh():
+			// The deferred shutdown stops the agent; runAgentDev falls back
+			// to an API key.
+			return errSDKTooOld
 
 		case event, ok := <-aw.watcher.Events:
 			if !ok {
@@ -340,6 +353,18 @@ func (aw *agentWatcher) Run(done <-chan struct{}) error {
 				debounceTimer.Stop()
 				debounceTimer = nil
 				debounceCh = nil
+			}
+			select {
+			case <-done:
+				return nil
+			default:
+			}
+			if tm := aw.devSrv.tokenMode; tm != nil {
+				if err := tm.exitError(); errors.Is(err, errSDKTooOld) {
+					return err
+				} else if err != nil {
+					out.Warnf("%s", upperFirst(err.Error()))
+				}
 			}
 			out.Status("Agent exited. Waiting for file changes to restart...")
 		}

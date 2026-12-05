@@ -125,6 +125,31 @@ func TestScripts(t *testing.T) {
 	})
 }
 
+// TestAgentSDKScripts runs the scripts in testdata/script-sdk: `lk agent dev`
+// with real agent SDK releases, against the fake LiveKit Cloud of TestScripts.
+// It needs the releases that scripts/install-agent-sdks.sh installs, in the
+// directory that LK_AGENT_SDKS names ($SDKS in a script); without it, it is
+// skipped.
+func TestAgentSDKScripts(t *testing.T) {
+	sdks := os.Getenv("LK_AGENT_SDKS")
+	if sdks == "" {
+		t.Skip("set LK_AGENT_SDKS to a directory made by scripts/install-agent-sdks.sh")
+	}
+	sdks, err := filepath.Abs(sdks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testscript.Run(t, testscript.Params{
+		Dir: filepath.Join("testdata", "script-sdk"),
+		Setup: func(env *testscript.Env) error {
+			env.Setenv("SDKS", sdks)
+			return setupScript(env)
+		},
+		Cmds:                map[string]func(*testscript.TestScript, bool, []string){"requests": cmdRequests, "mint": cmdMint},
+		RequireExplicitExec: true,
+	})
+}
+
 // fakeCloudKey finds the script's fakeCloud in its testscript values.
 type fakeCloudKey struct{}
 
