@@ -128,6 +128,26 @@ More commands take `--json`: the room, egress and ingress commands that change s
 
 With `--json`, a list that is empty is `[]`, in the shape of a full one: `lk room list --json` prints `{"rooms": []}` where it printed `{}`, and `lk egress list --json` prints `[]` where it printed `null`.
 
+`lk` is no longer also installed as `livekit-cli`, its name in 1.x: `install-cli.sh` and `make install` don't create that link, and `install-cli.sh` removes the one an earlier run made. Call `lk`.
+
+The commands of `livekit-cli` 1.x, long hidden from help, are removed. Use the command that replaced each one:
+
+| Removed | Use |
+| --- | --- |
+| `create-room`, `list-rooms`, `list-room`, `update-room-metadata` | `lk room create`, `lk room list`, `lk room update` |
+| `list-participants`, `get-participant`, `remove-participant`, `update-participant` | `lk room participants list`, `get`, `remove`, `update` |
+| `mute-track`, `update-subscriptions`, `send-data`, `join-room` | `lk room mute-track`, `update-subscriptions`, `send-data`, `join` |
+| `create-token` | `lk token create` |
+| `start-room-composite-egress`, `start-web-egress`, `start-participant-egress`, `start-track-composite-egress`, `start-track-egress` | `lk egress start --type room-composite`, `web`, `participant`, `track-composite`, `track` |
+| `list-egress`, `stop-egress`, `update-layout`, `update-stream`, `test-egress-template` | `lk egress list`, `stop`, `update-layout`, `update-stream`, `test-template` |
+| `create-ingress`, `update-ingress`, `list-ingress`, `delete-ingress` | `lk ingress create`, `update`, `list`, `delete` |
+| `list-sip-trunk`, `delete-sip-trunk` | `lk sip inbound list` and `delete`, `lk sip outbound list` and `delete` |
+| `create-sip-dispatch-rule`, `list-sip-dispatch-rule`, `delete-sip-dispatch-rule` | `lk sip dispatch create`, `list`, `delete` |
+| `create-sip-participant` | `lk sip participant create` |
+| `load-test` | `lk perf load-test` |
+
+Some arguments changed with the names: `lk ingress delete ID` where `delete-ingress` took `--id`, and a request file as an argument where the old commands took `--request`. `lk <command> --help` shows each one.
+
 ## Bootstrapping an application
 
 The LiveKit CLI can help you bootstrap applications from a number of convenient template repositories, using your project credentials to set up required environment variables and other configuration automatically. To create an application from a template, run the following:
@@ -272,7 +292,7 @@ gst-launch-1.0 -e -v \
       tcpserversink host=0.0.0.0 port=5007 sync=false async=false
 ```
 
-Use `livekit-cli` to publish the 3 resolution streams to a single Simulcast track.
+Use `lk` to publish the 3 resolution streams to a single Simulcast track.
 
 ```shell
 lk room join --identity <name> --url "<url>" --api-key "<key>" --api-secret "<secret>" \
@@ -318,7 +338,7 @@ lk egress start --type track <path/to/request.json>
 
 ### Testing egress templates
 
-In order to speed up the development cycle of your recording templates, we provide a sub-command `test-egress-template` that
+In order to speed up the development cycle of your recording templates, we provide a sub-command `lk egress test-template` that
 helps you to validate your templates.
 
 The command will spin up a few virtual publishers, and then simulate them joining your room
@@ -340,14 +360,14 @@ This command will launch a browser pointed at `http://localhost:3000`, while sim
 
 Load testing utility for LiveKit. This tool is quite versatile and is able to simulate various types of load.
 
-Note: `livekit-load-tester` has been renamed to sub-command `lk load-test`
+Note: `livekit-load-tester` has been renamed to sub-command `lk perf load-test`
 
 ### Quickstart
 
 This guide requires a LiveKit server instance to be set up. You can start a load tester with:
 
 ```shell
-lk load-test \
+lk perf load-test \
   --room test-room \
   --video-publishers 8
 ```
@@ -359,7 +379,7 @@ This simulates 8 video publishers to the room, with no subscribers. Video tracks
 To test audio capabilities in your app, you can also simulate simultaneous speakers to the room.
 
 ```shell
-lk load-test \
+lk perf load-test \
   --room test-room \
   --audio-publishers 5
 ```
@@ -414,7 +434,7 @@ of data sent to its subscribers.
 Use this command to simulate a load test of 5 publishers, and 500 subscribers:
 
 ```shell
-lk load-test \
+lk perf load-test \
   --duration 1m \
   --video-publishers 5 \
   --subscribers 500

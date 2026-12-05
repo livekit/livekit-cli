@@ -148,27 +148,6 @@ func createReq[T any, P protoTypeValidator[T], R any](
 	return create(ctx, req)
 }
 
-func createAndPrintLegacy[T any, P protoType[T], R any](
-	ctx context.Context,
-	cmd *cli.Command,
-	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
-	req, err := ReadRequest[T, P](cmd)
-	if err != nil {
-		return err
-	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
-	info, err := create(ctx, req)
-	if err != nil {
-		return err
-	}
-	print(info)
-	return nil
-}
-
 // createAndPrintReqs creates what each request file among the arguments
 // asks for, or with no argument what the flags do (see fill), and prints
 // each result with print, or as JSON with --json (see printEach).

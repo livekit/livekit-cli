@@ -432,70 +432,6 @@ var (
 				},
 			},
 		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `sip trunk list`
-			Name:   "list-sip-trunk",
-			Usage:  "List all SIP trunk",
-			Before: refuseUnderUserAuth("lk sip inbound list and lk sip outbound list"),
-			Action: listSipTrunk,
-		},
-		{
-			Hidden: true, // deprecated: use `sip trunk delete`
-			Name:   "delete-sip-trunk",
-			Usage:  "Delete SIP Trunk",
-			Before: refuseUnderUserAuth("lk sip inbound delete or lk sip outbound delete"),
-			Action: deleteSIPTrunkLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPTrunk ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch create`
-			Name:   "create-sip-dispatch-rule",
-			Usage:  "Create a SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch create"),
-			Action: createSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPDispatchRuleRequest](),
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch list`
-			Name:   "list-sip-dispatch-rule",
-			Usage:  "List all SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch list"),
-			Action: listSipDispatchRule,
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch delete`
-			Name:   "delete-sip-dispatch-rule",
-			Usage:  "Delete SIP Dispatch Rule",
-			Before: refuseUnderUserAuth("lk sip dispatch delete"),
-			Action: deleteSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPDispatchRule ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip participant create`
-			Name:   "create-sip-participant",
-			Usage:  "Create a SIP Participant",
-			Before: refuseUnderUserAuth("lk sip participant create"),
-			Action: createSIPParticipantLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPParticipantRequest](),
-			},
-		},
 	}
 )
 
@@ -935,31 +871,6 @@ func printHeaderMaps(arr ...map[string]string) string {
 	return strings.Join(out, "\n\n")
 }
 
-func listSipTrunk(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	//lint:ignore SA1019 we still support it
-	return listAndPrint(ctx, cmd, cli.ListSIPTrunk, &livekit.ListSIPTrunkRequest{}, []string{
-		"SipTrunkID", "Name", "Kind", "Number",
-		"AllowAddresses", "AllowNumbers", "InboundAuth",
-		"OutboundAddress", "OutboundAuth",
-		"Metadata",
-	}, func(item *livekit.SIPTrunkInfo) []string {
-		inboundNumbers := item.InboundNumbers
-		for _, re := range item.InboundNumbersRegex {
-			inboundNumbers = append(inboundNumbers, "regexp("+re+")")
-		}
-		return []string{
-			item.SipTrunkId, item.Name, strings.TrimPrefix(item.Kind.String(), "TRUNK_"), item.OutboundNumber,
-			strings.Join(item.InboundAddresses, ","), strings.Join(inboundNumbers, ","), userPass(item.InboundUsername, item.InboundPassword != ""),
-			item.OutboundAddress, userPass(item.OutboundUsername, item.OutboundPassword != ""),
-			item.Metadata,
-		}
-	})
-}
-
 func listSipInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	cli, err := createSIPClient(ctx, cmd)
 	if err != nil {
@@ -1105,21 +1016,6 @@ func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
 	})
 }
 
-func deleteSIPTrunkLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPTrunk(ctx, &livekit.DeleteSIPTrunkRequest{
-		SipTrunkId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
-	return nil
-}
-
 func printSIPInboundTrunkID(info *livekit.SIPInboundTrunkInfo) {
 	out.Resultf("SIPTrunkID: %v\n", info.GetSipTrunkId())
 }
@@ -1193,14 +1089,6 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		}
 		return nil
 	}, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
-}
-
-func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printOrJSON(cmd, printSIPDispatchRuleID))
 }
 
 func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
@@ -1388,21 +1276,6 @@ func deleteSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	})
 }
 
-func deleteSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPDispatchRule(ctx, &livekit.DeleteSIPDispatchRuleRequest{
-		SipDispatchRuleId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(info.GetSipDispatchRuleId()))
-	return nil
-}
-
 func printSIPDispatchRuleID(info *livekit.SIPDispatchRuleInfo) {
 	out.Resultf("SIPDispatchRuleID: %v\n", info.SipDispatchRuleId)
 }
@@ -1581,21 +1454,6 @@ func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, erro
 		timeout = publicAPIMaxRinging
 	}
 	return timeout, nil
-}
-
-func createSIPParticipantLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPSDKClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, func(ctx context.Context, req *livekit.CreateSIPParticipantRequest) (*livekit.SIPParticipantInfo, error) {
-		// CreateSIPParticipant will wait for LiveKit Participant to be created and that can take some time.
-		// Default deadline is too short, thus, we must set a higher deadline for it.
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-
-		return cli.CreateSIPParticipant(ctx, req)
-	}, printOrJSON(cmd, printSIPParticipantInfo))
 }
 
 func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {

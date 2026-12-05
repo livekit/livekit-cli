@@ -39,14 +39,6 @@ func init() {
 		"room mute-track",
 		"room update-subscriptions",
 		"room send-data",
-		// The deprecated spellings of the commands above run the same
-		// code.
-		"get-participant",
-		"remove-participant",
-		"update-participant",
-		"mute-track",
-		"update-subscriptions",
-		"send-data",
 	)
 	addJSONFlag(EgressCommands,
 		"egress start",

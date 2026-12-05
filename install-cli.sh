@@ -79,7 +79,7 @@ if [ -n "$SUDO_PREFIX" ]; then
   log "sudo is required to install to $INSTALL_PATH"
 fi
 
-# This script never makes lk itself a symlink (only livekit-cli), so one here is
+# This script never makes lk itself a symlink, so one here is
 # another package manager's, such as Homebrew's. Replacing it would leave that
 # manager thinking its copy is still installed.
 if [ -L "$INSTALL_PATH/$BIN_NAME" ]; then
@@ -122,18 +122,29 @@ tar xzf "$TEMP_DIR/$ARCHIVE_NAME" -C "$TEMP_DIR"
 
 $SUDO_PREFIX mkdir -p "$INSTALL_PATH"
 $SUDO_PREFIX mv "$TEMP_DIR/$BIN_NAME" "$INSTALL_PATH/$BIN_NAME"
-$SUDO_PREFIX ln -sf "$INSTALL_PATH/$BIN_NAME" "$INSTALL_PATH/livekit-cli"
+# Before 3.0 this script also linked lk as livekit-cli, its name in 1.x. Remove
+# the link an earlier run left, so the old name doesn't keep running lk.
+if [ "$(readlink "$INSTALL_PATH/livekit-cli" 2>/dev/null || true)" = "$INSTALL_PATH/$BIN_NAME" ]; then
+  $SUDO_PREFIX rm -f "$INSTALL_PATH/livekit-cli"
+fi
 
 # Install completions if the corresponding system directories exist. The fish
 # completion ships in the archive (no need to invoke lk to regenerate it).
 # Skipped for a custom LK_INSTALL_PATH, which is usually a user-level install.
 if [ -d "$TEMP_DIR/autocomplete" ] && [ -z "${LK_INSTALL_PATH:-}" ]; then
+  # The bash and fish completions are named for lk, the command they complete,
+  # which is how those shells find them. Before 3.0 they were named for
+  # livekit-cli; those are removed, when this run may remove them.
+  # The zsh completion keeps its name from before 3.0. zsh finds it by its
+  # "#compdef lk" line, not its name, and caches the name it found: under a
+  # new name, a shell with that cache would look for a file that is gone.
   [ -d "$BASH_COMPLETION_PATH" ] && \
-    $SUDO_PREFIX install -m 0644 "$TEMP_DIR/autocomplete/bash_autocomplete" "$BASH_COMPLETION_PATH/livekit-cli" || true
+    $SUDO_PREFIX install -m 0644 "$TEMP_DIR/autocomplete/bash_autocomplete" "$BASH_COMPLETION_PATH/$BIN_NAME" || true
   [ -d "$ZSH_COMPLETION_PATH" ] && \
     $SUDO_PREFIX install -m 0644 "$TEMP_DIR/autocomplete/zsh_autocomplete" "$ZSH_COMPLETION_PATH/_livekit-cli" || true
   [ -d "$FISH_COMPLETION_PATH" ] && \
-    $SUDO_PREFIX install -m 0644 "$TEMP_DIR/autocomplete/fish_autocomplete" "$FISH_COMPLETION_PATH/livekit-cli.fish" || true
+    $SUDO_PREFIX install -m 0644 "$TEMP_DIR/autocomplete/fish_autocomplete" "$FISH_COMPLETION_PATH/$BIN_NAME.fish" || true
+  $SUDO_PREFIX rm -f "$BASH_COMPLETION_PATH/livekit-cli" "$FISH_COMPLETION_PATH/livekit-cli.fish" 2>/dev/null || true
 fi
 
 log "\n$BIN_NAME is installed to $INSTALL_PATH\n"
