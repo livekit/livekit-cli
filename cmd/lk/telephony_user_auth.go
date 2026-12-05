@@ -87,18 +87,6 @@ func telephonyProject(ctx context.Context, cmd *cli.Command) (*public.Client, st
 	return client, projectID, nil
 }
 
-// refuseUnderUserAuth is the Before of a hidden legacy SIP command, which the
-// Public API has no RPC for: as a signed-in user it points to the command that
-// replaces it.
-func refuseUnderUserAuth(use string) cli.BeforeFunc {
-	return func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-		if userAuthEnabled(cmd) {
-			return nil, fmt.Errorf("%s isn't available to a signed-in user; use %s, or pass --legacy-auth to run it with an API key", cmd.Name, use)
-		}
-		return nil, nil
-	}
-}
-
 // publicSIP is sipAPI on the Public API, for one project.
 type publicSIP struct {
 	client    *public.Client

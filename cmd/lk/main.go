@@ -128,7 +128,6 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	app.Commands = append(app.Commands, ThemeCommands...)
 	app.Commands = append(app.Commands, RoomCommands...)
 	app.Commands = append(app.Commands, TokenCommands...)
-	app.Commands = append(app.Commands, JoinCommands...)
 	app.Commands = append(app.Commands, DispatchCommands...)
 	app.Commands = append(app.Commands, EgressCommands...)
 	app.Commands = append(app.Commands, IngressCommands...)
@@ -176,8 +175,6 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		stop()
 	}()
 
-	checkForLegacyName()
-
 	util.CommandArgs = os.Args
 	err := app.Run(ctx, os.Args)
 	if err != nil {
@@ -212,22 +209,6 @@ func onUsageError(_ context.Context, cmd *cli.Command, err error, _ bool) error 
 		}
 	}
 	return err
-}
-
-func checkForLegacyName() {
-	if !strings.HasSuffix(os.Args[0], "lk") && !strings.HasSuffix(os.Args[0], "lk.exe") {
-		// Stays on raw os.Stderr: this runs before the cli command parses (so the
-		// Printer isn't initialized yet) and is a deprecation warning that should
-		// not be suppressed by --quiet.
-		fmt.Fprintf(
-			os.Stderr,
-			"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ DEPRECATION NOTICE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"+
-				"The `livekit-cli` binary has been renamed to `lk`, and some of the options and\n"+
-				"commands have changed. Though legacy commands my continue to work, they have\n"+
-				"been hidden from the USAGE notes and may be removed in future releases."+
-				"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n",
-		)
-	}
 }
 
 func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) {

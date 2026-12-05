@@ -380,222 +380,6 @@ var (
 				},
 			},
 		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `room create`
-			Name:   "create-room",
-			Before: createRoomClient,
-			Action: createRoom,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "name",
-					Usage:    "name of the room",
-					Required: true,
-				},
-				&cli.StringFlag{
-					Name:  "room-egress-file",
-					Usage: "RoomCompositeRequest json file (see examples/room-composite-file.json)",
-				},
-				&cli.StringFlag{
-					Name:  "participant-egress-file",
-					Usage: "ParticipantEgress json file (see examples/auto-participant-egress.json)",
-				},
-				&cli.StringFlag{
-					Name:  "track-egress-file",
-					Usage: "AutoTrackEgress json file (see examples/auto-track-egress.json)",
-				},
-				&cli.StringFlag{
-					Name:  "agents-file",
-					Usage: "Agents configuration json file",
-				},
-				&cli.StringFlag{
-					Name:  "room-configuration",
-					Usage: "Name of the room configuration to associate with the created room",
-				},
-				&cli.UintFlag{
-					Name:  "min-playout-delay",
-					Usage: "minimum playout delay for video (in ms)",
-				},
-				&cli.UintFlag{
-					Name:  "max-playout-delay",
-					Usage: "maximum playout delay for video (in ms)",
-				},
-				&cli.BoolFlag{
-					Name:  "sync-streams",
-					Usage: "improve A/V sync by placing them in the same stream. when enabled, transceivers will not be reused",
-				},
-				&cli.UintFlag{
-					Name:  "empty-timeout",
-					Usage: "number of seconds to keep the room open before any participant joins",
-				},
-				&cli.UintFlag{
-					Name:  "departure-timeout",
-					Usage: "number of seconds to keep the room open after the last participant leaves",
-				},
-				&cli.BoolFlag{
-					Name:   "replay-enabled",
-					Usage:  "experimental (not yet available)",
-					Hidden: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room list``
-			Name:   "list-rooms",
-			Before: createRoomClient,
-			Action: listRooms,
-		},
-		{
-			Hidden: true, // deprecated: use `room list`
-			Name:   "list-room",
-			Before: createRoomClient,
-			Action: _deprecatedListRoom,
-			Flags: []cli.Flag{
-				roomFlag,
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room update-metadata`
-			Name:   "update-room-metadata",
-			Before: createRoomClient,
-			Action: _deprecatedUpdateRoomMetadata,
-			Flags: []cli.Flag{
-				roomFlag,
-				&cli.StringFlag{
-					Name: "metadata",
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room participants list`
-			Name:   "list-participants",
-			Before: createRoomClient,
-			Action: _deprecatedListParticipants,
-			Flags: []cli.Flag{
-				roomFlag,
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room participants get`
-			Name:   "get-participant",
-			Before: createRoomClient,
-			Action: getParticipant,
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room participants remove`
-			Name:   "remove-participant",
-			Before: createRoomClient,
-			Action: removeParticipant,
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `room participants update`
-			Name:   "update-participant",
-			Before: createRoomClient,
-			Action: updateParticipant,
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-				&cli.StringFlag{
-					Name:  "metadata",
-					Usage: "`JSON` describing participant metadata",
-				},
-				&cli.StringFlag{
-					Name:  "permissions",
-					Usage: "`JSON` describing participant permissions (existing values for unset fields)",
-				},
-			},
-		},
-		{
-			Hidden:    true, // deprecated: use `room mute-track`
-			Name:      "mute-track",
-			Usage:     "Mute or unmute a track",
-			UsageText: "lk room mute-track OPTIONS TRACK_SID",
-			ArgsUsage: "TRACK_SID",
-			Before:    createRoomClient,
-			Action:    muteTrack,
-			MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{{
-				Flags: [][]cli.Flag{
-					{
-						&cli.BoolFlag{
-							Name:    "m",
-							Aliases: []string{"mute", "muted"},
-							Usage:   "Mute the track",
-						},
-						&cli.BoolFlag{
-							Name:    "u",
-							Aliases: []string{"unmute"},
-							Usage:   "Unmute the track",
-						},
-					},
-				},
-			}},
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-				&cli.StringFlag{
-					Hidden: true, // deprecated: use ARG0
-					Name:   "track",
-					Usage:  "Track `SID` to mute",
-				},
-			},
-		},
-		{
-			Hidden:    true, // deprecated: use `room update-subscriptions`
-			Name:      "update-subscriptions",
-			Usage:     "Subscribe or unsubscribe from a track",
-			UsageText: "lk room update-subscriptions OPTIONS TRACK_SID",
-			ArgsUsage: "TRACK_SID",
-			Before:    createRoomClient,
-			Action:    updateSubscriptions,
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-				&cli.StringSliceFlag{
-					Hidden: true, // deprecated: use ARG0
-					Name:   "track",
-					Usage:  "Track `SID` to subscribe/unsubscribe",
-				},
-				&cli.BoolFlag{
-					Name:  "subscribe",
-					Usage: "Set to true to subscribe, otherwise it'll unsubscribe",
-				},
-			},
-		},
-		{
-			Hidden:    true, // deprecated: use `room send-data`
-			Name:      "send-data",
-			Before:    createRoomClient,
-			Action:    sendData,
-			Usage:     "Send arbitrary JSON data to client",
-			UsageText: "lk room send-data [OPTIONS] DATA",
-			ArgsUsage: "JSON",
-			Flags: []cli.Flag{
-				roomFlag,
-				&cli.StringFlag{
-					Hidden: true, // deprecated: use ARG0
-					Name:   "data",
-					Usage:  "`JSON` payload to send to client",
-				},
-				&cli.StringFlag{
-					Name:  "topic",
-					Usage: "`TOPIC` of the message",
-				},
-				&cli.StringSliceFlag{
-					Hidden: true, // deprecated: use `--participant-ids`
-					Name:   "participantID",
-					Usage:  "list of participantID to send the message to",
-				},
-			},
-		},
 	}
 
 	roomClient *lksdk.RoomServiceClient
@@ -760,22 +544,6 @@ func listRooms(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func _deprecatedListRoom(ctx context.Context, cmd *cli.Command) error {
-	res, err := roomClient.ListRooms(ctx, &livekit.ListRoomsRequest{
-		Names: []string{cmd.String("room")},
-	})
-	if err != nil {
-		return err
-	}
-	if len(res.Rooms) == 0 {
-		out.Statusf("there is no matching room with name: %s", cmd.String("room"))
-		return nil
-	}
-	rm := res.Rooms[0]
-	util.PrintJSON(rm)
-	return nil
-}
-
 func deleteRoom(ctx context.Context, cmd *cli.Command) error {
 	roomId, err := extractArg(cmd)
 	if err != nil {
@@ -806,21 +574,6 @@ func updateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
 		out.Status("Updated room metadata")
 	}
 	printOrJSON(cmd, func(rm *livekit.Room) { out.Result(roomTable(rm)) })(res)
-	return nil
-}
-
-func _deprecatedUpdateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
-	roomName := cmd.String("room")
-	res, err := roomClient.UpdateRoomMetadata(ctx, &livekit.UpdateRoomMetadataRequest{
-		Room:     roomName,
-		Metadata: cmd.String("metadata"),
-	})
-	if err != nil {
-		return err
-	}
-
-	out.Status("Updated room metadata")
-	util.PrintJSON(res)
 	return nil
 }
 
@@ -1113,21 +866,6 @@ func listParticipants(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func _deprecatedListParticipants(ctx context.Context, cmd *cli.Command) error {
-	roomName := cmd.String("room")
-	res, err := roomClient.ListParticipants(ctx, &livekit.ListParticipantsRequest{
-		Room: roomName,
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, p := range res.Participants {
-		out.Resultf("%s (%s)\t tracks: %d\n", p.Identity, p.State.String(), len(p.Tracks))
-	}
-	return nil
-}
-
 func getParticipant(ctx context.Context, cmd *cli.Command) error {
 	_ = ctx
 	roomName, identity := participantInfoFromArgOrFlags(cmd)
@@ -1362,8 +1100,6 @@ func sendData(ctx context.Context, cmd *cli.Command) error {
 		Room:                  roomName,
 		Data:                  []byte(data),
 		DestinationIdentities: identities,
-		// deprecated
-		DestinationSids: cmd.StringSlice("participantID"),
 	}
 	if topic != "" {
 		req.Topic = &topic

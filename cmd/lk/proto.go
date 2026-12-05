@@ -165,27 +165,6 @@ func createAndPrintReq[T any, P protoTypeValidator[T], R any](
 	return nil
 }
 
-func createAndPrintLegacy[T any, P protoType[T], R any](
-	ctx context.Context,
-	cmd *cli.Command,
-	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
-	req, err := ReadRequest[T, P](cmd)
-	if err != nil {
-		return err
-	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
-	info, err := create(ctx, req)
-	if err != nil {
-		return err
-	}
-	print(info)
-	return nil
-}
-
 func createAndPrintReqs[T any, P protoTypeValidator[T], R any](
 	ctx context.Context,
 	cmd *cli.Command,
