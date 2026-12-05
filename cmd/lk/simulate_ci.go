@@ -71,6 +71,8 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 
 	// --- Setup ---
 
+	// A setup that fails returns its error, which lk prints once, as it
+	// prints every command's error. The report doesn't print it too.
 	// With --json, stdout is the finished run alone, so the report goes to
 	// stderr with the rest of what lk says about the run.
 	reportOut := out.ResultWriter()
@@ -93,7 +95,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 		logFwd.enabled.Store(true)
 		agent, err = startSimulationAgent(config, logFwd)
 		if err != nil {
-			report.AgentStartFailed(err)
 			report.EndSetup()
 			return fmt.Errorf("failed to start agent: %w", err)
 		}
@@ -121,7 +122,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 	var presigned *livekit.PresignedPostRequest
 	runID, presigned, err = createSimulationRun(ctx, config)
 	if err != nil {
-		report.SetupFailed(err)
 		report.EndSetup()
 		return err
 	}
@@ -130,7 +130,6 @@ func runSimulateCI(ctx context.Context, config *simulateConfig) error {
 	if config.mode == modeGenerateFromSource {
 		start = time.Now()
 		if err := uploadSource(ctx, config.client, runID, presigned, config.projectDir, config.entrypoint); err != nil {
-			report.SetupFailed(err)
 			report.EndSetup()
 			return err
 		}
