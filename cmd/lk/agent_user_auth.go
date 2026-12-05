@@ -675,7 +675,7 @@ func transientPollError(err error) bool {
 // failed, to w, and returns the error that says so.
 func (a *userAuthAgentAPI) buildFailedError(ctx context.Context, agentID, tag string, w io.Writer) error {
 	if err := a.writeBuildLog(ctx, agentID, tag, w); err != nil {
-		return fmt.Errorf("the build of version %s failed, and its build log can't be read: %w", tag, err)
+		return fmt.Errorf("the build of version %s failed, and its build log can't be read (%w): read it later with `lk agent logs --log-type build --version %s`", tag, err, tag)
 	}
 	return fmt.Errorf("the build of version %s failed: its build log is above", tag)
 }
@@ -779,15 +779,55 @@ func (a *userAuthAgentAPI) StreamLogs(ctx context.Context, logType, agentID, dep
 	if logType != buildLogType {
 		return bridgeError(a.bridge.StreamLogs(ctx, logType, agentID, deployment, w, serverRegion))
 	}
+	return a.WriteBuildLog(ctx, agentID, deployment, "", w)
+}
+
+// WriteBuildLog writes the build log of version of the agent agentID to w.
+// With no version, it is the one that deployment runs. A production
+// deployment that runs none, as after a first build that failed, has the log
+// of the agent's newest version, which lk names: that is the build whose log
+// the user is after, and no deployment leads to it.
+func (a *userAuthAgentAPI) WriteBuildLog(ctx context.Context, agentID, deployment, version string, w io.Writer) error {
+	if version != "" {
+		return a.writeBuildLog(ctx, agentID, version, w)
+	}
 	agent, err := a.client.GetAgent(ctx, a.projectID, agentID)
 	if err != nil {
 		return cloudAPIError(err)
 	}
-	version := deployedVersion(agent.Cloud, deployment)
-	if version == "" {
-		return fmt.Errorf("no version deployed to the %s deployment of agent %s", deploymentName(deployment), agentID)
+	if version = deployedVersion(agent.Cloud, deployment); version != "" {
+		return a.writeBuildLog(ctx, agentID, version, w)
 	}
-	return a.writeBuildLog(ctx, agentID, version, w)
+	none := fmt.Errorf("no version deployed to the %s deployment of agent %s: to read the build log of a version, pass --version, as listed by `lk agent versions`", deploymentName(deployment), agentID)
+	if deploymentName(deployment) != productionDeployment {
+		return none
+	}
+	versions, err := a.client.ListAgentVersions(ctx, a.projectID, agentID)
+	if err != nil {
+		return cloudAPIError(err)
+	}
+	newest := newestVersion(versions)
+	if newest == nil {
+		return none
+	}
+	out.Statusf("No version is deployed to the %s deployment of agent %s: this is the build log of its newest version, %s (%s)",
+		productionDeployment, agentID, newest.GetVersion(), strings.ToLower(statusName(newest.GetStatus())))
+	return a.writeBuildLog(ctx, agentID, newest.GetVersion(), w)
+}
+
+// newestVersion is the version of versions that was created last, or nil
+// when there is none.
+func newestVersion(versions []*livekit.AgentVersion) *livekit.AgentVersion {
+	var newest *livekit.AgentVersion
+	for _, v := range versions {
+		if v.GetVersion() == "" {
+			continue
+		}
+		if newest == nil || v.GetCreatedAt().AsTime().After(newest.GetCreatedAt().AsTime()) {
+			newest = v
+		}
+	}
+	return newest
 }
 
 // writeBuildLog writes the build log of version of the agent agentID to w,

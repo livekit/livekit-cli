@@ -449,6 +449,10 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						idFlag(false),
 						logTypeFlag,
 						deploymentFlag,
+						&cli.StringFlag{
+							Name:  "version",
+							Usage: "`VERSION` whose build log to print, as listed by lk agent versions, such as one whose build failed. With --log-type build (signed-in users only; not with an API key)",
+						},
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -1388,7 +1392,25 @@ func rollbackAgent(ctx context.Context, cmd *cli.Command) error {
 		fmt.Sprintf("Rolled back agent [%s] to version [%s]", util.Accented(agentID), util.Accented(cmd.String("version"))))
 }
 
+// agentLogsModeFlags: only the Public API reads a build log by its version.
+// With an API key, cloud agents streams the log of the version that a
+// deployment runs.
+var agentLogsModeFlags = authModeFlags{userAuthOnly: []string{"version"}}
+
 func getLogs(ctx context.Context, cmd *cli.Command) error {
+	if err := agentLogsModeFlags.validate(cmd); err != nil {
+		return err
+	}
+	logType, version := cmd.String("log-type"), cmd.String("version")
+	switch {
+	case cmd.IsSet("version") && version == "":
+		return errors.New("--version needs a version, as listed by `lk agent versions`")
+	case version != "" && logType != buildLogType:
+		return errors.New("--version names a build, so it needs --log-type build: a runtime log is the log of a deployment")
+	case version != "" && cmd.String("deployment") != "":
+		return errors.New("pass --version or --deployment, not both: --deployment prints the build log of the version that the deployment runs")
+	}
+
 	agentID, err := getAgentID(ctx, cmd, workingDir, tomlFilename, true)
 	if err != nil {
 		return err
@@ -1396,7 +1418,10 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 
 	// For a signed-in user, lk reads a build log from the Public API by the
 	// agent's version, so it needs no deployment to stream from.
-	if logType := cmd.String("log-type"); logType == buildLogType && userAuthEnabled(cmd) {
+	if logType == buildLogType && userAuthEnabled(cmd) {
+		if api, ok := agentsClient.(*userAuthAgentAPI); ok {
+			return api.WriteBuildLog(ctx, agentID, cmd.String("deployment"), version, os.Stdout)
+		}
 		return agentsClient.StreamLogs(ctx, logType, agentID, cmd.String("deployment"), os.Stdout, "")
 	}
 
