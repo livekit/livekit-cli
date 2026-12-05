@@ -270,6 +270,24 @@ var (
 	}
 )
 
+// alreadyEndedError says that the run runID has nothing to cancel, when
+// status (STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELLED) is one that a
+// run ends in. It is nil for a run that is still going.
+func alreadyEndedError(runID, status string) error {
+	var how string
+	switch status {
+	case livekit.SimulationRun_STATUS_COMPLETED.String():
+		how = "has already completed"
+	case livekit.SimulationRun_STATUS_FAILED.String():
+		how = "has already failed"
+	case livekit.SimulationRun_STATUS_CANCELLED.String():
+		how = "was already cancelled"
+	default:
+		return nil
+	}
+	return fmt.Errorf("simulation run %s %s: nothing was cancelled", runID, how)
+}
+
 func simulationProjectID(ctx context.Context, cmd *cli.Command) (*public.Client, string, error) {
 	client, conf, user, err := requireCloudClient(cmd)
 	if err != nil {
@@ -308,6 +326,16 @@ func cancelSimulationRunCommand(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
+		// The API accepts the cancel of a run that has ended, and changes
+		// nothing. lk reads the run first, so that it doesn't report as
+		// cancelled a run that completed.
+		run, err := client.GetSimulationRun(ctx, projectID, runID)
+		if err != nil {
+			return cloudAPIError(err)
+		}
+		if err := alreadyEndedError(runID, string(util.Deref(run.Status))); err != nil {
+			return err
+		}
 		if err := client.CancelSimulationRun(ctx, projectID, runID); err != nil {
 			return cloudAPIError(err)
 		}
@@ -316,6 +344,13 @@ func cancelSimulationRunCommand(ctx context.Context, cmd *cli.Command) error {
 		client := newSimulationClient(pc)
 		cancelCtx, cancel := context.WithTimeout(ctx, simulationAPITimeout)
 		defer cancel()
+		run, err := getSimulationRun(cancelCtx, client, runID, pc.ProjectId)
+		if err != nil {
+			return fmt.Errorf("unable to read simulation run: %w", err)
+		}
+		if err := alreadyEndedError(runID, run.GetStatus().String()); err != nil {
+			return err
+		}
 		if _, err := client.CancelSimulationRun(cancelCtx, &livekit.SimulationRun_Cancel_Request{
 			ProjectId:       pc.ProjectId,
 			SimulationRunId: runID,
