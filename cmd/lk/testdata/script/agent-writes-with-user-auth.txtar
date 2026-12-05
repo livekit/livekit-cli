@@ -30,13 +30,13 @@ stderr '^Promoted agent from deployment \[staging\] to production$'
 respond POST http://agents.test/twirp/livekit.CloudAgent/DeleteAgent 200 '{"success":true}'
 respond DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{}'
 exec lk --legacy-auth agent delete --id CA_1 --deployment staging --yes
-stderr '^Deleted agent agent \[CA_1\] deployment \[staging\]$'
+stderr '^Deleted deployment \[staging\] of agent \[CA_1\]$'
 exec lk --user-auth agent delete --id CA_1 --deployment staging --yes
-stderr '^Deleted agent agent \[CA_1\] deployment \[staging\]$'
+stderr '^Deleted deployment \[staging\] of agent \[CA_1\]$'
 exec lk --legacy-auth agent delete --id CA_1 --yes
-stderr '^Deleted agent agent \[CA_1\]$'
+stderr '^Deleted agent \[CA_1\]$'
 exec lk --user-auth agent delete --id CA_1 --yes
-stderr '^Deleted agent agent \[CA_1\]$'
+stderr '^Deleted agent \[CA_1\]$'
 
 # update-secrets merges. The requests show the names of the secrets it
 # sends; TestUserAuthUpdateAgentSecrets checks their values.

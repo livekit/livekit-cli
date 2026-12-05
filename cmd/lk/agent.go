@@ -1425,7 +1425,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 	agentDeployment := cmd.String("deployment")
 	agentMsg := fmt.Sprintf("agent [%s]", util.Accented(agentID))
 	if agentDeployment != "" {
-		agentMsg += fmt.Sprintf(" deployment [%s]", util.Accented(agentDeployment))
+		agentMsg = fmt.Sprintf("deployment [%s] of agent [%s]", util.Accented(agentDeployment), util.Accented(agentID))
 	}
 
 	refusal := fmt.Sprintf("this deletes agent [%s], which can't be undone", agentID)
@@ -1440,7 +1440,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 		if err := huh.NewForm(
 			huh.NewGroup(
 				util.Confirm().
-					Title(fmt.Sprintf("Are you sure you want to delete agent %s?", agentMsg)).
+					Title(fmt.Sprintf("Are you sure you want to delete %s?", agentMsg)).
 					Value(&confirmDelete).
 					WithTheme(util.FormTheme()),
 			),
@@ -1455,7 +1455,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 
 	var res *lkproto.DeleteAgentResponse
 	if err = out.Await(
-		fmt.Sprintf("Deleting agent %s", agentMsg),
+		fmt.Sprintf("Deleting %s", agentMsg),
 		ctx,
 		func(ctx context.Context) error {
 			var clientErr error
@@ -1482,7 +1482,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 	if agentDeployment != "" {
 		fields = append(fields, "deployment", agentDeployment)
 	}
-	return renderDone(cmd, fmt.Sprintf("Deleted agent %s", agentMsg), "deleted", fields...)
+	return renderDone(cmd, fmt.Sprintf("Deleted %s", agentMsg), "deleted", fields...)
 }
 
 // resolveAttributes merges attribute inputs from the --attributes JSON flag
