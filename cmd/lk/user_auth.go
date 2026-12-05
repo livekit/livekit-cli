@@ -127,12 +127,12 @@ func requireUserAuth(cmd *cli.Command) error {
 // selected API keys (see resolveAuthMode).
 func withoutAPIKeyHint(cmd *cli.Command) string {
 	d := resolveAuthMode(cmd)
-	switch {
-	case d.reason == reasonSavedLegacy:
+	switch d.reason {
+	case reasonSavedLegacy:
 		return fmt.Sprintf("auth_mode: legacy is saved in the CLI config: run %s to sign in instead", signInCommand())
-	case d.reason == legacyAuthEnv:
+	case legacyAuthEnv:
 		return "unset " + legacyAuthEnv + ", or pass --user-auth"
-	case d.reason == "--legacy-auth":
+	case "--legacy-auth":
 		return "re-run without --legacy-auth"
 	}
 	// --dev, --api-key or --api-secret, which --user-auth can't be combined
