@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -37,6 +38,8 @@ func TestAnalyticsEvalCommands(t *testing.T) {
 		"evals":         {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
 		"labels":        {"since", "start", "end", "eval-id", "agent-name", "intent-id", "outcome-id", "json"},
 		"eval-sessions": {"since", "start", "end", "eval-id", "verdict", "criterion-id", "agent-name", "intent-id", "outcome-id", "sort-order", "limit", "cursor", "json"},
+		"failure-patterns": {"since", "start", "end", "eval-id", "eval-version", "agent-name", "intent-id", "outcome-id",
+			"query", "cause", "include-unpatterned", "json"},
 	} {
 		sub := findCommandByName(analyticsCmd.Commands, name)
 		require.NotNil(t, sub, "'analytics %s' must exist", name)
@@ -174,6 +177,124 @@ func TestFetchEvalSessionsNeedsAdmin(t *testing.T) {
 	client, _ := projectAPI(t, "/v0/projects/p1/eval-sessions", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
 	err := fetchEvalSessions(context.Background(), client, "p1", evalSessionRead{}, false)
 	require.ErrorContains(t, err, "reading a project's eval sessions requires being a project admin")
+}
+
+func TestFailurePatternOptions(t *testing.T) {
+	_, err := cmdOptions(t, failurePatternFlags(), failurePatternOptions, "--cause", "user")
+	require.ErrorContains(t, err, `invalid cause "user"`)
+
+	_, err = cmdOptions(t, failurePatternFlags(), failurePatternOptions, "--eval-version", " ")
+	require.ErrorContains(t, err, "eval version must not be empty")
+
+	got, err := cmdOptions(t, failurePatternFlags(), failurePatternOptions,
+		"--cause", "Agent", "--query", " date ", "--include-unpatterned", "--intent-id", "unlabeled")
+	require.NoError(t, err)
+	assert.Equal(t, oapi.FAILURECAUSEAGENT, got.cause)
+	assert.Equal(t, "date", got.Query)
+	assert.True(t, got.IncludeUnpatterned)
+	assert.True(t, got.defaultRange)
+}
+
+// failurePatternsBody has two categories: one with a pattern that blames the
+// agent and one that blames the eval, and one with only an eval pattern.
+const failurePatternsBody = `{"items":[` +
+	`{"name":"Booking","patterns":[` +
+	`{"id":"c1","name":"Did not confirm the date","failureCount":"12","previousFailureCount":"9",` +
+	`"lastFailureAt":"2026-11-30T10:00:00Z","cause":"FAILURE_CAUSE_AGENT"},` +
+	`{"id":"c2","name":"Question does not fit the call","failureCount":"4","stale":true,"cause":"FAILURE_CAUSE_EVAL"}]},` +
+	`{"name":"Judging","patterns":[{"id":"c3","name":"Judges split on tone","failureCount":"2","cause":"FAILURE_CAUSE_EVAL"}]}],` +
+	`"failureCount":"20","previousFailureCount":"15","unpatterned":{"count":"2"},"searchTruncated":true}`
+
+func TestFetchFailurePatterns(t *testing.T) {
+	client, query := projectAPI(t, "/v0/projects/p1/failure-patterns", http.StatusOK, failurePatternsBody)
+	stdout, stderr := captureOut(t)
+
+	r := failurePatternRead{FailurePatternOptions: public.FailurePatternOptions{
+		EvalIDs: []string{"EVAL_1"}, EvalVersions: []string{"0123abcd"}, OutcomeIDs: []string{"unlabeled"},
+		Query: "the agent did not confirm", IncludeUnpatterned: true,
+	}}
+	require.NoError(t, fetchFailurePatterns(context.Background(), client, "p1", r, false))
+
+	assert.Equal(t, url.Values{
+		"evalIds": {"EVAL_1"}, "evalVersions": {"0123abcd"}, "outcomeIds": {""},
+		"query": {"the agent did not confirm"}, "includeUnpatterned": {"true"},
+	}, *query)
+	for _, want := range []string{"Booking", "Did not confirm the date", "agent", "12 (+3)", "Question does not fit the call", "eval", "yes", "Judging"} {
+		assert.Contains(t, stdout.String(), want)
+	}
+	assert.Contains(t, stderr.String(), "20 failures in the range, 15 in the period before")
+	assert.Contains(t, stderr.String(), "2 failures have no pattern yet")
+	assert.Contains(t, stderr.String(), "count only the closest matches")
+}
+
+// TestFetchFailurePatternsByCause checks --cause keeps only the patterns that
+// blame it, and drops a category left with none, in the table and in --json.
+func TestFetchFailurePatternsByCause(t *testing.T) {
+	client, query := projectAPI(t, "/v0/projects/p1/failure-patterns", http.StatusOK, failurePatternsBody)
+	stdout, stderr := captureOut(t)
+	r := failurePatternRead{cause: oapi.FAILURECAUSEAGENT}
+	require.NoError(t, fetchFailurePatterns(context.Background(), client, "p1", r, false))
+
+	assert.Equal(t, url.Values{}, *query, "the API has no cause filter")
+	assert.Contains(t, stdout.String(), "Did not confirm the date")
+	assert.NotContains(t, stdout.String(), "Question does not fit the call")
+	assert.NotContains(t, stdout.String(), "Judging")
+	assert.NotContains(t, stderr.String(), "no pattern yet", "only --include-unpatterned prints the count")
+
+	client, _ = projectAPI(t, "/v0/projects/p1/failure-patterns", http.StatusOK, failurePatternsBody)
+	stdout, _ = captureOut(t)
+	r.cause = oapi.FAILURECAUSEEVAL
+	require.NoError(t, fetchFailurePatterns(context.Background(), client, "p1", r, true))
+	var resp oapi.LivekitPublicapiObservabilityV1FailurePatternsListResponse
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &resp))
+	require.Len(t, *resp.Items, 2)
+	assert.Len(t, *(*resp.Items)[0].Patterns, 1)
+	assert.Equal(t, "c2", *(*(*resp.Items)[0].Patterns)[0].Id)
+}
+
+func TestEmptyFailurePatternsReason(t *testing.T) {
+	tests := []struct {
+		name        string
+		r           failurePatternRead
+		unpatterned *string
+		want        string
+	}{
+		{name: "cause", r: failurePatternRead{cause: oapi.FAILURECAUSEEVAL}, want: "No failure patterns in the range blame the eval"},
+		{name: "cause with unpatterned", r: failurePatternRead{cause: oapi.FAILURECAUSEEVAL,
+			FailurePatternOptions: public.FailurePatternOptions{IncludeUnpatterned: true}}, unpatterned: ptrTo("2"),
+			want: "No failure patterns in the range blame the eval; 2 failures have no pattern yet"},
+		{name: "filters with unpatterned", r: failurePatternRead{FailurePatternOptions: public.FailurePatternOptions{
+			Query: "date", IncludeUnpatterned: true}}, unpatterned: ptrTo("2"),
+			want: "No failure patterns in the range match the filters; 2 failures have no pattern yet"},
+		{name: "filters", r: failurePatternRead{FailurePatternOptions: public.FailurePatternOptions{Query: "date"}},
+			want: "No failure patterns in the range match the filters"},
+		{name: "in no pattern yet", r: failurePatternRead{defaultRange: true}, unpatterned: ptrTo("3"),
+			want: "No failure patterns in the range yet: 3 failures have no pattern"},
+		{name: "default range", r: failurePatternRead{defaultRange: true}, unpatterned: ptrTo("0"),
+			want: "No failure patterns in the last 7 days"},
+		{name: "explicit range", want: "No failure patterns in the range"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Contains(t, emptyFailurePatternsReason(tt.r, tt.unpatterned), tt.want)
+		})
+	}
+}
+
+func TestFetchFailurePatternsEmpty(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/failure-patterns", http.StatusOK, `{"unpatterned":{}}`)
+	stdout, stderr := captureOut(t)
+	require.NoError(t, fetchFailurePatterns(context.Background(), client, "p1", failurePatternRead{defaultRange: true}, false))
+	assert.Empty(t, stdout.String())
+	assert.Contains(t, stderr.String(), "No failure patterns in the last 7 days")
+}
+
+// TestFetchFailurePatternsNeedsAdmin checks a 403 says the read needs a
+// project admin.
+func TestFetchFailurePatternsNeedsAdmin(t *testing.T) {
+	client, _ := projectAPI(t, "/v0/projects/p1/failure-patterns", http.StatusForbidden, `{"code":7,"message":"not authorized"}`)
+	err := fetchFailurePatterns(context.Background(), client, "p1", failurePatternRead{}, false)
+	require.ErrorContains(t, err, "reading a project's failure patterns requires being a project admin")
 }
 
 func TestFetchSessionEvals(t *testing.T) {
