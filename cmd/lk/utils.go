@@ -138,6 +138,9 @@ var (
 	workspaceFlag = &cli.StringFlag{
 		Name:  "workspace",
 		Usage: "`NAME`, alias, or ID of the LiveKit Cloud workspace",
+		// Workspaces aren't generally available yet, so the flag stays out of
+		// help, like lk workspace. It still works when given.
+		Hidden: true,
 	}
 	// limitFlag and cursorFlag are the pagination controls shared by the
 	// cursor-paginated Public API list commands. limit caps the page size (0 lets

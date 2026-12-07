@@ -76,6 +76,9 @@ func init() {
 				ArgsUsage: "USER_ID [USER_ID...]",
 				Action:    addProjectMembers,
 				Flags:     []cli.Flag{roleFlag, jsonFlag},
+				// Workspaces aren't generally available yet, so this stays out
+				// of help, like lk workspace. It still runs when typed.
+				Hidden: true,
 			},
 		},
 	}

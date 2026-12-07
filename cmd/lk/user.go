@@ -35,8 +35,8 @@ var UserCommands = []*cli.Command{
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
-				Usage:     "List users in a project or workspace",
-				UsageText: "lk user list --project PROJECT | --workspace WORKSPACE --user-auth",
+				Usage:     "List users in a project",
+				UsageText: "lk user list --project PROJECT --user-auth",
 				Action:    listUsers,
 				Flags:     []cli.Flag{workspaceFlag, limitFlag, cursorFlag, jsonFlag},
 			},
