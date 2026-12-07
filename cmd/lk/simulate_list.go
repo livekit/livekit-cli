@@ -17,7 +17,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -154,6 +153,8 @@ func cloudListSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 	return render.SimulationRunsPage(out, cmd.Bool("json"), runs, nextCursor)
 }
 
+// simulationRunStatuses is only the hint in the --status error; Valid decides
+// what is accepted.
 var simulationRunStatuses = []oapi.LivekitSimulationRunStatus{
 	oapi.LivekitSimulationRunStatusSTATUSPENDINGUPLOAD,
 	oapi.LivekitSimulationRunStatusSTATUSGENERATING,
@@ -168,7 +169,7 @@ var simulationRunStatuses = []oapi.LivekitSimulationRunStatus{
 // STATUS_RUNNING.
 func parseSimulationRunStatus(name string) (oapi.LivekitSimulationRunStatus, error) {
 	status := oapi.LivekitSimulationRunStatus("STATUS_" + strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(name)), "STATUS_"))
-	if slices.Contains(simulationRunStatuses, status) {
+	if status.Valid() {
 		return status, nil
 	}
 	valid := make([]string, len(simulationRunStatuses))
