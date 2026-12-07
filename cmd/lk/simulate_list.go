@@ -21,6 +21,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 	"github.com/livekit/livekit-cli/v2/pkg/public/render"
 	"github.com/livekit/livekit-cli/v2/pkg/util"
 	"github.com/livekit/protocol/livekit"
@@ -134,9 +135,46 @@ func cloudListSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	runs, nextCursor, err := client.ListSimulationRuns(ctx, projectID, cmd.String("status"), cmd.String("cursor"))
+	params := &oapi.SimulationServiceListSimulationRunsParams{}
+	if status := cmd.String("status"); status != "" {
+		s, err := parseSimulationRunStatus(status)
+		if err != nil {
+			return err
+		}
+		params.Status = &s
+	}
+	if cursor := cmd.String("cursor"); cursor != "" {
+		params.PageCursor = &cursor
+	}
+	runs, nextCursor, err := client.ListSimulationRuns(ctx, projectID, params)
 	if err != nil {
 		return cloudAPIError(err)
 	}
 	return render.SimulationRunsPage(out, cmd.Bool("json"), runs, nextCursor)
+}
+
+// simulationRunStatuses is only the hint in the --status error; Valid decides
+// what is accepted.
+var simulationRunStatuses = []oapi.LivekitSimulationRunStatus{
+	oapi.LivekitSimulationRunStatusSTATUSPENDINGUPLOAD,
+	oapi.LivekitSimulationRunStatusSTATUSGENERATING,
+	oapi.LivekitSimulationRunStatusSTATUSRUNNING,
+	oapi.LivekitSimulationRunStatusSTATUSSUMMARIZING,
+	oapi.LivekitSimulationRunStatusSTATUSCOMPLETED,
+	oapi.LivekitSimulationRunStatusSTATUSFAILED,
+	oapi.LivekitSimulationRunStatusSTATUSCANCELLED,
+}
+
+// parseSimulationRunStatus parses a --status value, such as running or
+// STATUS_RUNNING.
+func parseSimulationRunStatus(name string) (oapi.LivekitSimulationRunStatus, error) {
+	status := oapi.LivekitSimulationRunStatus("STATUS_" + strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(name)), "STATUS_"))
+	if status.Valid() {
+		return status, nil
+	}
+	valid := make([]string, len(simulationRunStatuses))
+	for i, s := range simulationRunStatuses {
+		valid[i] = strings.ToLower(strings.TrimPrefix(string(s), "STATUS_"))
+	}
+	return "", fmt.Errorf("invalid simulation status %q (expected one of: %s)", name, strings.Join(valid, ", "))
 }
