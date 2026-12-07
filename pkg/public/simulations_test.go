@@ -32,9 +32,10 @@ import (
 func TestCreateSimulationRunForwardsAllOptions(t *testing.T) {
 	var gotPath string
 	var gotBody map[string]any
+	var decodeErr error
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+		decodeErr = json.NewDecoder(r.Body).Decode(&gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"simulationRunId":"SR_1"}`))
 	}))
@@ -62,6 +63,7 @@ func TestCreateSimulationRunForwardsAllOptions(t *testing.T) {
 		PersonaModel:         ptr("usim-v1"),
 	})
 	require.NoError(t, err)
+	require.NoError(t, decodeErr)
 	require.Equal(t, "SR_1", *resp.SimulationRunId)
 	assert.Equal(t, "/v0/projects/p_1/simulation-runs", gotPath)
 	assert.Equal(t, "support-agent", gotBody["agentName"])

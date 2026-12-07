@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -137,9 +138,9 @@ func cloudListSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 	}
 	params := &oapi.SimulationServiceListSimulationRunsParams{}
 	if status := cmd.String("status"); status != "" {
-		s := oapi.LivekitSimulationRunStatus("STATUS_" + strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(status)), "STATUS_"))
-		if !s.Valid() {
-			return fmt.Errorf("invalid simulation status %q", status)
+		s, err := parseSimulationRunStatus(status)
+		if err != nil {
+			return err
 		}
 		params.Status = &s
 	}
@@ -151,4 +152,28 @@ func cloudListSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 		return cloudAPIError(err)
 	}
 	return render.SimulationRunsPage(out, cmd.Bool("json"), runs, nextCursor)
+}
+
+var simulationRunStatuses = []oapi.LivekitSimulationRunStatus{
+	oapi.LivekitSimulationRunStatusSTATUSPENDINGUPLOAD,
+	oapi.LivekitSimulationRunStatusSTATUSGENERATING,
+	oapi.LivekitSimulationRunStatusSTATUSRUNNING,
+	oapi.LivekitSimulationRunStatusSTATUSSUMMARIZING,
+	oapi.LivekitSimulationRunStatusSTATUSCOMPLETED,
+	oapi.LivekitSimulationRunStatusSTATUSFAILED,
+	oapi.LivekitSimulationRunStatusSTATUSCANCELLED,
+}
+
+// parseSimulationRunStatus parses a --status value, such as running or
+// STATUS_RUNNING.
+func parseSimulationRunStatus(name string) (oapi.LivekitSimulationRunStatus, error) {
+	status := oapi.LivekitSimulationRunStatus("STATUS_" + strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(name)), "STATUS_"))
+	if slices.Contains(simulationRunStatuses, status) {
+		return status, nil
+	}
+	valid := make([]string, len(simulationRunStatuses))
+	for i, s := range simulationRunStatuses {
+		valid[i] = strings.ToLower(strings.TrimPrefix(string(s), "STATUS_"))
+	}
+	return "", fmt.Errorf("invalid simulation status %q (expected one of: %s)", name, strings.Join(valid, ", "))
 }
