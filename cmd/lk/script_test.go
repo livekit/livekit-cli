@@ -564,6 +564,7 @@ var publicAPIRoutes = []struct {
 	body   func() any
 }{
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects$`), func() any { return new(oapi.LivekitPublicapiProjectsV1ListProjectsResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1GetProjectResponse) }},
 	{http.MethodPatch, regexp.MustCompile(`^/v0/projects/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1UpdateProjectResponse) }},
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+$`), func() any { return new(oapi.LivekitPublicapiProjectsV1DeleteProjectResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/users$`), func() any { return new(oapi.LivekitPublicapiUsersV1ListUsersResponse) }},

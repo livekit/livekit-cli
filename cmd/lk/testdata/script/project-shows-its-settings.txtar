@@ -1,0 +1,98 @@
+# lk project get prints the project's fields and settings, one to a line, and
+# with --json the project as the API sends it, with the alias lk gives it.
+# Neither prints the keys and feature flags that are internal to LiveKit
+# Cloud, and both give the number of webhooks, not the webhooks.
+respond GET http://publicapi.test/v0/projects/p_1 200 '{"project":{"id":"p_1","name":"one","subdomain":"one-abcd1234","url":"wss://one-abcd1234.livekit.cloud","workspaceId":"wo_1","creatorId":"u_1","analyticsAccessKey":"ak_secret","createdAt":"2026-03-04T05:06:07Z","isPrivate":true,"userDataRegion":"us","pinnedRegions":["us","eu"],"enabledCodecs":["video/VP8","audio/opus"],"enableAnalytics":true,"enableAutoCreate":true,"enableUserDataRecording":true,"userDataLifetimeDays":30,"enablePiiRedaction":true,"piiRedactionCategories":["PII_REDACTION_CATEGORY_SSN","PII_REDACTION_CATEGORY_CREDIT_CARD"],"webhooks":[{"id":"wh_1","url":"https://example.com/hook"}],"preferences":{"disableTokenEndpoint":true,"joinableByDomain":true,"tokenEndpointKey":"tk_secret","featureFlags":{"flag_one":"on"}}}}'
+exec lk project get p_1
+stdout '^ID: +p_1$'
+stdout '^Name: +one$'
+stdout '^Alias: +one$'
+stdout '^Subdomain: +one-abcd1234$'
+stdout '^URL: +wss://one-abcd1234\.livekit\.cloud$'
+stdout '^Workspace: +wo_1$'
+stdout '^Private: +yes$'
+stdout '^Created: +2026-03-0[345] \d\d:\d\d$'
+stdout '^Data region: +us$'
+stdout '^Pinned regions: +us, eu$'
+stdout '^Codecs: +video/VP8, audio/opus$'
+stdout '^Webhooks: +1$'
+stdout '^Discoverable by domain: +no$'
+stdout '^Joinable by domain: +yes$'
+stdout '^Analytics: +yes$'
+stdout '^Auto-create rooms: +yes$'
+stdout '^Remote unmute: +no$'
+stdout '^Token endpoint: +no$'
+stdout '^User data recording: +yes$'
+stdout '^User data training: +no$'
+stdout '^User data lifetime: +30 days$'
+stdout '^PII redaction: +yes \(ssn, credit-card\)$'
+! stdout 'Created by'
+! stdout 'secret|flag_one'
+
+exec lk project get p_1 --json
+stdout '"id": *"p_1"'
+stdout '"alias": *"one"'
+stdout '"workspaceId": *"wo_1"'
+stdout '"createdAt": *"2026-03-04T05:06:07Z"'
+stdout '"isPrivate": *true'
+stdout '"userDataLifetimeDays": *30'
+stdout '"disableTokenEndpoint": *true'
+stdout '"PII_REDACTION_CATEGORY_SSN"'
+stdout '"joinableByDomain": *true'
+stdout '"webhooks": *1,?$'
+! stdout 'analyticsAccessKey|tokenEndpointKey|featureFlags|secret|flag_one|wh_1'
+
+# A project with nothing set prints a dash or a no for each line.
+respond GET http://publicapi.test/v0/projects/p_2 200 '{"project":{"id":"p_2","name":"two"}}'
+exec lk project get p_2
+stdout '^Subdomain: +-$'
+stdout '^Created: +-$'
+stdout '^Pinned regions: +-$'
+stdout '^Webhooks: +0$'
+stdout '^Token endpoint: +yes$'
+stdout '^User data lifetime: +-$'
+stdout '^PII redaction: +no$'
+
+# The API may send null preferences.
+respond GET http://publicapi.test/v0/projects/p_2 200 '{"project":{"id":"p_2","name":"two","preferences":null}}'
+exec lk project get p_2 --json
+stdout '"webhooks": *0,?$'
+! stdout preferences
+exec lk project get p_2
+stdout '^Token endpoint: +yes$'
+
+# lk project list shows where each project is, and with --json all of it.
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_1","name":"one","subdomain":"one-abcd1234","workspaceId":"wo_1","userDataRegion":"us","enableAnalytics":true,"analyticsAccessKey":"ak_secret","webhooks":[{"id":"wh_1"},{"id":"wh_2"}],"preferences":{"tokenEndpointKey":"tk_secret"}},{"id":"p_2","name":"two"}]}'
+exec lk project list
+stdout '^│ \* one │ one +│ p_1 +│ one-abcd1234 │ wo_1 +│ us +│ - +│$'
+stdout '^│   two │ two +│ p_2 +│ - +│ - +│ - +│ - +│$'
+
+exec lk project list --json
+stdout '"alias": *"one"'
+stdout '"subdomain": *"one-abcd1234"'
+stdout '"enableAnalytics": *true'
+stdout '"alias": *"two"'
+stdout '"webhooks": *2,?$'
+! stdout 'analyticsAccessKey|tokenEndpointKey|secret|wh_1'
+
+# lk project update prints the project as it is after the change.
+respond PATCH http://publicapi.test/v0/projects/p_1 200 '{"project":{"id":"p_1","name":"one","enableAnalytics":false}}'
+exec lk project update p_1 --analytics=false
+stderr '^Updated project p_1$'
+stdout '^Analytics: +no$'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+default_project: p_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+      - project_id: p_2
+        name: two
+        alias: two

@@ -675,7 +675,7 @@ func signInUser(ctx context.Context, cmd *cli.Command, defaultProject string) er
 	if projects, ferr := fetchUserProjects(ctx, stored.SessionToken); ferr != nil {
 		out.Warnf("Signed in, but couldn't fetch your projects (%v); run `lk project list` to retry", ferr)
 	} else {
-		stored.Projects = projects
+		stored.Projects = projectCacheEntries(projects)
 		stored.ProjectsFetchedAt = time.Now().Unix()
 		out.Statusf("Cached %d project(s)", len(projects))
 	}

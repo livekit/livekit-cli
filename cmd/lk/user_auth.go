@@ -33,6 +33,7 @@ import (
 	livekitcli "github.com/livekit/livekit-cli/v3"
 	"github.com/livekit/livekit-cli/v3/pkg/config"
 	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
@@ -530,34 +531,39 @@ func newCloudAPIClient(cmd *cli.Command) (*public.Client, *config.CLIConfig, *co
 	return client, conf, user, nil
 }
 
-// fetchUserProjects lists the projects the given session can access, shaped for
-// the per-user config cache (config.UserConfig.Projects).
-func fetchUserProjects(ctx context.Context, sessionToken string) ([]config.UserProjectConfig, error) {
+// fetchUserProjects lists the projects the given session can access, as the
+// API sends them.
+func fetchUserProjects(ctx context.Context, sessionToken string) ([]oapi.LivekitPublicapiProjectsV1Project, error) {
 	client, err := publicClientForToken(sessionToken)
 	if err != nil {
 		return nil, err
 	}
-	projects, err := client.ListProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return projectCacheEntries(projects), nil
+	return client.ListProjects(ctx)
 }
 
 // refreshUserProjects re-fetches the signed-in user's projects from the Public
 // API and updates the per-user cache in place, persisting quietly. Returns the
 // fresh entries.
 func refreshUserProjects(ctx context.Context, conf *config.CLIConfig, user *config.UserConfig) ([]config.UserProjectConfig, error) {
-	entries, err := fetchUserProjects(ctx, user.SessionToken)
+	_, entries, err := refreshUserProjectList(ctx, conf, user)
+	return entries, err
+}
+
+// refreshUserProjectList is refreshUserProjects for a caller that prints the
+// projects: it also returns them as the API sent them. entries[i] is the
+// cache entry of projects[i].
+func refreshUserProjectList(ctx context.Context, conf *config.CLIConfig, user *config.UserConfig) ([]oapi.LivekitPublicapiProjectsV1Project, []config.UserProjectConfig, error) {
+	projects, err := fetchUserProjects(ctx, user.SessionToken)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	entries := projectCacheEntries(projects)
 	user.Projects = entries
 	user.ProjectsFetchedAt = time.Now().Unix()
 	if err := conf.PersistQuietly(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return entries, nil
+	return projects, entries, nil
 }
 
 // fetchUserWorkspaces lists the workspaces the given session can access, shaped

@@ -16,12 +16,12 @@ users:
     session_token: st_1
     api_url: http://publicapi.test
 -- want-stdout --
-┌───────┬──────┬────────────┐
-│ Alias │ Name │ Project ID │
-├───────┼──────┼────────────┤
-│   one │ one  │ p_1        │
-│   two │ two  │ p_2        │
-└───────┴──────┴────────────┘
+┌───────┬──────┬────────────┬───────────┬───────────┬────────┬─────────┐
+│ Alias │ Name │ Project ID │ Subdomain │ Workspace │ Region │ Created │
+├───────┼──────┼────────────┼───────────┼───────────┼────────┼─────────┤
+│   one │ one  │ p_1        │ -         │ -         │ -      │ -       │
+│   two │ two  │ p_2        │ -         │ -         │ -      │ -       │
+└───────┴──────┴────────────┴───────────┴───────────┴────────┴─────────┘
 -- want-requests --
 GET http://publicapi.test/v0/projects bearer=st_1
 GET http://publicapi.test/v0/projects bearer=st_1

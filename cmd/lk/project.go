@@ -30,6 +30,7 @@ import (
 
 	"github.com/livekit/livekit-cli/v3/pkg/config"
 	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
@@ -371,16 +372,17 @@ func listUserProjects(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	// Listing refreshes the per-user cache from the API.
-	entries, err := refreshUserProjects(ctx, conf, user)
+	projects, entries, err := refreshUserProjectList(ctx, conf, user)
 	if err != nil {
 		return cloudAPIError(err)
 	}
+	items := render.ProjectItems(projects, projectAliases(entries))
 
 	if cmd.Bool("json") {
-		util.PrintJSON(entries)
+		util.PrintJSON(items)
 		return nil
 	}
-	if len(entries) == 0 {
+	if len(items) == 0 {
 		out.Status("No projects found for this account.")
 		return nil
 	}
@@ -388,7 +390,7 @@ func listUserProjects(ctx context.Context, cmd *cli.Command) error {
 	if p := matchDefaultProject(conf, user); p != nil {
 		defaultID = p.ProjectId
 	}
-	out.Result(projectTable(entries, defaultID))
+	out.Result(render.ProjectTable(items, defaultID))
 	return nil
 }
 
@@ -541,46 +543,41 @@ func projectAliasBase(p oapi.LivekitPublicapiProjectsV1Project) string {
 	return util.Slugify(util.Deref(p.Name))
 }
 
-// projectTable renders cached projects (alias, name, id) as a table.
-// projectTable renders user projects, marking defaultID (if non-empty) with
-// "*" as the API-key project listing does.
-func projectTable(projects []config.UserProjectConfig, defaultID string) *table.Table {
-	t := util.CreateTable().Headers("Alias", "Name", "Project ID")
-	for _, p := range projects {
-		alias := "  " + p.Alias
-		if defaultID != "" && p.ProjectId == defaultID {
-			alias = "* " + p.Alias
-		}
-		t.Row(alias, p.Name, p.ProjectId)
+// projectAliases is the alias of each cache entry, in order.
+func projectAliases(entries []config.UserProjectConfig) []string {
+	aliases := make([]string, len(entries))
+	for i, e := range entries {
+		aliases[i] = e.Alias
 	}
-	return t
+	return aliases
 }
 
-// renderProject outputs a single Public API project as JSON (--json) or a table.
+// projectItems pairs projects from the Public API with the aliases lk
+// derives for them, as `lk project list` does, for printing.
+func projectItems(projects []oapi.LivekitPublicapiProjectsV1Project) []render.ProjectItem {
+	return render.ProjectItems(projects, projectAliases(projectCacheEntries(projects)))
+}
+
+// renderProject outputs a single Public API project: as JSON (--json), the
+// project as the API sends it with its alias, or one field to a line.
 func renderProject(cmd *cli.Command, project oapi.LivekitPublicapiProjectsV1Project) error {
-	entries := projectCacheEntries([]oapi.LivekitPublicapiProjectsV1Project{project})
-	if cmd.Bool("json") {
-		util.PrintJSON(entries[0])
-		return nil
-	}
-	out.Result(projectTable(entries, ""))
-	return nil
+	return render.Project(out, cmd.Bool("json"), projectItems([]oapi.LivekitPublicapiProjectsV1Project{project})[0])
 }
 
 // renderProjects outputs one page of Public API projects as JSON or a table,
-// reusing the alias-deriving cache shaping so listings match `lk project list`.
-// A non-empty nextCursor is surfaced for iteration (a util.Page in JSON; the
-// next page's command in table mode).
+// with the aliases that `lk project list` gives them. A non-empty nextCursor
+// is surfaced for iteration (a util.Page in JSON; the next page's command in
+// table mode).
 func renderProjects(cmd *cli.Command, projects []oapi.LivekitPublicapiProjectsV1Project, nextCursor string) error {
-	entries := projectCacheEntries(projects)
+	items := projectItems(projects)
 	if cmd.Bool("json") {
-		return util.PrintJSONTo(out.ResultWriter(), util.NewPage(entries, nextCursor))
+		return util.PrintJSONTo(out.ResultWriter(), util.NewPage(items, nextCursor))
 	}
-	if len(entries) == 0 {
+	if len(items) == 0 {
 		out.Status("No projects found.")
 		return nil
 	}
-	out.Result(projectTable(entries, ""))
+	out.Result(render.ProjectTable(items, ""))
 	if nextCursor != "" {
 		out.Statusf("More results available — next page: %s", util.NextPageHint(nextCursor))
 	}
