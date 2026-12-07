@@ -42,8 +42,14 @@ func workspaceRow(w oapi.LivekitPublicapiWorkspacesV1Workspace) []string {
 	return []string{util.DashString(w.Id), util.DashString(w.Name), util.DashString(w.OrganizationId), util.FormatTime(w.CreatedAt)}
 }
 
+// projectMemberRow marks a user who hasn't accepted their invite yet: the role
+// is the one that they get when they do.
 func projectMemberRow(m oapi.LivekitPublicapiProjectsV1ProjectMember) []string {
-	return []string{util.DashString(m.UserId), util.DashString(m.Email), public.RoleName(m.Role)}
+	role := public.RoleName(m.Role)
+	if m.Pending != nil && *m.Pending {
+		role += " (pending)"
+	}
+	return []string{util.DashString(m.UserId), util.DashString(m.Email), role}
 }
 
 func workspaceMemberRow(m oapi.LivekitPublicapiWorkspacesV1WorkspaceMember) []string {

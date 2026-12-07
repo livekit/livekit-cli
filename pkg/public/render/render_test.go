@@ -15,11 +15,15 @@
 package render
 
 import (
+	"bytes"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v2/pkg/util"
 )
 
 func TestWebhookEvents(t *testing.T) {
@@ -41,4 +45,23 @@ func TestWebhookEvents(t *testing.T) {
 			assert.Equal(t, tc.want, webhookEvents(tc.fp))
 		})
 	}
+}
+
+// TestProjectMembers checks that --json prints the role by name, as the API
+// sends it, and that the table shows the flag's name and a pending invite.
+func TestProjectMembers(t *testing.T) {
+	admin, write := oapi.LivekitPublicapiProjectsV1RoleROLEADMIN, oapi.LivekitPublicapiProjectsV1RoleROLEWRITE
+	pending := true
+	members := []oapi.LivekitPublicapiProjectsV1ProjectMember{
+		{UserId: ptr("u_1"), Email: ptr("a@example.com"), Role: &admin},
+		{UserId: ptr("u_2"), Email: ptr("b@example.com"), Role: &write, Pending: &pending},
+	}
+
+	var out bytes.Buffer
+	require.NoError(t, ProjectMembers(util.NewPrinter(&out, io.Discard, false), true, members))
+	assert.Contains(t, out.String(), `"role": "ROLE_ADMIN"`)
+	assert.NotContains(t, out.String(), `"role": 3`)
+
+	assert.Equal(t, []string{"u_1", "a@example.com", "admin"}, projectMemberRow(members[0]))
+	assert.Equal(t, []string{"u_2", "b@example.com", "write (pending)"}, projectMemberRow(members[1]))
 }

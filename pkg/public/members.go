@@ -47,9 +47,9 @@ func (c *Client) GetProjectMember(ctx context.Context, projectID, userID string)
 }
 
 // UpdateProjectMember changes a project member's role.
-func (c *Client) UpdateProjectMember(ctx context.Context, projectID, userID string, role Role) (*oapi.LivekitPublicapiProjectsV1ProjectMember, error) {
+func (c *Client) UpdateProjectMember(ctx context.Context, projectID, userID string, role oapi.LivekitPublicapiProjectsV1Role) (*oapi.LivekitPublicapiProjectsV1ProjectMember, error) {
 	resp, err := c.gen.ProjectServiceUpdateMemberWithResponse(ctx, projectID, userID, oapi.ProjectServiceUpdateMemberJSONRequestBody{
-		Role: ptr(int32(role)),
+		Role: &role,
 	})
 	if err != nil {
 		return nil, err
@@ -131,10 +131,10 @@ func numKeys(n *int) uint32 {
 
 // AddWorkspaceMembersToProject grants a set of existing workspace members access
 // to a project at the given role, returning the resulting project memberships.
-func (c *Client) AddWorkspaceMembersToProject(ctx context.Context, projectID string, userIDs []string, role Role) ([]oapi.LivekitPublicapiProjectsV1ProjectMember, error) {
+func (c *Client) AddWorkspaceMembersToProject(ctx context.Context, projectID string, userIDs []string, role oapi.LivekitPublicapiProjectsV1Role) ([]oapi.LivekitPublicapiProjectsV1ProjectMember, error) {
 	resp, err := c.gen.ProjectServiceAddWorkspaceMembersToProjectWithResponse(ctx, projectID, oapi.ProjectServiceAddWorkspaceMembersToProjectJSONRequestBody{
 		UserIds: &userIDs,
-		Role:    ptr(int32(role)),
+		Role:    &role,
 	})
 	if err != nil {
 		return nil, err

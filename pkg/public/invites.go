@@ -50,10 +50,10 @@ func (c *Client) GetProjectInvite(ctx context.Context, inviteToken string) (*oap
 // InviteProjectMember invites an email address to a project at the given role.
 // The response carries the generated invite token (the server does not echo the
 // email/role back).
-func (c *Client) InviteProjectMember(ctx context.Context, projectID, email string, role Role) (*oapi.LivekitPublicapiProjectsV1InviteMemberResponse, error) {
+func (c *Client) InviteProjectMember(ctx context.Context, projectID, email string, role oapi.LivekitPublicapiProjectsV1Role) (*oapi.LivekitPublicapiProjectsV1InviteMemberResponse, error) {
 	resp, err := c.gen.ProjectServiceInviteMemberWithResponse(ctx, projectID, oapi.ProjectServiceInviteMemberJSONRequestBody{
 		Email: ptr(email),
-		Role:  ptr(int32(role)),
+		Role:  &role,
 	})
 	if err != nil {
 		return nil, err
@@ -65,9 +65,9 @@ func (c *Client) InviteProjectMember(ctx context.Context, projectID, email strin
 }
 
 // UpdateProjectInvite changes the role of a pending invite (keyed by email).
-func (c *Client) UpdateProjectInvite(ctx context.Context, projectID, email string, role Role) (*oapi.LivekitPublicapiProjectsV1ProjectInvite, error) {
+func (c *Client) UpdateProjectInvite(ctx context.Context, projectID, email string, role oapi.LivekitPublicapiProjectsV1Role) (*oapi.LivekitPublicapiProjectsV1ProjectInvite, error) {
 	resp, err := c.gen.ProjectServiceUpdateInviteWithResponse(ctx, projectID, email, oapi.ProjectServiceUpdateInviteJSONRequestBody{
-		Role: ptr(int32(role)),
+		Role: &role,
 	})
 	if err != nil {
 		return nil, err
