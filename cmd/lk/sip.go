@@ -552,6 +552,24 @@ func parseSIPMediaConfig(cmd *cli.Command) (*livekit.SIPMediaConfig, error) {
 	return m, nil
 }
 
+// applySIPMediaFlags sets a create request's media from --media-enc, --codecs
+// and --no-default-codecs. With none of them the request file's media stands.
+// With both, the command stops: the flags make a whole media object, which
+// would drop what the file sets and they don't, such as its media timeout.
+func applySIPMediaFlags(cmd *cli.Command, media **livekit.SIPMediaConfig) error {
+	// Whether a flag was given, not whether the flags make a media object:
+	// --no-default-codecs alone makes none.
+	if *media != nil && (cmd.IsSet("media-enc") || cmd.IsSet("codecs") || cmd.IsSet("no-default-codecs")) {
+		return errors.New("the request file sets media, so --media-enc, --codecs and --no-default-codecs can't be used with it; set media in the file or with the flags, not both")
+	}
+	m, err := parseSIPMediaConfig(cmd)
+	if err != nil || m == nil {
+		return err
+	}
+	*media = m
+	return nil
+}
+
 // createSIPClient returns the SIP API: server-sdk-go's client with an API
 // key, or the Public API as a signed-in user.
 func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
@@ -591,9 +609,7 @@ func createSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if val, ok := listSetFlag(cmd, "numbers"); ok {
 			p.Numbers = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -713,9 +729,7 @@ func createSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if val := cmd.String("destination-country"); val != "" {
 			p.DestinationCountry = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -1030,19 +1044,30 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	return createAndPrintReqs(ctx, cmd, func(req *livekit.CreateSIPDispatchRuleRequest) error {
-		if req.DispatchRule == nil {
-			req.DispatchRule = new(livekit.SIPDispatchRuleInfo)
+		// A request file may give the rule in the top-level fields, as
+		// requests did before dispatch_rule: start from those, not from an
+		// empty rule, which hides them from the validation and from the server.
+		flat := req.DispatchRule == nil
+		if flat {
+			req.DispatchRule = req.DispatchRuleInfo()
 		}
 		p := req.DispatchRule
+		// The top-level fields of such a file go to the server too, with an
+		// API key. They say what the rule says once the flags are applied,
+		// so the server never reads one set of trunks from them and another
+		// from the rule.
+		defer func() {
+			if flat {
+				req.Name, req.TrunkIds, req.Rule = p.Name, p.TrunkIds, p.Rule
+			}
+		}()
 		if val := cmd.String("name"); val != "" {
 			p.Name = val
 		}
 		if val, ok := listSetFlag(cmd, "trunks"); ok {
 			p.TrunkIds = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -1327,13 +1352,14 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		if v := cmd.String("name"); v != "" {
 			req.ParticipantName = v
 		}
+		// With neither flag, the request file's display name stands.
 		if cmd.Bool("no-display-name") {
 			emptyStr := ""
 			req.DisplayName = &emptyStr
-		} else if v := cmd.String("display-name"); v != "" {
+		} else if cmd.IsSet("display-name") {
+			// Also when it is empty, which sends no display name.
+			v := cmd.String("display-name")
 			req.DisplayName = &v
-		} else {
-			req.DisplayName = nil
 		}
 		if cmd.Bool("wait") {
 			req.WaitUntilAnswered = true
@@ -1341,9 +1367,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		if req.WaitUntilAnswered && waitErr != nil {
 			return waitErr
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			req.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &req.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {

@@ -130,6 +130,8 @@ With `--json`, a list that is empty is `[]`, in the shape of a full one: `lk roo
 
 `lk` is no longer also installed as `livekit-cli`, its name in 1.x: `install-cli.sh` and `make install` don't create that link, and `install-cli.sh` removes the one an earlier run made. Call `lk`.
 
+A SIP request file that sets `media` can't be combined with `--media-enc`, `--codecs` or `--no-default-codecs`: set media in the file or with the flags. A file's `display_name` and `media`, which `lk sip participant create` dropped when no flag gave them, are now sent.
+
 The commands of `livekit-cli` 1.x, long hidden from help, are removed. Use the command that replaced each one:
 
 | Removed | Use |
