@@ -144,9 +144,7 @@ func listDispatchAndPrint(cmd *cli.Command, req *livekit.ListAgentDispatchReques
 	if cmd.Args().Len() == 0 {
 		return cli.ShowSubcommandHelp(cmd)
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 	res, err := dispatchClient.ListDispatch(context.Background(), req)
 	if err != nil {
 		return err
@@ -194,9 +192,7 @@ func createAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		_ = cli.ShowSubcommandHelp(cmd)
 		return errors.New("agent-name is required")
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 
 	info, err := dispatchClient.CreateDispatch(context.Background(), req)
 	if err != nil {

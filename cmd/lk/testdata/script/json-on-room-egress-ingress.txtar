@@ -115,6 +115,17 @@ exec lk ingress create ingress.json
 stdout '^IngressID: IN_1 Status: ENDPOINT_INACTIVE$'
 exec lk ingress create ingress.json --json
 stdout '"ingressId": *"IN_1"'
+
+# --verbose prints the request to stderr, and stdout is still the one
+# document. It doesn't turn a table into JSON.
+exec lk --verbose ingress create ingress.json --json
+stdout '"ingressId": *"IN_1"'
+! stdout participantIdentity
+stderr '"participantIdentity": *"ingress"'
+respond POST http://one.test/twirp/livekit.Ingress/ListIngress 200 '{"items":[{"ingressId":"IN_1","name":"in","roomName":"demo"}]}'
+exec lk --verbose ingress list
+stdout 'IN_1 .* in .* demo'
+! stdout '"ingressId"'
 ! stdout 'IngressID:'
 respond POST http://one.test/twirp/livekit.Ingress/DeleteIngress 200 '{"ingressId":"IN_1","state":{"status":"ENDPOINT_INACTIVE"}}'
 exec lk ingress delete IN_1 --json

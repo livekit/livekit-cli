@@ -1382,9 +1382,7 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 				Deployment: cmd.String("agent-deployment"),
 				ThreadId:   cmd.String("thread-id"),
 			}
-			if cmd.Bool("verbose") {
-				util.PrintJSON(dreq)
-			}
+			printVerboseRequest(cmd, dreq)
 			info, err := dispatchCli.CreateDispatch(ctx, dreq)
 			if err != nil {
 				return nil, fmt.Errorf("failed to dispatch agent %q to room %q: %w", dreq.AgentName, dreq.Room, err)

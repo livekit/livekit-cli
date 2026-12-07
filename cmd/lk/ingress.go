@@ -117,9 +117,7 @@ func createIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 
 	info, err := ingressClient.CreateIngress(context.Background(), req)
 	if err != nil {
@@ -136,9 +134,7 @@ func updateIngress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 
 	info, err := ingressClient.UpdateIngress(context.Background(), req)
 	if err != nil {
@@ -188,10 +184,7 @@ func listIngress(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	// NOTE: previously, the `verbose` flag was used to output JSON in addition to the table.
-	// This is inconsistent with other commands in which verbose is used for debug info, but is
-	// kept for compatibility with the previous behavior.
-	if cmd.Bool("verbose") || cmd.Bool("json") {
+	if cmd.Bool("json") {
 		return util.PrintJSONTo(cmd.Root().Writer, &livekit.ListIngressResponse{Items: items})
 	} else {
 		table := util.CreateTable().

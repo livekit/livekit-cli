@@ -724,6 +724,15 @@ func renderDone(cmd *cli.Command, message, done string, fields ...any) error {
 	return util.PrintJSONTo(out.ResultWriter(), obj)
 }
 
+// printVerboseRequest prints the request a command is about to send, as
+// JSON, with --verbose. It is debugging output, so it goes to stderr: stdout
+// stays the command's result, and one JSON document with --json.
+func printVerboseRequest(cmd *cli.Command, req any) {
+	if cmd.Bool("verbose") {
+		_ = util.PrintJSONTo(out.WarnWriter(), req)
+	}
+}
+
 // printOrJSON returns the printer of a command's result: with --json the
 // result as JSON, otherwise print.
 func printOrJSON[R any](cmd *cli.Command, print func(R)) func(R) {

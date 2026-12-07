@@ -138,9 +138,7 @@ func createReq[T any, P protoTypeValidator[T], R any](
 			return none, err
 		}
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 	if err := req.Validate(); err != nil {
 		var none R
 		return none, err
