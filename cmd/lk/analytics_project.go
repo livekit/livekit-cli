@@ -35,8 +35,8 @@ import (
 
 // logQueryHelp describes --query, the dashboard's log search syntax.
 const logQueryHelp = "--query takes a search in the syntax of the logs search box on the dashboard: " +
-	"a field such as agent_name:NAME, room_id:RM_ID or severity_text:ERROR, " +
-	"an attribute with an @ before its name, such as @lk.cloud_agent_id:CA_ID, " +
+	"a field such as room_id:RM_ID or severity_text:ERROR, " +
+	"an attribute with an @ before its name, such as @agent_name:NAME or @lk.cloud_agent_id:CA_ID, " +
 	"or text that the message contains, such as \"timed out\". " +
 	"Clauses combine with AND (or a space), OR and NOT; * matches any characters."
 
