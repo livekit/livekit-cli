@@ -316,11 +316,11 @@ func transcriptMessageToTurnEvent(m oapi.LivekitPublicapiObservabilityV1Transcri
 		return e, false
 	}
 	switch util.Deref(m.Role) {
-	case oapi.ROLEUSER:
+	case oapi.LivekitPublicapiObservabilityV1RoleROLEUSER:
 		e.Role = "user"
-	case oapi.ROLESYSTEM:
+	case oapi.LivekitPublicapiObservabilityV1RoleROLESYSTEM:
 		e.Role = "system"
-	case oapi.ROLEDEVELOPER:
+	case oapi.LivekitPublicapiObservabilityV1RoleROLEDEVELOPER:
 		e.Role = "developer"
 	default:
 		e.Role = "assistant"

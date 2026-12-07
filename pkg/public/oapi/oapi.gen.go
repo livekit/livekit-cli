@@ -2245,25 +2245,25 @@ func (e LivekitPublicapiObservabilityV1RecordingFileType) Valid() bool {
 
 // Defines values for LivekitPublicapiObservabilityV1Role.
 const (
-	ROLEAGENT       LivekitPublicapiObservabilityV1Role = "ROLE_AGENT"
-	ROLEDEVELOPER   LivekitPublicapiObservabilityV1Role = "ROLE_DEVELOPER"
-	ROLESYSTEM      LivekitPublicapiObservabilityV1Role = "ROLE_SYSTEM"
-	ROLEUNSPECIFIED LivekitPublicapiObservabilityV1Role = "ROLE_UNSPECIFIED"
-	ROLEUSER        LivekitPublicapiObservabilityV1Role = "ROLE_USER"
+	LivekitPublicapiObservabilityV1RoleROLEAGENT       LivekitPublicapiObservabilityV1Role = "ROLE_AGENT"
+	LivekitPublicapiObservabilityV1RoleROLEDEVELOPER   LivekitPublicapiObservabilityV1Role = "ROLE_DEVELOPER"
+	LivekitPublicapiObservabilityV1RoleROLESYSTEM      LivekitPublicapiObservabilityV1Role = "ROLE_SYSTEM"
+	LivekitPublicapiObservabilityV1RoleROLEUNSPECIFIED LivekitPublicapiObservabilityV1Role = "ROLE_UNSPECIFIED"
+	LivekitPublicapiObservabilityV1RoleROLEUSER        LivekitPublicapiObservabilityV1Role = "ROLE_USER"
 )
 
 // Valid indicates whether the value is a known member of the LivekitPublicapiObservabilityV1Role enum.
 func (e LivekitPublicapiObservabilityV1Role) Valid() bool {
 	switch e {
-	case ROLEAGENT:
+	case LivekitPublicapiObservabilityV1RoleROLEAGENT:
 		return true
-	case ROLEDEVELOPER:
+	case LivekitPublicapiObservabilityV1RoleROLEDEVELOPER:
 		return true
-	case ROLESYSTEM:
+	case LivekitPublicapiObservabilityV1RoleROLESYSTEM:
 		return true
-	case ROLEUNSPECIFIED:
+	case LivekitPublicapiObservabilityV1RoleROLEUNSPECIFIED:
 		return true
-	case ROLEUSER:
+	case LivekitPublicapiObservabilityV1RoleROLEUSER:
 		return true
 	default:
 		return false
@@ -2315,6 +2315,30 @@ func (e LivekitPublicapiObservabilityV1SpanStatus) Valid() bool {
 	case SPANSTATUSOK:
 		return true
 	case SPANSTATUSUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LivekitPublicapiProjectsV1Role.
+const (
+	LivekitPublicapiProjectsV1RoleROLEADMIN       LivekitPublicapiProjectsV1Role = "ROLE_ADMIN"
+	LivekitPublicapiProjectsV1RoleROLEREAD        LivekitPublicapiProjectsV1Role = "ROLE_READ"
+	LivekitPublicapiProjectsV1RoleROLEUNSPECIFIED LivekitPublicapiProjectsV1Role = "ROLE_UNSPECIFIED"
+	LivekitPublicapiProjectsV1RoleROLEWRITE       LivekitPublicapiProjectsV1Role = "ROLE_WRITE"
+)
+
+// Valid indicates whether the value is a known member of the LivekitPublicapiProjectsV1Role enum.
+func (e LivekitPublicapiProjectsV1Role) Valid() bool {
+	switch e {
+	case LivekitPublicapiProjectsV1RoleROLEADMIN:
+		return true
+	case LivekitPublicapiProjectsV1RoleROLEREAD:
+		return true
+	case LivekitPublicapiProjectsV1RoleROLEUNSPECIFIED:
+		return true
+	case LivekitPublicapiProjectsV1RoleROLEWRITE:
 		return true
 	default:
 		return false
@@ -7573,8 +7597,9 @@ type LivekitPublicapiProjectsV1AnswerInvitationResponse struct {
 
 // LivekitPublicapiProjectsV1CreateProjectMember A user and the role that the user gets on a project.
 type LivekitPublicapiProjectsV1CreateProjectMember struct {
-	// Role The role of the user: `0` invited, `1` read, `2` write, `3` admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 
 	// UserId The user to add. They must already be a member of the workspace.
 	UserId *string `json:"userId,omitempty"`
@@ -7942,9 +7967,8 @@ type LivekitPublicapiProjectsV1ProjectInvite struct {
 	// ProjectId The project the invite is to (`p_...`).
 	ProjectId *string `json:"projectId,omitempty"`
 
-	// Role Access level the invitee takes on the project: 0 invited, 1 read,
-	//  2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role that the invitee gets on the project when they accept the invite.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // LivekitPublicapiProjectsV1ProjectMember A user's membership on a project.
@@ -7952,11 +7976,16 @@ type LivekitPublicapiProjectsV1ProjectMember struct {
 	// Email The email address on the user account.
 	Email *string `json:"email,omitempty"`
 
+	// Pending True when the user has a pending invite to the project. The user has no
+	//  access to the project until they accept the invite.
+	Pending *bool `json:"pending,omitempty"`
+
 	// ProjectId The project the membership is on (`p_...`).
 	ProjectId *string `json:"projectId,omitempty"`
 
-	// Role The role of the user: `0` invited, `1` read, `2` write, `3` admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role of the user on the project. When `pending` is `true`, the role
+	//  that the user gets when they accept the invite.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 
 	// UserId The user who holds the membership.
 	UserId *string `json:"userId,omitempty"`
@@ -8000,6 +8029,11 @@ type LivekitPublicapiProjectsV1RemoveMemberResponse struct {
 	// NumKeys The number of API keys that the removal deleted, not counting agent keys.
 	NumKeys *int `json:"numKeys,omitempty"`
 }
+
+// LivekitPublicapiProjectsV1Role The role of a member of a workspace or a project. `ROLE_WRITE` can do all
+//
+//	that `ROLE_READ` can, and `ROLE_ADMIN` can do all that `ROLE_WRITE` can.
+type LivekitPublicapiProjectsV1Role string
 
 // LivekitPublicapiProjectsV1SendTestWebhookResponse The answer of the receiver to one test delivery. The API does not retry the
 //
@@ -8613,9 +8647,9 @@ type LivekitPublicapiWorkspacesV1WorkspaceInvite struct {
 	//  creates.
 	InviteToken *string `json:"inviteToken,omitempty"`
 
-	// Role Access level the invitee takes on the workspace: 0 invited, 1 read,
-	//  2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role that the invitee gets on the workspace when they accept the
+	//  invite.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 
 	// WorkspaceId The workspace the invite is to (`wo_...`).
 	WorkspaceId *string `json:"workspaceId,omitempty"`
@@ -8646,8 +8680,8 @@ type LivekitPublicapiWorkspacesV1WorkspaceMember struct {
 	// Email The email address on the user account.
 	Email *string `json:"email,omitempty"`
 
-	// Role The role of the member: `0` invited, `1` read, `2` write, `3` admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role of the member on the workspace.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 
 	// UserId The user who holds the membership.
 	UserId *string `json:"userId,omitempty"`
@@ -9375,14 +9409,16 @@ type ProjectServiceInviteMemberJSONBody struct {
 	// Email The email address to invite.
 	Email *string `json:"email,omitempty"`
 
-	// Role Access level to grant on the project: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // ProjectServiceUpdateInviteJSONBody defines parameters for ProjectServiceUpdateInvite.
 type ProjectServiceUpdateInviteJSONBody struct {
-	// Role Access level to set on the invite: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // ProjectServiceListKeysParams defines parameters for ProjectServiceListKeys.
@@ -9539,14 +9575,16 @@ type ProjectServiceRemoveMemberParams struct {
 
 // ProjectServiceUpdateMemberJSONBody defines parameters for ProjectServiceUpdateMember.
 type ProjectServiceUpdateMemberJSONBody struct {
-	// Role Access level to set: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // ProjectServiceAddWorkspaceMembersToProjectJSONBody defines parameters for ProjectServiceAddWorkspaceMembersToProject.
 type ProjectServiceAddWorkspaceMembersToProjectJSONBody struct {
-	// Role Access level to grant each of them: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to give each of them: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`.
+	//  Any other value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 
 	// UserIds The workspace members to add to the project.
 	UserIds *[]string `json:"userIds,omitempty"`
@@ -10334,8 +10372,9 @@ type WorkspaceServiceCreateInviteJSONBody struct {
 	// Email The email address to invite.
 	Email *string `json:"email,omitempty"`
 
-	// Role Access level to grant: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // WorkspaceServiceListMembersParams defines parameters for WorkspaceServiceListMembers.
@@ -10360,8 +10399,9 @@ type WorkspaceServiceDeleteMemberParams struct {
 
 // WorkspaceServiceUpdateMemberJSONBody defines parameters for WorkspaceServiceUpdateMember.
 type WorkspaceServiceUpdateMemberJSONBody struct {
-	// Role Access level to grant: 1 read, 2 write, 3 admin.
-	Role *int32 `json:"role,omitempty"`
+	// Role The role to set: `ROLE_READ`, `ROLE_WRITE`, or `ROLE_ADMIN`. Any other
+	//  value returns `InvalidArgument`.
+	Role *LivekitPublicapiProjectsV1Role `json:"role,omitempty"`
 }
 
 // WorkspaceServiceListProjectsParams defines parameters for WorkspaceServiceListProjects.
@@ -14972,16 +15012,16 @@ type ClientInterface interface {
 
 	// ProjectServiceCreateProjectWithBody CreateProject
 	//
-	// Creates a project. You become a member of the project with the admin role
-	//  (`3`), and the API creates an API key that you own. When `workspaceId` is
+	// Creates a project. You become a member of the project with the `ROLE_ADMIN`
+	//  role, and the API creates an API key that you own. When `workspaceId` is
 	//  empty, the API also creates a workspace with the same name as the project,
 	//  and you are its only member. When `isPrivate` is `false` and you set
-	//  `workspaceId`, every member of the workspace becomes a member of the project,
-	//  with their workspace role. A `subdomain` that another project uses returns
-	//  `AlreadyExists`. When you reach the limit of free projects that you can
-	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. When you sign in only by email link and have never
-	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  `workspaceId`, every member of the workspace becomes a member of the
+	//  project, with their workspace role. A `subdomain` that another project uses
+	//  returns `AlreadyExists`. When you reach the limit of free projects that you
+	//  can create, or the project limit of the workspace plan, the request fails
+	//  with `FailedPrecondition`. When you sign in only by email link and have
+	//  never created a project, LiveKit Cloud can ask you to check a card on the
 	//  dashboard before your first free project. The request then fails with
 	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 	//  idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -14993,16 +15033,16 @@ type ClientInterface interface {
 
 	// ProjectServiceCreateProject CreateProject
 	//
-	// Creates a project. You become a member of the project with the admin role
-	//  (`3`), and the API creates an API key that you own. When `workspaceId` is
+	// Creates a project. You become a member of the project with the `ROLE_ADMIN`
+	//  role, and the API creates an API key that you own. When `workspaceId` is
 	//  empty, the API also creates a workspace with the same name as the project,
 	//  and you are its only member. When `isPrivate` is `false` and you set
-	//  `workspaceId`, every member of the workspace becomes a member of the project,
-	//  with their workspace role. A `subdomain` that another project uses returns
-	//  `AlreadyExists`. When you reach the limit of free projects that you can
-	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. When you sign in only by email link and have never
-	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  `workspaceId`, every member of the workspace becomes a member of the
+	//  project, with their workspace role. A `subdomain` that another project uses
+	//  returns `AlreadyExists`. When you reach the limit of free projects that you
+	//  can create, or the project limit of the workspace plan, the request fails
+	//  with `FailedPrecondition`. When you sign in only by email link and have
+	//  never created a project, LiveKit Cloud can ask you to check a card on the
 	//  dashboard before your first free project. The request then fails with
 	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 	//  idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -15034,12 +15074,11 @@ type ClientInterface interface {
 	// Updates the settings of a project, and returns the updated project. A field
 	//  that you do not set keeps its value. When you change `isPrivate` from
 	//  `false` to `true`, the API removes every member of the project except you
-	//  and the users in `members`, and you get the admin role (`3`). When you
+	//  and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 	//  change `isPrivate` from `true` to `false`, every member of the workspace
 	//  becomes a member of the project, with their workspace role. A user in
-	//  `members` who is not a member of the workspace
-	//  returns `NotFound`. A `subdomain` that another project uses returns
-	//  `AlreadyExists`.
+	//  `members` who is not a member of the workspace returns `NotFound`. A
+	//  `subdomain` that another project uses returns `AlreadyExists`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15051,12 +15090,11 @@ type ClientInterface interface {
 	// Updates the settings of a project, and returns the updated project. A field
 	//  that you do not set keeps its value. When you change `isPrivate` from
 	//  `false` to `true`, the API removes every member of the project except you
-	//  and the users in `members`, and you get the admin role (`3`). When you
+	//  and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 	//  change `isPrivate` from `true` to `false`, every member of the workspace
 	//  becomes a member of the project, with their workspace role. A user in
-	//  `members` who is not a member of the workspace
-	//  returns `NotFound`. A `subdomain` that another project uses returns
-	//  `AlreadyExists`.
+	//  `members` who is not a member of the workspace returns `NotFound`. A
+	//  `subdomain` that another project uses returns `AlreadyExists`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15950,7 +15988,8 @@ type ClientInterface interface {
 	//  expires after 48 hours. When an invite for the email exists, the API
 	//  replaces its role, token, and expiry, and the earlier link stops working. A
 	//  retry replaces the invite and sends a new email. On a plan that allows only
-	//  the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+	//  the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15964,7 +16003,8 @@ type ClientInterface interface {
 	//  expires after 48 hours. When an invite for the email exists, the API
 	//  replaces its role, token, and expiry, and the earlier link stops working. A
 	//  retry replaces the invite and sends a new email. On a plan that allows only
-	//  the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+	//  the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15983,11 +16023,11 @@ type ClientInterface interface {
 
 	// ProjectServiceUpdateInviteWithBody UpdateInvite
 	//
-	// Changes the role of a pending project invite. The token and the expiry do not
-	//  change, and the API sends no email. An invite that does not exist returns
-	//  `NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-	//  allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Changes the role of a pending project invite. The token and the expiry do
+	//  not change, and the API sends no email. An invite that does not exist
+	//  returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+	//  plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+	//  `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15996,11 +16036,11 @@ type ClientInterface interface {
 
 	// ProjectServiceUpdateInvite UpdateInvite
 	//
-	// Changes the role of a pending project invite. The token and the expiry do not
-	//  change, and the API sends no email. An invite that does not exist returns
-	//  `NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-	//  allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Changes the role of a pending project invite. The token and the expiry do
+	//  not change, and the API sends no email. An invite that does not exist
+	//  returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+	//  plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+	//  `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -16124,15 +16164,15 @@ type ClientInterface interface {
 
 	// ProjectServiceUpdateMemberWithBody UpdateMember
 	//
-	// Changes the role of a member of a project. When `isPrivate` is `false` on the
-	//  project, the role is the workspace role of the user: the API changes it on
-	//  the workspace and on every project in the workspace where `isPrivate` is
+	// Changes the role of a member of a project. When `isPrivate` is `false` on
+	//  the project, the role is the workspace role of the user: the API changes it
+	//  on the workspace and on every project in the workspace where `isPrivate` is
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
-	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-	//  project without an admin returns `FailedPrecondition`. A caller cannot
-	//  change their own role: that returns `PermissionDenied`.
+	//  returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+	//  roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+	//  that leaves the project without an admin returns `FailedPrecondition`. A
+	//  caller cannot change their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -16141,15 +16181,15 @@ type ClientInterface interface {
 
 	// ProjectServiceUpdateMember UpdateMember
 	//
-	// Changes the role of a member of a project. When `isPrivate` is `false` on the
-	//  project, the role is the workspace role of the user: the API changes it on
-	//  the workspace and on every project in the workspace where `isPrivate` is
+	// Changes the role of a member of a project. When `isPrivate` is `false` on
+	//  the project, the role is the workspace role of the user: the API changes it
+	//  on the workspace and on every project in the workspace where `isPrivate` is
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
-	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-	//  project without an admin returns `FailedPrecondition`. A caller cannot
-	//  change their own role: that returns `PermissionDenied`.
+	//  returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+	//  roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+	//  that leaves the project without an admin returns `FailedPrecondition`. A
+	//  caller cannot change their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -16163,9 +16203,10 @@ type ClientInterface interface {
 	//  role, so a retry gives the same result. The API sends an email to each user
 	//  that it adds, except you. A project where `isPrivate` is `false` returns
 	//  `InvalidArgument`. A user who is not a member of the workspace returns
-	//  `NotFound`, and the API adds no one. On a plan that allows only the admin
-	//  role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-	//  lists the members in no specific order. An empty `userIds` changes nothing.
+	//  `NotFound`, and the API adds no one. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. The response lists the members in no specific order.
+	//  An empty `userIds` changes nothing.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -16179,9 +16220,10 @@ type ClientInterface interface {
 	//  role, so a retry gives the same result. The API sends an email to each user
 	//  that it adds, except you. A project where `isPrivate` is `false` returns
 	//  `InvalidArgument`. A user who is not a member of the workspace returns
-	//  `NotFound`, and the API adds no one. On a plan that allows only the admin
-	//  role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-	//  lists the members in no specific order. An empty `userIds` changes nothing.
+	//  `NotFound`, and the API adds no one. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. The response lists the members in no specific order.
+	//  An empty `userIds` changes nothing.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -17254,9 +17296,9 @@ type ClientInterface interface {
 
 	// WorkspaceServiceCreateWorkspaceWithBody CreateWorkspace
 	//
-	// Creates a workspace. You become its only member, with the admin role (`3`).
-	//  The workspace has no projects: to add one, call `CreateProject`. An empty
-	//  `name` returns `InvalidArgument`. The call is not idempotent: a retry
+	// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
+	//  role. The workspace has no projects: to add one, call `CreateProject`. An
+	//  empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 	//  creates a second workspace.
 	//
 	// Takes any type of body and a specified content type.
@@ -17266,9 +17308,9 @@ type ClientInterface interface {
 
 	// WorkspaceServiceCreateWorkspace CreateWorkspace
 	//
-	// Creates a workspace. You become its only member, with the admin role (`3`).
-	//  The workspace has no projects: to add one, call `CreateProject`. An empty
-	//  `name` returns `InvalidArgument`. The call is not idempotent: a retry
+	// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
+	//  role. The workspace has no projects: to add one, call `CreateProject`. An
+	//  empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 	//  creates a second workspace.
 	//
 	// Takes a body of the `application/json` content type.
@@ -17322,12 +17364,12 @@ type ClientInterface interface {
 
 	// WorkspaceServiceCreateInviteWithBody CreateInvite
 	//
-	// Invites a person to a workspace by email, with a role. The API sends an email
-	//  with the invite link, and the response has the invite token. The invite
-	//  expires after 48 hours. When an unexpired invite for the email exists, the
-	//  API sends that invite again: its token, role, and expiry do not change. On
-	//  a plan that allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Invites a person to a workspace by email, with a role. The API sends an
+	//  email with the invite link, and the response has the invite token. The
+	//  invite expires after 48 hours. When an unexpired invite for the email
+	//  exists, the API sends that invite again: its token, role, and expiry do not
+	//  change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+	//  `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -17336,12 +17378,12 @@ type ClientInterface interface {
 
 	// WorkspaceServiceCreateInvite CreateInvite
 	//
-	// Invites a person to a workspace by email, with a role. The API sends an email
-	//  with the invite link, and the response has the invite token. The invite
-	//  expires after 48 hours. When an unexpired invite for the email exists, the
-	//  API sends that invite again: its token, role, and expiry do not change. On
-	//  a plan that allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Invites a person to a workspace by email, with a role. The API sends an
+	//  email with the invite link, and the response has the invite token. The
+	//  invite expires after 48 hours. When an unexpired invite for the email
+	//  exists, the API sends that invite again: its token, role, and expiry do not
+	//  change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+	//  `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -17386,12 +17428,13 @@ type ClientInterface interface {
 
 	// WorkspaceServiceUpdateMemberWithBody UpdateMember
 	//
-	// Changes the workspace role of a member. The API also changes the role of the
-	//  user on every project in the workspace where `isPrivate` is `false`. The
-	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
-	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-	//  their own role: that returns `PermissionDenied`.
+	// Changes the workspace role of a member. The API also changes the role of
+	//  the user on every project in the workspace where `isPrivate` is `false`.
+	//  The projects where `isPrivate` is `true` keep their roles. A user who is
+	//  not a member returns `NotFound`. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. A caller cannot change their own role: that returns
+	//  `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -17400,12 +17443,13 @@ type ClientInterface interface {
 
 	// WorkspaceServiceUpdateMember UpdateMember
 	//
-	// Changes the workspace role of a member. The API also changes the role of the
-	//  user on every project in the workspace where `isPrivate` is `false`. The
-	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
-	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-	//  their own role: that returns `PermissionDenied`.
+	// Changes the workspace role of a member. The API also changes the role of
+	//  the user on every project in the workspace where `isPrivate` is `false`.
+	//  The projects where `isPrivate` is `true` keep their roles. A user who is
+	//  not a member returns `NotFound`. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. A caller cannot change their own role: that returns
+	//  `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -17424,8 +17468,8 @@ type ClientInterface interface {
 	//
 	// Creates a project in a workspace. Send the project as the request body. The
 	//  rules and errors of `ProjectService.CreateProject` apply. You become a
-	//  member of the project with the admin role (`3`), and the API creates an API
-	//  key that you own. When `isPrivate` is `false`, every member of the
+	//  member of the project with the `ROLE_ADMIN` role, and the API creates an
+	//  API key that you own. When `isPrivate` is `false`, every member of the
 	//  workspace becomes a member of the project, with their workspace role. The
 	//  call is not idempotent: when `subdomain` is empty, a retry creates a second
 	//  project.
@@ -17439,8 +17483,8 @@ type ClientInterface interface {
 	//
 	// Creates a project in a workspace. Send the project as the request body. The
 	//  rules and errors of `ProjectService.CreateProject` apply. You become a
-	//  member of the project with the admin role (`3`), and the API creates an API
-	//  key that you own. When `isPrivate` is `false`, every member of the
+	//  member of the project with the `ROLE_ADMIN` role, and the API creates an
+	//  API key that you own. When `isPrivate` is `false`, every member of the
 	//  workspace becomes a member of the project, with their workspace role. The
 	//  call is not idempotent: when `subdomain` is empty, a retry creates a second
 	//  project.
@@ -17568,17 +17612,17 @@ func (c *Client) ProjectServiceListProjects(ctx context.Context, params *Project
 
 // ProjectServiceCreateProjectWithBody CreateProject
 //
-// Creates a project. You become a member of the project with the admin role
+// Creates a project. You become a member of the project with the `ROLE_ADMIN`
 //
-//	(`3`), and the API creates an API key that you own. When `workspaceId` is
+//	role, and the API creates an API key that you own. When `workspaceId` is
 //	empty, the API also creates a workspace with the same name as the project,
 //	and you are its only member. When `isPrivate` is `false` and you set
-//	`workspaceId`, every member of the workspace becomes a member of the project,
-//	with their workspace role. A `subdomain` that another project uses returns
-//	`AlreadyExists`. When you reach the limit of free projects that you can
-//	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. When you sign in only by email link and have never
-//	created a project, LiveKit Cloud can ask you to check a card on the
+//	`workspaceId`, every member of the workspace becomes a member of the
+//	project, with their workspace role. A `subdomain` that another project uses
+//	returns `AlreadyExists`. When you reach the limit of free projects that you
+//	can create, or the project limit of the workspace plan, the request fails
+//	with `FailedPrecondition`. When you sign in only by email link and have
+//	never created a project, LiveKit Cloud can ask you to check a card on the
 //	dashboard before your first free project. The request then fails with
 //	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 //	idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -17600,17 +17644,17 @@ func (c *Client) ProjectServiceCreateProjectWithBody(ctx context.Context, conten
 
 // ProjectServiceCreateProject CreateProject
 //
-// Creates a project. You become a member of the project with the admin role
+// Creates a project. You become a member of the project with the `ROLE_ADMIN`
 //
-//	(`3`), and the API creates an API key that you own. When `workspaceId` is
+//	role, and the API creates an API key that you own. When `workspaceId` is
 //	empty, the API also creates a workspace with the same name as the project,
 //	and you are its only member. When `isPrivate` is `false` and you set
-//	`workspaceId`, every member of the workspace becomes a member of the project,
-//	with their workspace role. A `subdomain` that another project uses returns
-//	`AlreadyExists`. When you reach the limit of free projects that you can
-//	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. When you sign in only by email link and have never
-//	created a project, LiveKit Cloud can ask you to check a card on the
+//	`workspaceId`, every member of the workspace becomes a member of the
+//	project, with their workspace role. A `subdomain` that another project uses
+//	returns `AlreadyExists`. When you reach the limit of free projects that you
+//	can create, or the project limit of the workspace plan, the request fails
+//	with `FailedPrecondition`. When you sign in only by email link and have
+//	never created a project, LiveKit Cloud can ask you to check a card on the
 //	dashboard before your first free project. The request then fails with
 //	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 //	idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -17675,12 +17719,11 @@ func (c *Client) ProjectServiceGetProject(ctx context.Context, projectId string,
 //
 //	that you do not set keeps its value. When you change `isPrivate` from
 //	`false` to `true`, the API removes every member of the project except you
-//	and the users in `members`, and you get the admin role (`3`). When you
+//	and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 //	change `isPrivate` from `true` to `false`, every member of the workspace
 //	becomes a member of the project, with their workspace role. A user in
-//	`members` who is not a member of the workspace
-//	returns `NotFound`. A `subdomain` that another project uses returns
-//	`AlreadyExists`.
+//	`members` who is not a member of the workspace returns `NotFound`. A
+//	`subdomain` that another project uses returns `AlreadyExists`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17703,12 +17746,11 @@ func (c *Client) ProjectServiceUpdateProjectWithBody(ctx context.Context, projec
 //
 //	that you do not set keeps its value. When you change `isPrivate` from
 //	`false` to `true`, the API removes every member of the project except you
-//	and the users in `members`, and you get the admin role (`3`). When you
+//	and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 //	change `isPrivate` from `true` to `false`, every member of the workspace
 //	becomes a member of the project, with their workspace role. A user in
-//	`members` who is not a member of the workspace
-//	returns `NotFound`. A `subdomain` that another project uses returns
-//	`AlreadyExists`.
+//	`members` who is not a member of the workspace returns `NotFound`. A
+//	`subdomain` that another project uses returns `AlreadyExists`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19325,7 +19367,8 @@ func (c *Client) ProjectServiceListInvites(ctx context.Context, projectId string
 //	expires after 48 hours. When an invite for the email exists, the API
 //	replaces its role, token, and expiry, and the earlier link stops working. A
 //	retry replaces the invite and sends a new email. On a plan that allows only
-//	the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+//	the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19350,7 +19393,8 @@ func (c *Client) ProjectServiceInviteMemberWithBody(ctx context.Context, project
 //	expires after 48 hours. When an invite for the email exists, the API
 //	replaces its role, token, and expiry, and the earlier link stops working. A
 //	retry replaces the invite and sends a new email. On a plan that allows only
-//	the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+//	the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19390,12 +19434,12 @@ func (c *Client) ProjectServiceDeleteInvite(ctx context.Context, projectId strin
 
 // ProjectServiceUpdateInviteWithBody UpdateInvite
 //
-// Changes the role of a pending project invite. The token and the expiry do not
+// Changes the role of a pending project invite. The token and the expiry do
 //
-//	change, and the API sends no email. An invite that does not exist returns
-//	`NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-//	allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	not change, and the API sends no email. An invite that does not exist
+//	returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+//	plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+//	`ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19414,12 +19458,12 @@ func (c *Client) ProjectServiceUpdateInviteWithBody(ctx context.Context, project
 
 // ProjectServiceUpdateInvite UpdateInvite
 //
-// Changes the role of a pending project invite. The token and the expiry do not
+// Changes the role of a pending project invite. The token and the expiry do
 //
-//	change, and the API sends no email. An invite that does not exist returns
-//	`NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-//	allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	not change, and the API sends no email. An invite that does not exist
+//	returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+//	plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+//	`ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19653,16 +19697,16 @@ func (c *Client) ProjectServiceGetMember(ctx context.Context, projectId string, 
 
 // ProjectServiceUpdateMemberWithBody UpdateMember
 //
-// Changes the role of a member of a project. When `isPrivate` is `false` on the
+// Changes the role of a member of a project. When `isPrivate` is `false` on
 //
-//	project, the role is the workspace role of the user: the API changes it on
-//	the workspace and on every project in the workspace where `isPrivate` is
+//	the project, the role is the workspace role of the user: the API changes it
+//	on the workspace and on every project in the workspace where `isPrivate` is
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
-//	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-//	project without an admin returns `FailedPrecondition`. A caller cannot
-//	change their own role: that returns `PermissionDenied`.
+//	returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+//	roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+//	that leaves the project without an admin returns `FailedPrecondition`. A
+//	caller cannot change their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19681,16 +19725,16 @@ func (c *Client) ProjectServiceUpdateMemberWithBody(ctx context.Context, project
 
 // ProjectServiceUpdateMember UpdateMember
 //
-// Changes the role of a member of a project. When `isPrivate` is `false` on the
+// Changes the role of a member of a project. When `isPrivate` is `false` on
 //
-//	project, the role is the workspace role of the user: the API changes it on
-//	the workspace and on every project in the workspace where `isPrivate` is
+//	the project, the role is the workspace role of the user: the API changes it
+//	on the workspace and on every project in the workspace where `isPrivate` is
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
-//	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-//	project without an admin returns `FailedPrecondition`. A caller cannot
-//	change their own role: that returns `PermissionDenied`.
+//	returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+//	roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+//	that leaves the project without an admin returns `FailedPrecondition`. A
+//	caller cannot change their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19715,9 +19759,10 @@ func (c *Client) ProjectServiceUpdateMember(ctx context.Context, projectId strin
 //	role, so a retry gives the same result. The API sends an email to each user
 //	that it adds, except you. A project where `isPrivate` is `false` returns
 //	`InvalidArgument`. A user who is not a member of the workspace returns
-//	`NotFound`, and the API adds no one. On a plan that allows only the admin
-//	role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-//	lists the members in no specific order. An empty `userIds` changes nothing.
+//	`NotFound`, and the API adds no one. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. The response lists the members in no specific order.
+//	An empty `userIds` changes nothing.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19742,9 +19787,10 @@ func (c *Client) ProjectServiceAddWorkspaceMembersToProjectWithBody(ctx context.
 //	role, so a retry gives the same result. The API sends an email to each user
 //	that it adds, except you. A project where `isPrivate` is `false` returns
 //	`InvalidArgument`. A user who is not a member of the workspace returns
-//	`NotFound`, and the API adds no one. On a plan that allows only the admin
-//	role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-//	lists the members in no specific order. An empty `userIds` changes nothing.
+//	`NotFound`, and the API adds no one. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. The response lists the members in no specific order.
+//	An empty `userIds` changes nothing.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -21805,10 +21851,10 @@ func (c *Client) WorkspaceServiceListWorkspaces(ctx context.Context, params *Wor
 
 // WorkspaceServiceCreateWorkspaceWithBody CreateWorkspace
 //
-// Creates a workspace. You become its only member, with the admin role (`3`).
+// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
 //
-//	The workspace has no projects: to add one, call `CreateProject`. An empty
-//	`name` returns `InvalidArgument`. The call is not idempotent: a retry
+//	role. The workspace has no projects: to add one, call `CreateProject`. An
+//	empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 //	creates a second workspace.
 //
 // Takes any type of body and a specified content type.
@@ -21828,10 +21874,10 @@ func (c *Client) WorkspaceServiceCreateWorkspaceWithBody(ctx context.Context, co
 
 // WorkspaceServiceCreateWorkspace CreateWorkspace
 //
-// Creates a workspace. You become its only member, with the admin role (`3`).
+// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
 //
-//	The workspace has no projects: to add one, call `CreateProject`. An empty
-//	`name` returns `InvalidArgument`. The call is not idempotent: a retry
+//	role. The workspace has no projects: to add one, call `CreateProject`. An
+//	empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 //	creates a second workspace.
 //
 // Takes a body of the `application/json` content type.
@@ -21949,13 +21995,13 @@ func (c *Client) WorkspaceServiceListInvites(ctx context.Context, workspaceId st
 
 // WorkspaceServiceCreateInviteWithBody CreateInvite
 //
-// Invites a person to a workspace by email, with a role. The API sends an email
+// Invites a person to a workspace by email, with a role. The API sends an
 //
-//	with the invite link, and the response has the invite token. The invite
-//	expires after 48 hours. When an unexpired invite for the email exists, the
-//	API sends that invite again: its token, role, and expiry do not change. On
-//	a plan that allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	email with the invite link, and the response has the invite token. The
+//	invite expires after 48 hours. When an unexpired invite for the email
+//	exists, the API sends that invite again: its token, role, and expiry do not
+//	change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+//	`ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -21974,13 +22020,13 @@ func (c *Client) WorkspaceServiceCreateInviteWithBody(ctx context.Context, works
 
 // WorkspaceServiceCreateInvite CreateInvite
 //
-// Invites a person to a workspace by email, with a role. The API sends an email
+// Invites a person to a workspace by email, with a role. The API sends an
 //
-//	with the invite link, and the response has the invite token. The invite
-//	expires after 48 hours. When an unexpired invite for the email exists, the
-//	API sends that invite again: its token, role, and expiry do not change. On
-//	a plan that allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	email with the invite link, and the response has the invite token. The
+//	invite expires after 48 hours. When an unexpired invite for the email
+//	exists, the API sends that invite again: its token, role, and expiry do not
+//	change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+//	`ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -22078,13 +22124,14 @@ func (c *Client) WorkspaceServiceGetMember(ctx context.Context, workspaceId stri
 
 // WorkspaceServiceUpdateMemberWithBody UpdateMember
 //
-// Changes the workspace role of a member. The API also changes the role of the
+// Changes the workspace role of a member. The API also changes the role of
 //
-//	user on every project in the workspace where `isPrivate` is `false`. The
-//	projects where `isPrivate` is `true` keep their roles. A user who is not a
-//	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-//	their own role: that returns `PermissionDenied`.
+//	the user on every project in the workspace where `isPrivate` is `false`.
+//	The projects where `isPrivate` is `true` keep their roles. A user who is
+//	not a member returns `NotFound`. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. A caller cannot change their own role: that returns
+//	`PermissionDenied`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -22103,13 +22150,14 @@ func (c *Client) WorkspaceServiceUpdateMemberWithBody(ctx context.Context, works
 
 // WorkspaceServiceUpdateMember UpdateMember
 //
-// Changes the workspace role of a member. The API also changes the role of the
+// Changes the workspace role of a member. The API also changes the role of
 //
-//	user on every project in the workspace where `isPrivate` is `false`. The
-//	projects where `isPrivate` is `true` keep their roles. A user who is not a
-//	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-//	their own role: that returns `PermissionDenied`.
+//	the user on every project in the workspace where `isPrivate` is `false`.
+//	The projects where `isPrivate` is `true` keep their roles. A user who is
+//	not a member returns `NotFound`. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. A caller cannot change their own role: that returns
+//	`PermissionDenied`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -22150,8 +22198,8 @@ func (c *Client) WorkspaceServiceListProjects(ctx context.Context, workspaceId s
 // Creates a project in a workspace. Send the project as the request body. The
 //
 //	rules and errors of `ProjectService.CreateProject` apply. You become a
-//	member of the project with the admin role (`3`), and the API creates an API
-//	key that you own. When `isPrivate` is `false`, every member of the
+//	member of the project with the `ROLE_ADMIN` role, and the API creates an
+//	API key that you own. When `isPrivate` is `false`, every member of the
 //	workspace becomes a member of the project, with their workspace role. The
 //	call is not idempotent: when `subdomain` is empty, a retry creates a second
 //	project.
@@ -22176,8 +22224,8 @@ func (c *Client) WorkspaceServiceCreateProjectWithBody(ctx context.Context, work
 // Creates a project in a workspace. Send the project as the request body. The
 //
 //	rules and errors of `ProjectService.CreateProject` apply. You become a
-//	member of the project with the admin role (`3`), and the API creates an API
-//	key that you own. When `isPrivate` is `false`, every member of the
+//	member of the project with the `ROLE_ADMIN` role, and the API creates an
+//	API key that you own. When `isPrivate` is `false`, every member of the
 //	workspace becomes a member of the project, with their workspace role. The
 //	call is not idempotent: when `subdomain` is empty, a retry creates a second
 //	project.
@@ -31453,16 +31501,16 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceCreateProjectWithBodyWithResponse CreateProject
 	//
-	// Creates a project. You become a member of the project with the admin role
-	//  (`3`), and the API creates an API key that you own. When `workspaceId` is
+	// Creates a project. You become a member of the project with the `ROLE_ADMIN`
+	//  role, and the API creates an API key that you own. When `workspaceId` is
 	//  empty, the API also creates a workspace with the same name as the project,
 	//  and you are its only member. When `isPrivate` is `false` and you set
-	//  `workspaceId`, every member of the workspace becomes a member of the project,
-	//  with their workspace role. A `subdomain` that another project uses returns
-	//  `AlreadyExists`. When you reach the limit of free projects that you can
-	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. When you sign in only by email link and have never
-	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  `workspaceId`, every member of the workspace becomes a member of the
+	//  project, with their workspace role. A `subdomain` that another project uses
+	//  returns `AlreadyExists`. When you reach the limit of free projects that you
+	//  can create, or the project limit of the workspace plan, the request fails
+	//  with `FailedPrecondition`. When you sign in only by email link and have
+	//  never created a project, LiveKit Cloud can ask you to check a card on the
 	//  dashboard before your first free project. The request then fails with
 	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 	//  idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -31474,16 +31522,16 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceCreateProjectWithResponse CreateProject
 	//
-	// Creates a project. You become a member of the project with the admin role
-	//  (`3`), and the API creates an API key that you own. When `workspaceId` is
+	// Creates a project. You become a member of the project with the `ROLE_ADMIN`
+	//  role, and the API creates an API key that you own. When `workspaceId` is
 	//  empty, the API also creates a workspace with the same name as the project,
 	//  and you are its only member. When `isPrivate` is `false` and you set
-	//  `workspaceId`, every member of the workspace becomes a member of the project,
-	//  with their workspace role. A `subdomain` that another project uses returns
-	//  `AlreadyExists`. When you reach the limit of free projects that you can
-	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. When you sign in only by email link and have never
-	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  `workspaceId`, every member of the workspace becomes a member of the
+	//  project, with their workspace role. A `subdomain` that another project uses
+	//  returns `AlreadyExists`. When you reach the limit of free projects that you
+	//  can create, or the project limit of the workspace plan, the request fails
+	//  with `FailedPrecondition`. When you sign in only by email link and have
+	//  never created a project, LiveKit Cloud can ask you to check a card on the
 	//  dashboard before your first free project. The request then fails with
 	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 	//  idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -31519,12 +31567,11 @@ type ClientWithResponsesInterface interface {
 	// Updates the settings of a project, and returns the updated project. A field
 	//  that you do not set keeps its value. When you change `isPrivate` from
 	//  `false` to `true`, the API removes every member of the project except you
-	//  and the users in `members`, and you get the admin role (`3`). When you
+	//  and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 	//  change `isPrivate` from `true` to `false`, every member of the workspace
 	//  becomes a member of the project, with their workspace role. A user in
-	//  `members` who is not a member of the workspace
-	//  returns `NotFound`. A `subdomain` that another project uses returns
-	//  `AlreadyExists`.
+	//  `members` who is not a member of the workspace returns `NotFound`. A
+	//  `subdomain` that another project uses returns `AlreadyExists`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31536,12 +31583,11 @@ type ClientWithResponsesInterface interface {
 	// Updates the settings of a project, and returns the updated project. A field
 	//  that you do not set keeps its value. When you change `isPrivate` from
 	//  `false` to `true`, the API removes every member of the project except you
-	//  and the users in `members`, and you get the admin role (`3`). When you
+	//  and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 	//  change `isPrivate` from `true` to `false`, every member of the workspace
 	//  becomes a member of the project, with their workspace role. A user in
-	//  `members` who is not a member of the workspace
-	//  returns `NotFound`. A `subdomain` that another project uses returns
-	//  `AlreadyExists`.
+	//  `members` who is not a member of the workspace returns `NotFound`. A
+	//  `subdomain` that another project uses returns `AlreadyExists`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32489,7 +32535,8 @@ type ClientWithResponsesInterface interface {
 	//  expires after 48 hours. When an invite for the email exists, the API
 	//  replaces its role, token, and expiry, and the earlier link stops working. A
 	//  retry replaces the invite and sends a new email. On a plan that allows only
-	//  the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+	//  the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32503,7 +32550,8 @@ type ClientWithResponsesInterface interface {
 	//  expires after 48 hours. When an invite for the email exists, the API
 	//  replaces its role, token, and expiry, and the earlier link stops working. A
 	//  retry replaces the invite and sends a new email. On a plan that allows only
-	//  the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+	//  the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32524,11 +32572,11 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceUpdateInviteWithBodyWithResponse UpdateInvite
 	//
-	// Changes the role of a pending project invite. The token and the expiry do not
-	//  change, and the API sends no email. An invite that does not exist returns
-	//  `NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-	//  allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Changes the role of a pending project invite. The token and the expiry do
+	//  not change, and the API sends no email. An invite that does not exist
+	//  returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+	//  plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+	//  `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32537,11 +32585,11 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceUpdateInviteWithResponse UpdateInvite
 	//
-	// Changes the role of a pending project invite. The token and the expiry do not
-	//  change, and the API sends no email. An invite that does not exist returns
-	//  `NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-	//  allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Changes the role of a pending project invite. The token and the expiry do
+	//  not change, and the API sends no email. An invite that does not exist
+	//  returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+	//  plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+	//  `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32679,15 +32727,15 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceUpdateMemberWithBodyWithResponse UpdateMember
 	//
-	// Changes the role of a member of a project. When `isPrivate` is `false` on the
-	//  project, the role is the workspace role of the user: the API changes it on
-	//  the workspace and on every project in the workspace where `isPrivate` is
+	// Changes the role of a member of a project. When `isPrivate` is `false` on
+	//  the project, the role is the workspace role of the user: the API changes it
+	//  on the workspace and on every project in the workspace where `isPrivate` is
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
-	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-	//  project without an admin returns `FailedPrecondition`. A caller cannot
-	//  change their own role: that returns `PermissionDenied`.
+	//  returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+	//  roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+	//  that leaves the project without an admin returns `FailedPrecondition`. A
+	//  caller cannot change their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32696,15 +32744,15 @@ type ClientWithResponsesInterface interface {
 
 	// ProjectServiceUpdateMemberWithResponse UpdateMember
 	//
-	// Changes the role of a member of a project. When `isPrivate` is `false` on the
-	//  project, the role is the workspace role of the user: the API changes it on
-	//  the workspace and on every project in the workspace where `isPrivate` is
+	// Changes the role of a member of a project. When `isPrivate` is `false` on
+	//  the project, the role is the workspace role of the user: the API changes it
+	//  on the workspace and on every project in the workspace where `isPrivate` is
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
-	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-	//  project without an admin returns `FailedPrecondition`. A caller cannot
-	//  change their own role: that returns `PermissionDenied`.
+	//  returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+	//  roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+	//  that leaves the project without an admin returns `FailedPrecondition`. A
+	//  caller cannot change their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32718,9 +32766,10 @@ type ClientWithResponsesInterface interface {
 	//  role, so a retry gives the same result. The API sends an email to each user
 	//  that it adds, except you. A project where `isPrivate` is `false` returns
 	//  `InvalidArgument`. A user who is not a member of the workspace returns
-	//  `NotFound`, and the API adds no one. On a plan that allows only the admin
-	//  role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-	//  lists the members in no specific order. An empty `userIds` changes nothing.
+	//  `NotFound`, and the API adds no one. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. The response lists the members in no specific order.
+	//  An empty `userIds` changes nothing.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32734,9 +32783,10 @@ type ClientWithResponsesInterface interface {
 	//  role, so a retry gives the same result. The API sends an email to each user
 	//  that it adds, except you. A project where `isPrivate` is `false` returns
 	//  `InvalidArgument`. A user who is not a member of the workspace returns
-	//  `NotFound`, and the API adds no one. On a plan that allows only the admin
-	//  role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-	//  lists the members in no specific order. An empty `userIds` changes nothing.
+	//  `NotFound`, and the API adds no one. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. The response lists the members in no specific order.
+	//  An empty `userIds` changes nothing.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33899,9 +33949,9 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceCreateWorkspaceWithBodyWithResponse CreateWorkspace
 	//
-	// Creates a workspace. You become its only member, with the admin role (`3`).
-	//  The workspace has no projects: to add one, call `CreateProject`. An empty
-	//  `name` returns `InvalidArgument`. The call is not idempotent: a retry
+	// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
+	//  role. The workspace has no projects: to add one, call `CreateProject`. An
+	//  empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 	//  creates a second workspace.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -33911,9 +33961,9 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceCreateWorkspaceWithResponse CreateWorkspace
 	//
-	// Creates a workspace. You become its only member, with the admin role (`3`).
-	//  The workspace has no projects: to add one, call `CreateProject`. An empty
-	//  `name` returns `InvalidArgument`. The call is not idempotent: a retry
+	// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
+	//  role. The workspace has no projects: to add one, call `CreateProject`. An
+	//  empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 	//  creates a second workspace.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -33973,12 +34023,12 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceCreateInviteWithBodyWithResponse CreateInvite
 	//
-	// Invites a person to a workspace by email, with a role. The API sends an email
-	//  with the invite link, and the response has the invite token. The invite
-	//  expires after 48 hours. When an unexpired invite for the email exists, the
-	//  API sends that invite again: its token, role, and expiry do not change. On
-	//  a plan that allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Invites a person to a workspace by email, with a role. The API sends an
+	//  email with the invite link, and the response has the invite token. The
+	//  invite expires after 48 hours. When an unexpired invite for the email
+	//  exists, the API sends that invite again: its token, role, and expiry do not
+	//  change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+	//  `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33987,12 +34037,12 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceCreateInviteWithResponse CreateInvite
 	//
-	// Invites a person to a workspace by email, with a role. The API sends an email
-	//  with the invite link, and the response has the invite token. The invite
-	//  expires after 48 hours. When an unexpired invite for the email exists, the
-	//  API sends that invite again: its token, role, and expiry do not change. On
-	//  a plan that allows only the admin role (`3`), the roles `1` and `2` return
-	//  `FailedPrecondition`.
+	// Invites a person to a workspace by email, with a role. The API sends an
+	//  email with the invite link, and the response has the invite token. The
+	//  invite expires after 48 hours. When an unexpired invite for the email
+	//  exists, the API sends that invite again: its token, role, and expiry do not
+	//  change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+	//  `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -34045,12 +34095,13 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceUpdateMemberWithBodyWithResponse UpdateMember
 	//
-	// Changes the workspace role of a member. The API also changes the role of the
-	//  user on every project in the workspace where `isPrivate` is `false`. The
-	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
-	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-	//  their own role: that returns `PermissionDenied`.
+	// Changes the workspace role of a member. The API also changes the role of
+	//  the user on every project in the workspace where `isPrivate` is `false`.
+	//  The projects where `isPrivate` is `true` keep their roles. A user who is
+	//  not a member returns `NotFound`. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. A caller cannot change their own role: that returns
+	//  `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -34059,12 +34110,13 @@ type ClientWithResponsesInterface interface {
 
 	// WorkspaceServiceUpdateMemberWithResponse UpdateMember
 	//
-	// Changes the workspace role of a member. The API also changes the role of the
-	//  user on every project in the workspace where `isPrivate` is `false`. The
-	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
-	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-	//  their own role: that returns `PermissionDenied`.
+	// Changes the workspace role of a member. The API also changes the role of
+	//  the user on every project in the workspace where `isPrivate` is `false`.
+	//  The projects where `isPrivate` is `true` keep their roles. A user who is
+	//  not a member returns `NotFound`. On a plan that allows only the
+	//  `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+	//  `FailedPrecondition`. A caller cannot change their own role: that returns
+	//  `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -34085,8 +34137,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Creates a project in a workspace. Send the project as the request body. The
 	//  rules and errors of `ProjectService.CreateProject` apply. You become a
-	//  member of the project with the admin role (`3`), and the API creates an API
-	//  key that you own. When `isPrivate` is `false`, every member of the
+	//  member of the project with the `ROLE_ADMIN` role, and the API creates an
+	//  API key that you own. When `isPrivate` is `false`, every member of the
 	//  workspace becomes a member of the project, with their workspace role. The
 	//  call is not idempotent: when `subdomain` is empty, a retry creates a second
 	//  project.
@@ -34100,8 +34152,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Creates a project in a workspace. Send the project as the request body. The
 	//  rules and errors of `ProjectService.CreateProject` apply. You become a
-	//  member of the project with the admin role (`3`), and the API creates an API
-	//  key that you own. When `isPrivate` is `false`, every member of the
+	//  member of the project with the `ROLE_ADMIN` role, and the API creates an
+	//  API key that you own. When `isPrivate` is `false`, every member of the
 	//  workspace becomes a member of the project, with their workspace role. The
 	//  call is not idempotent: when `subdomain` is empty, a retry creates a second
 	//  project.
@@ -41277,17 +41329,17 @@ func (c *ClientWithResponses) ProjectServiceListProjectsWithResponse(ctx context
 
 // ProjectServiceCreateProjectWithBodyWithResponse CreateProject
 //
-// Creates a project. You become a member of the project with the admin role
+// Creates a project. You become a member of the project with the `ROLE_ADMIN`
 //
-//	(`3`), and the API creates an API key that you own. When `workspaceId` is
+//	role, and the API creates an API key that you own. When `workspaceId` is
 //	empty, the API also creates a workspace with the same name as the project,
 //	and you are its only member. When `isPrivate` is `false` and you set
-//	`workspaceId`, every member of the workspace becomes a member of the project,
-//	with their workspace role. A `subdomain` that another project uses returns
-//	`AlreadyExists`. When you reach the limit of free projects that you can
-//	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. When you sign in only by email link and have never
-//	created a project, LiveKit Cloud can ask you to check a card on the
+//	`workspaceId`, every member of the workspace becomes a member of the
+//	project, with their workspace role. A `subdomain` that another project uses
+//	returns `AlreadyExists`. When you reach the limit of free projects that you
+//	can create, or the project limit of the workspace plan, the request fails
+//	with `FailedPrecondition`. When you sign in only by email link and have
+//	never created a project, LiveKit Cloud can ask you to check a card on the
 //	dashboard before your first free project. The request then fails with
 //	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 //	idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -41305,17 +41357,17 @@ func (c *ClientWithResponses) ProjectServiceCreateProjectWithBodyWithResponse(ct
 
 // ProjectServiceCreateProjectWithResponse CreateProject
 //
-// Creates a project. You become a member of the project with the admin role
+// Creates a project. You become a member of the project with the `ROLE_ADMIN`
 //
-//	(`3`), and the API creates an API key that you own. When `workspaceId` is
+//	role, and the API creates an API key that you own. When `workspaceId` is
 //	empty, the API also creates a workspace with the same name as the project,
 //	and you are its only member. When `isPrivate` is `false` and you set
-//	`workspaceId`, every member of the workspace becomes a member of the project,
-//	with their workspace role. A `subdomain` that another project uses returns
-//	`AlreadyExists`. When you reach the limit of free projects that you can
-//	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. When you sign in only by email link and have never
-//	created a project, LiveKit Cloud can ask you to check a card on the
+//	`workspaceId`, every member of the workspace becomes a member of the
+//	project, with their workspace role. A `subdomain` that another project uses
+//	returns `AlreadyExists`. When you reach the limit of free projects that you
+//	can create, or the project limit of the workspace plan, the request fails
+//	with `FailedPrecondition`. When you sign in only by email link and have
+//	never created a project, LiveKit Cloud can ask you to check a card on the
 //	dashboard before your first free project. The request then fails with
 //	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
 //	idempotent: when `subdomain` is empty, a retry creates a second project.
@@ -41372,12 +41424,11 @@ func (c *ClientWithResponses) ProjectServiceGetProjectWithResponse(ctx context.C
 //
 //	that you do not set keeps its value. When you change `isPrivate` from
 //	`false` to `true`, the API removes every member of the project except you
-//	and the users in `members`, and you get the admin role (`3`). When you
+//	and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 //	change `isPrivate` from `true` to `false`, every member of the workspace
 //	becomes a member of the project, with their workspace role. A user in
-//	`members` who is not a member of the workspace
-//	returns `NotFound`. A `subdomain` that another project uses returns
-//	`AlreadyExists`.
+//	`members` who is not a member of the workspace returns `NotFound`. A
+//	`subdomain` that another project uses returns `AlreadyExists`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -41396,12 +41447,11 @@ func (c *ClientWithResponses) ProjectServiceUpdateProjectWithBodyWithResponse(ct
 //
 //	that you do not set keeps its value. When you change `isPrivate` from
 //	`false` to `true`, the API removes every member of the project except you
-//	and the users in `members`, and you get the admin role (`3`). When you
+//	and the users in `members`, and you get the `ROLE_ADMIN` role. When you
 //	change `isPrivate` from `true` to `false`, every member of the workspace
 //	becomes a member of the project, with their workspace role. A user in
-//	`members` who is not a member of the workspace
-//	returns `NotFound`. A `subdomain` that another project uses returns
-//	`AlreadyExists`.
+//	`members` who is not a member of the workspace returns `NotFound`. A
+//	`subdomain` that another project uses returns `AlreadyExists`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42816,7 +42866,8 @@ func (c *ClientWithResponses) ProjectServiceListInvitesWithResponse(ctx context.
 //	expires after 48 hours. When an invite for the email exists, the API
 //	replaces its role, token, and expiry, and the earlier link stops working. A
 //	retry replaces the invite and sends a new email. On a plan that allows only
-//	the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+//	the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42837,7 +42888,8 @@ func (c *ClientWithResponses) ProjectServiceInviteMemberWithBodyWithResponse(ctx
 //	expires after 48 hours. When an invite for the email exists, the API
 //	replaces its role, token, and expiry, and the earlier link stops working. A
 //	retry replaces the invite and sends a new email. On a plan that allows only
-//	the admin role (`3`), the roles `1` and `2` return `FailedPrecondition`.
+//	the `ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42871,12 +42923,12 @@ func (c *ClientWithResponses) ProjectServiceDeleteInviteWithResponse(ctx context
 
 // ProjectServiceUpdateInviteWithBodyWithResponse UpdateInvite
 //
-// Changes the role of a pending project invite. The token and the expiry do not
+// Changes the role of a pending project invite. The token and the expiry do
 //
-//	change, and the API sends no email. An invite that does not exist returns
-//	`NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-//	allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	not change, and the API sends no email. An invite that does not exist
+//	returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+//	plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+//	`ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42891,12 +42943,12 @@ func (c *ClientWithResponses) ProjectServiceUpdateInviteWithBodyWithResponse(ctx
 
 // ProjectServiceUpdateInviteWithResponse UpdateInvite
 //
-// Changes the role of a pending project invite. The token and the expiry do not
+// Changes the role of a pending project invite. The token and the expiry do
 //
-//	change, and the API sends no email. An invite that does not exist returns
-//	`NotFound`. An expired invite returns `FailedPrecondition`. On a plan that
-//	allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	not change, and the API sends no email. An invite that does not exist
+//	returns `NotFound`. An expired invite returns `FailedPrecondition`. On a
+//	plan that allows only the `ROLE_ADMIN` role, the roles `ROLE_READ` and
+//	`ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43104,16 +43156,16 @@ func (c *ClientWithResponses) ProjectServiceGetMemberWithResponse(ctx context.Co
 
 // ProjectServiceUpdateMemberWithBodyWithResponse UpdateMember
 //
-// Changes the role of a member of a project. When `isPrivate` is `false` on the
+// Changes the role of a member of a project. When `isPrivate` is `false` on
 //
-//	project, the role is the workspace role of the user: the API changes it on
-//	the workspace and on every project in the workspace where `isPrivate` is
+//	the project, the role is the workspace role of the user: the API changes it
+//	on the workspace and on every project in the workspace where `isPrivate` is
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
-//	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-//	project without an admin returns `FailedPrecondition`. A caller cannot
-//	change their own role: that returns `PermissionDenied`.
+//	returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+//	roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+//	that leaves the project without an admin returns `FailedPrecondition`. A
+//	caller cannot change their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43128,16 +43180,16 @@ func (c *ClientWithResponses) ProjectServiceUpdateMemberWithBodyWithResponse(ctx
 
 // ProjectServiceUpdateMemberWithResponse UpdateMember
 //
-// Changes the role of a member of a project. When `isPrivate` is `false` on the
+// Changes the role of a member of a project. When `isPrivate` is `false` on
 //
-//	project, the role is the workspace role of the user: the API changes it on
-//	the workspace and on every project in the workspace where `isPrivate` is
+//	the project, the role is the workspace role of the user: the API changes it
+//	on the workspace and on every project in the workspace where `isPrivate` is
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
-//	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
-//	project without an admin returns `FailedPrecondition`. A caller cannot
-//	change their own role: that returns `PermissionDenied`.
+//	returns `NotFound`. On a plan that allows only the `ROLE_ADMIN` role, the
+//	roles `ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`. A change
+//	that leaves the project without an admin returns `FailedPrecondition`. A
+//	caller cannot change their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43158,9 +43210,10 @@ func (c *ClientWithResponses) ProjectServiceUpdateMemberWithResponse(ctx context
 //	role, so a retry gives the same result. The API sends an email to each user
 //	that it adds, except you. A project where `isPrivate` is `false` returns
 //	`InvalidArgument`. A user who is not a member of the workspace returns
-//	`NotFound`, and the API adds no one. On a plan that allows only the admin
-//	role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-//	lists the members in no specific order. An empty `userIds` changes nothing.
+//	`NotFound`, and the API adds no one. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. The response lists the members in no specific order.
+//	An empty `userIds` changes nothing.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43181,9 +43234,10 @@ func (c *ClientWithResponses) ProjectServiceAddWorkspaceMembersToProjectWithBody
 //	role, so a retry gives the same result. The API sends an email to each user
 //	that it adds, except you. A project where `isPrivate` is `false` returns
 //	`InvalidArgument`. A user who is not a member of the workspace returns
-//	`NotFound`, and the API adds no one. On a plan that allows only the admin
-//	role (`3`), the roles `1` and `2` return `FailedPrecondition`. The response
-//	lists the members in no specific order. An empty `userIds` changes nothing.
+//	`NotFound`, and the API adds no one. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. The response lists the members in no specific order.
+//	An empty `userIds` changes nothing.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -44974,10 +45028,10 @@ func (c *ClientWithResponses) WorkspaceServiceListWorkspacesWithResponse(ctx con
 
 // WorkspaceServiceCreateWorkspaceWithBodyWithResponse CreateWorkspace
 //
-// Creates a workspace. You become its only member, with the admin role (`3`).
+// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
 //
-//	The workspace has no projects: to add one, call `CreateProject`. An empty
-//	`name` returns `InvalidArgument`. The call is not idempotent: a retry
+//	role. The workspace has no projects: to add one, call `CreateProject`. An
+//	empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 //	creates a second workspace.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -44993,10 +45047,10 @@ func (c *ClientWithResponses) WorkspaceServiceCreateWorkspaceWithBodyWithRespons
 
 // WorkspaceServiceCreateWorkspaceWithResponse CreateWorkspace
 //
-// Creates a workspace. You become its only member, with the admin role (`3`).
+// Creates a workspace. You become its only member, with the `ROLE_ADMIN`
 //
-//	The workspace has no projects: to add one, call `CreateProject`. An empty
-//	`name` returns `InvalidArgument`. The call is not idempotent: a retry
+//	role. The workspace has no projects: to add one, call `CreateProject`. An
+//	empty `name` returns `InvalidArgument`. The call is not idempotent: a retry
 //	creates a second workspace.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -45096,13 +45150,13 @@ func (c *ClientWithResponses) WorkspaceServiceListInvitesWithResponse(ctx contex
 
 // WorkspaceServiceCreateInviteWithBodyWithResponse CreateInvite
 //
-// Invites a person to a workspace by email, with a role. The API sends an email
+// Invites a person to a workspace by email, with a role. The API sends an
 //
-//	with the invite link, and the response has the invite token. The invite
-//	expires after 48 hours. When an unexpired invite for the email exists, the
-//	API sends that invite again: its token, role, and expiry do not change. On
-//	a plan that allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	email with the invite link, and the response has the invite token. The
+//	invite expires after 48 hours. When an unexpired invite for the email
+//	exists, the API sends that invite again: its token, role, and expiry do not
+//	change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+//	`ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45117,13 +45171,13 @@ func (c *ClientWithResponses) WorkspaceServiceCreateInviteWithBodyWithResponse(c
 
 // WorkspaceServiceCreateInviteWithResponse CreateInvite
 //
-// Invites a person to a workspace by email, with a role. The API sends an email
+// Invites a person to a workspace by email, with a role. The API sends an
 //
-//	with the invite link, and the response has the invite token. The invite
-//	expires after 48 hours. When an unexpired invite for the email exists, the
-//	API sends that invite again: its token, role, and expiry do not change. On
-//	a plan that allows only the admin role (`3`), the roles `1` and `2` return
-//	`FailedPrecondition`.
+//	email with the invite link, and the response has the invite token. The
+//	invite expires after 48 hours. When an unexpired invite for the email
+//	exists, the API sends that invite again: its token, role, and expiry do not
+//	change. On a plan that allows only the `ROLE_ADMIN` role, the roles
+//	`ROLE_READ` and `ROLE_WRITE` return `FailedPrecondition`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45209,13 +45263,14 @@ func (c *ClientWithResponses) WorkspaceServiceGetMemberWithResponse(ctx context.
 
 // WorkspaceServiceUpdateMemberWithBodyWithResponse UpdateMember
 //
-// Changes the workspace role of a member. The API also changes the role of the
+// Changes the workspace role of a member. The API also changes the role of
 //
-//	user on every project in the workspace where `isPrivate` is `false`. The
-//	projects where `isPrivate` is `true` keep their roles. A user who is not a
-//	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-//	their own role: that returns `PermissionDenied`.
+//	the user on every project in the workspace where `isPrivate` is `false`.
+//	The projects where `isPrivate` is `true` keep their roles. A user who is
+//	not a member returns `NotFound`. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. A caller cannot change their own role: that returns
+//	`PermissionDenied`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45230,13 +45285,14 @@ func (c *ClientWithResponses) WorkspaceServiceUpdateMemberWithBodyWithResponse(c
 
 // WorkspaceServiceUpdateMemberWithResponse UpdateMember
 //
-// Changes the workspace role of a member. The API also changes the role of the
+// Changes the workspace role of a member. The API also changes the role of
 //
-//	user on every project in the workspace where `isPrivate` is `false`. The
-//	projects where `isPrivate` is `true` keep their roles. A user who is not a
-//	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
-//	their own role: that returns `PermissionDenied`.
+//	the user on every project in the workspace where `isPrivate` is `false`.
+//	The projects where `isPrivate` is `true` keep their roles. A user who is
+//	not a member returns `NotFound`. On a plan that allows only the
+//	`ROLE_ADMIN` role, the roles `ROLE_READ` and `ROLE_WRITE` return
+//	`FailedPrecondition`. A caller cannot change their own role: that returns
+//	`PermissionDenied`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45271,8 +45327,8 @@ func (c *ClientWithResponses) WorkspaceServiceListProjectsWithResponse(ctx conte
 // Creates a project in a workspace. Send the project as the request body. The
 //
 //	rules and errors of `ProjectService.CreateProject` apply. You become a
-//	member of the project with the admin role (`3`), and the API creates an API
-//	key that you own. When `isPrivate` is `false`, every member of the
+//	member of the project with the `ROLE_ADMIN` role, and the API creates an
+//	API key that you own. When `isPrivate` is `false`, every member of the
 //	workspace becomes a member of the project, with their workspace role. The
 //	call is not idempotent: when `subdomain` is empty, a retry creates a second
 //	project.
@@ -45293,8 +45349,8 @@ func (c *ClientWithResponses) WorkspaceServiceCreateProjectWithBodyWithResponse(
 // Creates a project in a workspace. Send the project as the request body. The
 //
 //	rules and errors of `ProjectService.CreateProject` apply. You become a
-//	member of the project with the admin role (`3`), and the API creates an API
-//	key that you own. When `isPrivate` is `false`, every member of the
+//	member of the project with the `ROLE_ADMIN` role, and the API creates an
+//	API key that you own. When `isPrivate` is `false`, every member of the
 //	workspace becomes a member of the project, with their workspace role. The
 //	call is not idempotent: when `subdomain` is empty, a retry creates a second
 //	project.

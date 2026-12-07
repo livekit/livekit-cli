@@ -17,12 +17,15 @@ package public
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 )
 
 // The bodies are what the server's REST transcoder writes: the removal's
@@ -135,4 +138,36 @@ func TestMemberRemovalLeavesProjectWithoutKey(t *testing.T) {
 	assert.False(t, (&MemberRemoval{NumKeys: 3}).LeavesProjectWithoutKey())
 	assert.True(t, (&MemberRemoval{NumKeys: 3, LastKeyProjectNames: []string{"prod"}}).LeavesProjectWithoutKey())
 	assert.True(t, (&MemberRemoval{NumKeys: 3, NumPrivateLastKeyProjects: 1}).LeavesProjectWithoutKey())
+}
+
+// TestMemberRoleIsNamedOnTheWire checks that a role goes to the API by name
+// and comes back by name, as the server's JSON writes it.
+func TestMemberRoleIsNamedOnTheWire(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_, _ = w.Write([]byte(`{"items":[{"userId":"u_1","role":"ROLE_ADMIN"},{"userId":"u_2","role":"ROLE_WRITE","pending":true}],"pageInfo":{}}`))
+		case http.MethodPatch:
+			body, _ := io.ReadAll(r.Body)
+			sent = append(sent, string(body))
+			_, _ = w.Write([]byte(`{"member":{"userId":"u_1","role":"ROLE_READ"}}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := New(srv.URL, "tok")
+	require.NoError(t, err)
+
+	members, err := c.ListProjectMembers(context.Background(), "p_1")
+	require.NoError(t, err)
+	require.Len(t, members, 2)
+	assert.Equal(t, oapi.LivekitPublicapiProjectsV1RoleROLEADMIN, *members[0].Role)
+	assert.Equal(t, oapi.LivekitPublicapiProjectsV1RoleROLEWRITE, *members[1].Role)
+	assert.True(t, *members[1].Pending)
+
+	m, err := c.UpdateProjectMember(context.Background(), "p_1", "u_1", oapi.LivekitPublicapiProjectsV1RoleROLEREAD)
+	require.NoError(t, err)
+	assert.Equal(t, oapi.LivekitPublicapiProjectsV1RoleROLEREAD, *m.Role)
+	assert.Equal(t, []string{`{"role":"ROLE_READ"}`}, sent)
 }

@@ -197,9 +197,9 @@ func (c *Client) GetWorkspaceMember(ctx context.Context, workspaceID, userID str
 }
 
 // UpdateWorkspaceMember changes a workspace member's role.
-func (c *Client) UpdateWorkspaceMember(ctx context.Context, workspaceID, userID string, role Role) (*oapi.LivekitPublicapiWorkspacesV1WorkspaceMember, error) {
+func (c *Client) UpdateWorkspaceMember(ctx context.Context, workspaceID, userID string, role oapi.LivekitPublicapiProjectsV1Role) (*oapi.LivekitPublicapiWorkspacesV1WorkspaceMember, error) {
 	resp, err := c.gen.WorkspaceServiceUpdateMemberWithResponse(ctx, workspaceID, userID, oapi.WorkspaceServiceUpdateMemberJSONRequestBody{
-		Role: ptr(int32(role)),
+		Role: &role,
 	})
 	if err != nil {
 		return nil, err
@@ -255,10 +255,10 @@ func (c *Client) GetWorkspaceInvite(ctx context.Context, inviteToken string) (*o
 
 // CreateWorkspaceInvite invites an email address to a workspace at the given
 // role. The response carries the generated invite token.
-func (c *Client) CreateWorkspaceInvite(ctx context.Context, workspaceID, email string, role Role) (*oapi.LivekitPublicapiWorkspacesV1CreateInviteResponse, error) {
+func (c *Client) CreateWorkspaceInvite(ctx context.Context, workspaceID, email string, role oapi.LivekitPublicapiProjectsV1Role) (*oapi.LivekitPublicapiWorkspacesV1CreateInviteResponse, error) {
 	resp, err := c.gen.WorkspaceServiceCreateInviteWithResponse(ctx, workspaceID, oapi.WorkspaceServiceCreateInviteJSONRequestBody{
 		Email: ptr(email),
-		Role:  ptr(int32(role)),
+		Role:  &role,
 	})
 	if err != nil {
 		return nil, err

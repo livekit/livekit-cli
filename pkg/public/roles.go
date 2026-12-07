@@ -17,59 +17,32 @@ package public
 import (
 	"fmt"
 	"strings"
+
+	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
 )
 
-// Role is a member/invite access level. It mirrors the server's
-// cloud_protocol.ProjectMemberRole enum, which the Public API represents on the
-// wire as a bare int32 (INVITED=0, READ=1, WRITE=2, ADMIN=3) with no name — so
-// this int <-> name mapping has to live here rather than in the generated code.
-type Role int32
-
-const (
-	RoleInvited Role = 0
-	RoleRead    Role = 1
-	RoleWrite   Role = 2
-	RoleAdmin   Role = 3
-)
-
-// String returns the lowercase name of the role, or the numeric value for an
-// unknown role.
-func (r Role) String() string {
-	switch r {
-	case RoleInvited:
-		return "invited"
-	case RoleRead:
-		return "read"
-	case RoleWrite:
-		return "write"
-	case RoleAdmin:
-		return "admin"
-	default:
-		return fmt.Sprintf("role(%d)", int32(r))
-	}
-}
-
-// ParseRole resolves a case-insensitive role name (or its numeric value) to a
-// Role. "member" is accepted as an alias for "write", "viewer" for "read".
-func ParseRole(s string) (Role, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "invited", "0":
-		return RoleInvited, nil
+// ParseRole resolves the --role flag to the role the API takes. It accepts
+// read, write or admin in any case, with or without the ROLE_ prefix that
+// --json prints, or 1, 2 or 3. "viewer" is an alias for read, "member" for
+// write.
+func ParseRole(s string) (oapi.LivekitPublicapiProjectsV1Role, error) {
+	switch strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "role_") {
 	case "read", "viewer", "1":
-		return RoleRead, nil
+		return oapi.LivekitPublicapiProjectsV1RoleROLEREAD, nil
 	case "write", "member", "2":
-		return RoleWrite, nil
+		return oapi.LivekitPublicapiProjectsV1RoleROLEWRITE, nil
 	case "admin", "3":
-		return RoleAdmin, nil
+		return oapi.LivekitPublicapiProjectsV1RoleROLEADMIN, nil
 	default:
-		return 0, fmt.Errorf("invalid role %q (expected one of: invited, read, write, admin)", s)
+		return "", fmt.Errorf("invalid role %q (expected one of: read, write, admin)", s)
 	}
 }
 
-// RoleName renders a wire role value (a *int32) for display. Empty for nil.
-func RoleName(v *int32) string {
+// RoleName renders a role for a table in the words of the --role flag: the
+// API name without its ROLE_ prefix, in lowercase. Empty for nil.
+func RoleName(v *oapi.LivekitPublicapiProjectsV1Role) string {
 	if v == nil {
 		return ""
 	}
-	return Role(*v).String()
+	return strings.ToLower(strings.TrimPrefix(string(*v), "ROLE_"))
 }
