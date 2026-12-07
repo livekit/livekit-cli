@@ -190,8 +190,6 @@ var (
 						},
 						{
 							Name:      "evals",
-							Hidden:    true,
-							Metadata:  userAuthUnlisted,
 							Usage:     "Print a session's eval results and its intent and outcome (requires --user-auth)",
 							UsageText: "lk analytics session evals SESSION_ID",
 							Description: "Prints the newest result of each eval on each of the session's agent jobs: its verdict and score, " +

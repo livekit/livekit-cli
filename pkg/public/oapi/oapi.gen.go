@@ -6735,9 +6735,10 @@ type LivekitPublicapiObservabilityV1FailurePattern struct {
 	// FailureCount The number of failures of the pattern in the range.
 	FailureCount *string `json:"failureCount,omitempty"`
 
-	// Failures The newest failures of the pattern in the range, newest first. The
-	//  response lists at most 2000 failures, divided equally between the
-	//  patterns. Thus, a pattern can list fewer failures than `failureCount`.
+	// Failures The newest failures of the pattern in the range, newest first, at most
+	//  `failuresPerPattern`. The response lists at most 2000 failures, divided
+	//  equally between the patterns. Thus, a pattern can list fewer failures
+	//  than `failureCount`.
 	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
 
 	// Id The ID of the pattern. When the API merges patterns whose centers are
@@ -7527,7 +7528,7 @@ type LivekitPublicapiObservabilityV1UnpatternedFailures struct {
 	Count *string `json:"count,omitempty"`
 
 	// Failures The newest of the failures that `count` counts, newest first, at most
-	//  2000. Empty unless the request sets `includeUnpatterned`.
+	//  `failuresPerPattern`. Empty unless the request sets `includeUnpatterned`.
 	Failures *[]LivekitPublicapiObservabilityV1EvalFailure `json:"failures,omitempty"`
 }
 
@@ -7611,6 +7612,12 @@ type LivekitPublicapiProjectsV1CreateProjectRequest struct {
 	//  days.
 	EnableEgressBackupStorage *bool `json:"enableEgressBackupStorage,omitempty"`
 
+	// EnableHostedAgentLogs When true, LiveKit Cloud retains the logs from all agents in the project.
+	//  Defaults to true. When this setting and `enableUserDataRecording` are
+	//  both false, a read of logs or log patterns returns `FailedPrecondition`
+	//  with an `ObservabilityDisabled` detail.
+	EnableHostedAgentLogs *bool `json:"enableHostedAgentLogs,omitempty"`
+
 	// EnableHostedAgents True when hosted agents are enabled for the project. Only LiveKit staff can
 	//  set it. For any other caller, a non-default value returns
 	//  `PermissionDenied`.
@@ -7633,7 +7640,8 @@ type LivekitPublicapiProjectsV1CreateProjectRequest struct {
 	//  the project's settings. While it is off, a session read that finds no data
 	//  returns `FailedPrecondition` with an `ObservabilityDisabled` detail. This
 	//  applies to a recording, and to the first unfiltered page of a transcript,
-	//  traces, logs, or metrics.
+	//  traces, or metrics. Logs and log patterns have a different rule: see
+	//  `enableHostedAgentLogs`.
 	EnableUserDataRecording *bool `json:"enableUserDataRecording,omitempty"`
 
 	// EnableUserDataTraining True lets LiveKit use the observability data from this project to improve
@@ -7837,6 +7845,11 @@ type LivekitPublicapiProjectsV1Project struct {
 
 	// EnableEnhancedNoiseCancellation True applies enhanced noise cancellation to inbound audio.
 	EnableEnhancedNoiseCancellation *bool `json:"enableEnhancedNoiseCancellation,omitempty"`
+
+	// EnableHostedAgentLogs When true, LiveKit Cloud retains the logs from all agents in the project.
+	//  When the project has no value for this setting, it uses the value of
+	//  `enableUserDataRecording`.
+	EnableHostedAgentLogs *bool `json:"enableHostedAgentLogs,omitempty"`
 
 	// EnableHostedAgents True lets the project run agents on LiveKit Cloud.
 	EnableHostedAgents *bool `json:"enableHostedAgents,omitempty"`
@@ -8709,6 +8722,12 @@ type ProjectServiceUpdateProjectJSONBody struct {
 	//  days.
 	EnableEgressBackupStorage *bool `json:"enableEgressBackupStorage,omitempty"`
 
+	// EnableHostedAgentLogs When true, LiveKit Cloud retains the logs from all agents in the project.
+	//  When this setting and `enableUserDataRecording` are both false, a read of
+	//  logs or log patterns returns `FailedPrecondition` with an
+	//  `ObservabilityDisabled` detail.
+	EnableHostedAgentLogs *bool `json:"enableHostedAgentLogs,omitempty"`
+
 	// EnableHostedAgents True when hosted agents are enabled for the project. Only LiveKit staff can
 	//  change it. For any other caller, a value that differs from the current one
 	//  returns `PermissionDenied`.
@@ -8726,6 +8745,7 @@ type ProjectServiceUpdateProjectJSONBody struct {
 
 	// EnableUserDataRecording When true, the project records traces, transcripts, and audio from agent
 	//  sessions for agent observability. Data recorded earlier stays readable.
+	//  Logs and log patterns have a different rule: see `enableHostedAgentLogs`.
 	EnableUserDataRecording *bool `json:"enableUserDataRecording,omitempty"`
 
 	// EnableUserDataTraining True lets LiveKit use the observability data from this project to improve
@@ -9332,6 +9352,11 @@ type ObservabilityServiceListFailurePatternsParams struct {
 	// IncludeUnpatterned When true, the response lists the newest failures that have no
 	//  pattern in `unpatterned.failures`.
 	IncludeUnpatterned *bool `form:"includeUnpatterned,omitempty" json:"includeUnpatterned,omitempty"`
+
+	// FailuresPerPattern The most failures to list for each pattern, and in
+	//  `unpatterned.failures`, newest first. Defaults to 10. At most 2000. It
+	//  doesn't change the counts.
+	FailuresPerPattern *int `form:"failuresPerPattern,omitempty" json:"failuresPerPattern,omitempty"`
 }
 
 // ProjectServiceListInvitesParams defines parameters for ProjectServiceListInvites.
@@ -9857,8 +9882,8 @@ type AnalyticsServiceListSessionParticipantsParams struct {
 
 // ObservabilityServiceGetSessionRecordingURLParams defines parameters for ObservabilityServiceGetSessionRecordingURL.
 type ObservabilityServiceGetSessionRecordingURLParams struct {
-	// FileType The recording to sign a URL for. `RECORDING_FILE_TYPE_UNSPECIFIED`
-	//  returns `InvalidArgument`.
+	// FileType The recording to sign a URL for. Defaults to
+	//  `RECORDING_FILE_TYPE_AUDIO`.
 	FileType *LivekitPublicapiObservabilityV1RecordingFileType `form:"fileType,omitempty" json:"fileType,omitempty"`
 
 	// ExpirySeconds The time that the URL stays valid, in seconds. Defaults to 900 (15
@@ -9922,8 +9947,9 @@ type SimulationServiceListSimulationRunsParams struct {
 // SimulationServiceCreateSimulationRunJSONBody defines parameters for SimulationServiceCreateSimulationRun.
 type SimulationServiceCreateSimulationRunJSONBody struct {
 	// AgentName The name of the agent under test. Each job dispatches this agent into
-	//  the simulation room, so the agent must be deployed or running as a
-	//  worker. When empty, the run uses the default agent of the project. The
+	//  the simulation room, so the agent must be deployed or running before
+	//  the run starts. When empty, the run uses the default agent of the
+	//  project. When `sipCallTo` is set, no job dispatches the agent. The
 	//  run records the name, and `ListSimulationRuns` can filter on it.
 	AgentName *string `json:"agentName,omitempty"`
 
@@ -9941,6 +9967,12 @@ type SimulationServiceCreateSimulationRunJSONBody struct {
 	//  default.
 	Concurrency *int32 `json:"concurrency,omitempty"`
 
+	// Deployment The named deployment of `agentName` to dispatch to. When empty,
+	//  dispatches to the production deployment. A run that generates its
+	//  scenarios (one with no `scenarioGroup`) ignores `deployment` and
+	//  dispatches to the production deployment.
+	Deployment *string `json:"deployment,omitempty"`
+
 	// LowQualityMicrophone When true, the simulated user has a low-quality microphone. Applies
 	//  only in `AUDIO` mode.
 	LowQualityMicrophone *bool `json:"lowQualityMicrophone,omitempty"`
@@ -9949,21 +9981,59 @@ type SimulationServiceCreateSimulationRunJSONBody struct {
 	Mode *LivekitSimulationMode `json:"mode,omitempty"`
 
 	// NumSimulations The number of scenarios to generate from the agent source when
-	//  `scenarioGroup` is unset.
+	//  `scenarioGroup` is unset. Defaults to 20. Maximum is 250; a larger
+	//  value returns `InvalidArgument`.
 	NumSimulations *int32 `json:"numSimulations,omitempty"`
 
 	// PacketLoss When true, the audio of the simulated user has packet loss. Applies
 	//  only in `AUDIO` mode.
 	PacketLoss *bool `json:"packetLoss,omitempty"`
 
+	// PersonaModel The model that plays the simulated user: `general` or `usim-v1`. When
+	//  empty, uses `general`. Any other value returns `InvalidArgument`.
+	PersonaModel *string `json:"personaModel,omitempty"`
+
 	// Region Reserved. Must be empty. The API chooses where the run happens.
 	Region *string `json:"region,omitempty"`
 
+	// Sampling Per-scenario sampling settings. Applies only to a run with a
+	//  non-empty `scenarioGroup`. Without one, a `samples` value greater
+	//  than 1 returns `InvalidArgument`, and the run ignores `passRate`.
+	//  `samples` must be odd and at most 3, and `passRate` must be greater
+	//  than 0 and at most 1. When unset, each scenario runs once and must
+	//  pass.
+	Sampling *LivekitSimulationRunSamplingOptions `json:"sampling,omitempty"`
+
 	// ScenarioGroup The scenarios to run, with the contents of a `scenarios.yaml` file.
-	//  When set, the run plays only these scenarios and does not generate
-	//  `numSimulations` scenarios. The run needs no source upload and starts
-	//  immediately.
+	//  When non-empty, the run plays only these scenarios and does not
+	//  generate `numSimulations` scenarios. The run needs no source upload and
+	//  starts immediately. The total number of jobs (scenarios multiplied by
+	//  `sampling.samples`) can be at most 250; a larger run returns
+	//  `InvalidArgument`.
 	ScenarioGroup *LivekitScenarioGroup `json:"scenarioGroup,omitempty"`
+
+	// SipCallTo The phone number or SIP user to call instead of dispatching
+	//  `agentName`. The call goes to the host of the outbound trunk, so do
+	//  not use a full SIP URI. Requires `AUDIO` mode and a non-empty
+	//  `scenarioGroup`: a run without them returns `InvalidArgument`. Set
+	//  `sipTrunkId` or `sipNumber` too. The create checks neither the form
+	//  of `sipCallTo` nor the trunk and number: each job places its call
+	//  with them, so a full SIP URI, or a run with neither `sipTrunkId` nor
+	//  `sipNumber`, fails every job, not the create.
+	SipCallTo *string `json:"sipCallTo,omitempty"`
+
+	// SipNumber The caller phone number for `sipCallTo` calls: a LiveKit phone number
+	//  owned by the project, or a number on `sipTrunkId`. Requires
+	//  `sipCallTo`. Each job checks the number when it places its call, so
+	//  a number that the project does not own fails every job, not the
+	//  create.
+	SipNumber *string `json:"sipNumber,omitempty"`
+
+	// SipTrunkId The outbound trunk ID (`ST_...`) to place `sipCallTo` calls through.
+	//  Requires `sipCallTo`. When empty, calls go out from `sipNumber`, which
+	//  must be a LiveKit phone number owned by the project. Calls from a
+	//  LiveKit phone number need the Enterprise plan.
+	SipTrunkId *string `json:"sipTrunkId,omitempty"`
 }
 
 // SimulationServiceConfirmSimulationSourceUploadJSONBody defines parameters for SimulationServiceConfirmSimulationSourceUpload.
@@ -14910,8 +14980,11 @@ type ClientInterface interface {
 	//  with their workspace role. A `subdomain` that another project uses returns
 	//  `AlreadyExists`. When you reach the limit of free projects that you can
 	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-	//  a retry creates a second project.
+	//  `FailedPrecondition`. When you sign in only by email link and have never
+	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  dashboard before your first free project. The request then fails with
+	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+	//  idempotent: when `subdomain` is empty, a retry creates a second project.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -14928,8 +15001,11 @@ type ClientInterface interface {
 	//  with their workspace role. A `subdomain` that another project uses returns
 	//  `AlreadyExists`. When you reach the limit of free projects that you can
 	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-	//  a retry creates a second project.
+	//  `FailedPrecondition`. When you sign in only by email link and have never
+	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  dashboard before your first free project. The request then fails with
+	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+	//  idempotent: when `subdomain` is empty, a retry creates a second project.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15269,7 +15345,8 @@ type ClientInterface interface {
 	//  already is not checked again. A new origin that is not valid gets a
 	//  `google.rpc.BadRequest` detail with a field violation that names it,
 	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
-	//  `NotFound`.
+	//  `NotFound`. An update that conflicts with another update of the agent at
+	//  the same moment returns `Aborted`: send it again.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15292,7 +15369,8 @@ type ClientInterface interface {
 	//  already is not checked again. A new origin that is not valid gets a
 	//  `google.rpc.BadRequest` detail with a field violation that names it,
 	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
-	//  `NotFound`.
+	//  `NotFound`. An update that conflicts with another update of the agent at
+	//  the same moment returns `Aborted`: send it again.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15720,7 +15798,10 @@ type ClientInterface interface {
 	//  field in the error details. A `draftEtag` that is not the current one
 	//  returns `Aborted`. When the live revision changed after the draft was
 	//  opened, returns `FailedPrecondition`: compare the two with
-	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+	//  evals for one agent can have at most 100 criteria between them, follow-ups
+	//  included. A draft that would go over returns `FailedPrecondition`, with a
+	//  `criteria` field in the error details for each agent.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15736,7 +15817,10 @@ type ClientInterface interface {
 	//  field in the error details. A `draftEtag` that is not the current one
 	//  returns `Aborted`. When the live revision changed after the draft was
 	//  opened, returns `FailedPrecondition`: compare the two with
-	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+	//  evals for one agent can have at most 100 criteria between them, follow-ups
+	//  included. A draft that would go over returns `FailedPrecondition`, with a
+	//  `criteria` field in the error details for each agent.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15757,7 +15841,10 @@ type ClientInterface interface {
 	//  change.
 	//
 	// Errors: an unknown eval or revision returns `NotFound`. The live revision
-	//  returns `FailedPrecondition`.
+	//  returns `FailedPrecondition`. A revision that would give one agent more
+	//  than 100 criteria across its live evals, follow-ups included, returns
+	//  `FailedPrecondition`, with a `criteria` field in the error details for
+	//  each agent.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -15770,7 +15857,10 @@ type ClientInterface interface {
 	//  change.
 	//
 	// Errors: an unknown eval or revision returns `NotFound`. The live revision
-	//  returns `FailedPrecondition`.
+	//  returns `FailedPrecondition`. A revision that would give one agent more
+	//  than 100 criteria across its live evals, follow-ups included, returns
+	//  `FailedPrecondition`, with a `criteria` field in the error details for
+	//  each agent.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15782,7 +15872,10 @@ type ClientInterface interface {
 	//
 	// Errors: an unknown eval returns `NotFound`. A name that another eval of
 	//  the project has taken returns `AlreadyExists`. A project with the maximum
-	//  number of evals returns `FailedPrecondition`.
+	//  number of evals returns `FailedPrecondition`. A live revision that would
+	//  give one agent more than 100 criteria across its live evals, follow-ups
+	//  included, returns `FailedPrecondition`, with a `criteria` field in the
+	//  error details for each agent.
 	//
 	// Corresponds with POST /v0/projects/{projectId}/evals/{evalId}:undelete (the `EvalServiceUndeleteEval` operationId).
 	EvalServiceUndeleteEval(ctx context.Context, projectId string, evalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -15970,10 +16063,9 @@ type ClientInterface interface {
 	//  many records, the counts can be estimates. Then `estimated` is true: the
 	//  API reads the records of a share of the sessions, and scales the counts.
 	//  The read does not count the records of agent simulation sessions, unless
-	//  you set `sessionId`. A read with a filter can return no patterns because
-	//  no record matches. Thus, only a read with no `query`, `minLevel`,
-	//  `sources`, `agentName`, `agentId`, or `sessionId` returns the
-	//  `ObservabilityDisabled` error.
+	//  you set `sessionId`. When `enableUserDataRecording` and
+	//  `enableHostedAgentLogs` are both false for the project, the read returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/log-patterns (the `ObservabilityServiceListLogPatterns` operationId).
 	ObservabilityServiceListLogPatterns(ctx context.Context, projectId string, params *ObservabilityServiceListLogPatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -15992,9 +16084,9 @@ type ClientInterface interface {
 	//  returns `InvalidArgument`. A record that arrives after you read a page
 	//  can have a time that your pages already passed. This read does not return
 	//  that record. A new read returns it. Records from the last few minutes can
-	//  still arrive. A read with a filter can return no records because no
-	//  record matches. Thus, only a read with no filter returns the
-	//  `ObservabilityDisabled` error.
+	//  still arrive. When `enableUserDataRecording` and `enableHostedAgentLogs`
+	//  are both false for the project, the read returns `FailedPrecondition`
+	//  with an `ObservabilityDisabled` detail.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/logs (the `ObservabilityServiceListProjectLogs` operationId).
 	ObservabilityServiceListProjectLogs(ctx context.Context, projectId string, params *ObservabilityServiceListProjectLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -16014,10 +16106,10 @@ type ClientInterface interface {
 	//  deletes the keys that the user owns in all of those projects. When
 	//  `isPrivate` is `true`, the API sends an email to the user about the
 	//  removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
-	//  A removal that deletes the last API key of a project returns
-	//  `FailedPrecondition` and changes nothing. A user who is not a member
-	//  returns `NotFound`. The response has the number of keys that the removal
-	//  deleted.
+	//  A removal that deletes the last API key of a project, or that leaves a
+	//  project without an admin, returns `FailedPrecondition` and changes
+	//  nothing. A user who is not a member returns `NotFound`. The response has
+	//  the number of keys that the removal deleted.
 	//
 	// Corresponds with DELETE /v0/projects/{projectId}/members/{userId} (the `ProjectServiceRemoveMember` operationId).
 	ProjectServiceRemoveMember(ctx context.Context, projectId string, userId string, params *ProjectServiceRemoveMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -16038,7 +16130,9 @@ type ClientInterface interface {
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
 	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`.
+	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+	//  project without an admin returns `FailedPrecondition`. A caller cannot
+	//  change their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -16053,7 +16147,9 @@ type ClientInterface interface {
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
 	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`.
+	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+	//  project without an admin returns `FailedPrecondition`. A caller cannot
+	//  change their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -16485,9 +16581,9 @@ type ClientInterface interface {
 	//  time that your pages already passed. For example, in oldest-first order, a
 	//  record with a time earlier than the cursor position. This read does not
 	//  return that record. A new read returns it. An unknown session returns
-	//  `NotFound`. A read filtered by `logLevels` can return no records because no
-	//  record has those levels. Thus, only a read with no filter returns the
-	//  `ObservabilityDisabled` error.
+	//  `NotFound`. When `enableUserDataRecording` and `enableHostedAgentLogs` are
+	//  both false for the project, the read returns `FailedPrecondition` with an
+	//  `ObservabilityDisabled` detail.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/sessions/{sessionId}/logs (the `ObservabilityServiceGetSessionLogs` operationId).
 	ObservabilityServiceGetSessionLogs(ctx context.Context, projectId string, sessionId string, params *ObservabilityServiceGetSessionLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -17272,9 +17368,10 @@ type ClientInterface interface {
 	// Removes a user from a workspace and from every project in it, and deletes
 	//  the API keys that the user owns in those projects. Agent keys stay. Send
 	//  `confirmedNumKeys` to confirm the number of keys to delete. A removal that
-	//  deletes the last API key of a project returns `FailedPrecondition` and
-	//  changes nothing. A user who is not a member returns `NotFound`. The response
-	//  has the number of keys that the removal deleted.
+	//  deletes the last API key of a project, or that leaves a project without an
+	//  admin, returns `FailedPrecondition` and changes nothing. A user who is not a
+	//  member returns `NotFound`. The response has the number of keys that the
+	//  removal deleted.
 	//
 	// Corresponds with DELETE /v0/workspaces/{workspaceId}/members/{userId} (the `WorkspaceServiceDeleteMember` operationId).
 	WorkspaceServiceDeleteMember(ctx context.Context, workspaceId string, userId string, params *WorkspaceServiceDeleteMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -17293,7 +17390,8 @@ type ClientInterface interface {
 	//  user on every project in the workspace where `isPrivate` is `false`. The
 	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
 	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`.
+	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+	//  their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -17306,7 +17404,8 @@ type ClientInterface interface {
 	//  user on every project in the workspace where `isPrivate` is `false`. The
 	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
 	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`.
+	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+	//  their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -17478,8 +17577,11 @@ func (c *Client) ProjectServiceListProjects(ctx context.Context, params *Project
 //	with their workspace role. A `subdomain` that another project uses returns
 //	`AlreadyExists`. When you reach the limit of free projects that you can
 //	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-//	a retry creates a second project.
+//	`FailedPrecondition`. When you sign in only by email link and have never
+//	created a project, LiveKit Cloud can ask you to check a card on the
+//	dashboard before your first free project. The request then fails with
+//	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+//	idempotent: when `subdomain` is empty, a retry creates a second project.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17507,8 +17609,11 @@ func (c *Client) ProjectServiceCreateProjectWithBody(ctx context.Context, conten
 //	with their workspace role. A `subdomain` that another project uses returns
 //	`AlreadyExists`. When you reach the limit of free projects that you can
 //	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-//	a retry creates a second project.
+//	`FailedPrecondition`. When you sign in only by email link and have never
+//	created a project, LiveKit Cloud can ask you to check a card on the
+//	dashboard before your first free project. The request then fails with
+//	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+//	idempotent: when `subdomain` is empty, a retry creates a second project.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -18135,7 +18240,8 @@ func (c *Client) AgentServiceGetAgentEmbed(ctx context.Context, projectId string
 //	already is not checked again. A new origin that is not valid gets a
 //	`google.rpc.BadRequest` detail with a field violation that names it,
 //	such as `allowedOrigins[1]`. An agent that is not in the project returns
-//	`NotFound`.
+//	`NotFound`. An update that conflicts with another update of the agent at
+//	the same moment returns `Aborted`: send it again.
 //
 // Takes any type of body and a specified content type.
 //
@@ -18170,7 +18276,8 @@ func (c *Client) AgentServiceUpdateAgentEmbedWithBody(ctx context.Context, proje
 //	already is not checked again. A new origin that is not valid gets a
 //	`google.rpc.BadRequest` detail with a field violation that names it,
 //	such as `allowedOrigins[1]`. An agent that is not in the project returns
-//	`NotFound`.
+//	`NotFound`. An update that conflicts with another update of the agent at
+//	the same moment returns `Aborted`: send it again.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -18952,7 +19059,10 @@ func (c *Client) EvalServiceSaveEvalDraft(ctx context.Context, projectId string,
 //	field in the error details. A `draftEtag` that is not the current one
 //	returns `Aborted`. When the live revision changed after the draft was
 //	opened, returns `FailedPrecondition`: compare the two with
-//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+//	evals for one agent can have at most 100 criteria between them, follow-ups
+//	included. A draft that would go over returns `FailedPrecondition`, with a
+//	`criteria` field in the error details for each agent.
 //
 // Takes any type of body and a specified content type.
 //
@@ -18980,7 +19090,10 @@ func (c *Client) EvalServicePublishEvalDraftWithBody(ctx context.Context, projec
 //	field in the error details. A `draftEtag` that is not the current one
 //	returns `Aborted`. When the live revision changed after the draft was
 //	opened, returns `FailedPrecondition`: compare the two with
-//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+//	evals for one agent can have at most 100 criteria between them, follow-ups
+//	included. A draft that would go over returns `FailedPrecondition`, with a
+//	`criteria` field in the error details for each agent.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19024,7 +19137,10 @@ func (c *Client) EvalServiceListEvalHistory(ctx context.Context, projectId strin
 //
 // Errors: an unknown eval or revision returns `NotFound`. The live revision
 //
-//	returns `FailedPrecondition`.
+//	returns `FailedPrecondition`. A revision that would give one agent more
+//	than 100 criteria across its live evals, follow-ups included, returns
+//	`FailedPrecondition`, with a `criteria` field in the error details for
+//	each agent.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19049,7 +19165,10 @@ func (c *Client) EvalServiceRollbackEvalWithBody(ctx context.Context, projectId 
 //
 // Errors: an unknown eval or revision returns `NotFound`. The live revision
 //
-//	returns `FailedPrecondition`.
+//	returns `FailedPrecondition`. A revision that would give one agent more
+//	than 100 criteria across its live evals, follow-ups included, returns
+//	`FailedPrecondition`, with a `criteria` field in the error details for
+//	each agent.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19073,7 +19192,10 @@ func (c *Client) EvalServiceRollbackEval(ctx context.Context, projectId string, 
 // Errors: an unknown eval returns `NotFound`. A name that another eval of
 //
 //	the project has taken returns `AlreadyExists`. A project with the maximum
-//	number of evals returns `FailedPrecondition`.
+//	number of evals returns `FailedPrecondition`. A live revision that would
+//	give one agent more than 100 criteria across its live evals, follow-ups
+//	included, returns `FailedPrecondition`, with a `criteria` field in the
+//	error details for each agent.
 //
 // Corresponds with POST /v0/projects/{projectId}/evals/{evalId}:undelete (the `EvalServiceUndeleteEval` operationId).
 func (c *Client) EvalServiceUndeleteEval(ctx context.Context, projectId string, evalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19416,10 +19538,9 @@ func (c *Client) ProjectServiceDeleteKey(ctx context.Context, projectId string, 
 //	many records, the counts can be estimates. Then `estimated` is true: the
 //	API reads the records of a share of the sessions, and scales the counts.
 //	The read does not count the records of agent simulation sessions, unless
-//	you set `sessionId`. A read with a filter can return no patterns because
-//	no record matches. Thus, only a read with no `query`, `minLevel`,
-//	`sources`, `agentName`, `agentId`, or `sessionId` returns the
-//	`ObservabilityDisabled` error.
+//	you set `sessionId`. When `enableUserDataRecording` and
+//	`enableHostedAgentLogs` are both false for the project, the read returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail.
 //
 // Corresponds with GET /v0/projects/{projectId}/log-patterns (the `ObservabilityServiceListLogPatterns` operationId).
 func (c *Client) ObservabilityServiceListLogPatterns(ctx context.Context, projectId string, params *ObservabilityServiceListLogPatternsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19450,9 +19571,9 @@ func (c *Client) ObservabilityServiceListLogPatterns(ctx context.Context, projec
 //	returns `InvalidArgument`. A record that arrives after you read a page
 //	can have a time that your pages already passed. This read does not return
 //	that record. A new read returns it. Records from the last few minutes can
-//	still arrive. A read with a filter can return no records because no
-//	record matches. Thus, only a read with no filter returns the
-//	`ObservabilityDisabled` error.
+//	still arrive. When `enableUserDataRecording` and `enableHostedAgentLogs`
+//	are both false for the project, the read returns `FailedPrecondition`
+//	with an `ObservabilityDisabled` detail.
 //
 // Corresponds with GET /v0/projects/{projectId}/logs (the `ObservabilityServiceListProjectLogs` operationId).
 func (c *Client) ObservabilityServiceListProjectLogs(ctx context.Context, projectId string, params *ObservabilityServiceListProjectLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19493,10 +19614,10 @@ func (c *Client) ProjectServiceListMembers(ctx context.Context, projectId string
 //	deletes the keys that the user owns in all of those projects. When
 //	`isPrivate` is `true`, the API sends an email to the user about the
 //	removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
-//	A removal that deletes the last API key of a project returns
-//	`FailedPrecondition` and changes nothing. A user who is not a member
-//	returns `NotFound`. The response has the number of keys that the removal
-//	deleted.
+//	A removal that deletes the last API key of a project, or that leaves a
+//	project without an admin, returns `FailedPrecondition` and changes
+//	nothing. A user who is not a member returns `NotFound`. The response has
+//	the number of keys that the removal deleted.
 //
 // Corresponds with DELETE /v0/projects/{projectId}/members/{userId} (the `ProjectServiceRemoveMember` operationId).
 func (c *Client) ProjectServiceRemoveMember(ctx context.Context, projectId string, userId string, params *ProjectServiceRemoveMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19539,7 +19660,9 @@ func (c *Client) ProjectServiceGetMember(ctx context.Context, projectId string, 
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
 //	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`.
+//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+//	project without an admin returns `FailedPrecondition`. A caller cannot
+//	change their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19565,7 +19688,9 @@ func (c *Client) ProjectServiceUpdateMemberWithBody(ctx context.Context, project
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
 //	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`.
+//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+//	project without an admin returns `FailedPrecondition`. A caller cannot
+//	change their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -20369,9 +20494,9 @@ func (c *Client) AnalyticsServiceListSessionEvents(ctx context.Context, projectI
 //	time that your pages already passed. For example, in oldest-first order, a
 //	record with a time earlier than the cursor position. This read does not
 //	return that record. A new read returns it. An unknown session returns
-//	`NotFound`. A read filtered by `logLevels` can return no records because no
-//	record has those levels. Thus, only a read with no filter returns the
-//	`ObservabilityDisabled` error.
+//	`NotFound`. When `enableUserDataRecording` and `enableHostedAgentLogs` are
+//	both false for the project, the read returns `FailedPrecondition` with an
+//	`ObservabilityDisabled` detail.
 //
 // Corresponds with GET /v0/projects/{projectId}/sessions/{sessionId}/logs (the `ObservabilityServiceGetSessionLogs` operationId).
 func (c *Client) ObservabilityServiceGetSessionLogs(ctx context.Context, projectId string, sessionId string, params *ObservabilityServiceGetSessionLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -21914,9 +22039,10 @@ func (c *Client) WorkspaceServiceListMembers(ctx context.Context, workspaceId st
 //
 //	the API keys that the user owns in those projects. Agent keys stay. Send
 //	`confirmedNumKeys` to confirm the number of keys to delete. A removal that
-//	deletes the last API key of a project returns `FailedPrecondition` and
-//	changes nothing. A user who is not a member returns `NotFound`. The response
-//	has the number of keys that the removal deleted.
+//	deletes the last API key of a project, or that leaves a project without an
+//	admin, returns `FailedPrecondition` and changes nothing. A user who is not a
+//	member returns `NotFound`. The response has the number of keys that the
+//	removal deleted.
 //
 // Corresponds with DELETE /v0/workspaces/{workspaceId}/members/{userId} (the `WorkspaceServiceDeleteMember` operationId).
 func (c *Client) WorkspaceServiceDeleteMember(ctx context.Context, workspaceId string, userId string, params *WorkspaceServiceDeleteMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -21957,7 +22083,8 @@ func (c *Client) WorkspaceServiceGetMember(ctx context.Context, workspaceId stri
 //	user on every project in the workspace where `isPrivate` is `false`. The
 //	projects where `isPrivate` is `true` keep their roles. A user who is not a
 //	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`.
+//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+//	their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -21981,7 +22108,8 @@ func (c *Client) WorkspaceServiceUpdateMemberWithBody(ctx context.Context, works
 //	user on every project in the workspace where `isPrivate` is `false`. The
 //	projects where `isPrivate` is `true` keep their roles. A user who is not a
 //	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`.
+//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+//	their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -25319,6 +25447,18 @@ func NewObservabilityServiceListFailurePatternsRequest(server string, projectId 
 		if params.IncludeUnpatterned != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeUnpatterned", *params.IncludeUnpatterned, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.FailuresPerPattern != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "failuresPerPattern", *params.FailuresPerPattern, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -31321,8 +31461,11 @@ type ClientWithResponsesInterface interface {
 	//  with their workspace role. A `subdomain` that another project uses returns
 	//  `AlreadyExists`. When you reach the limit of free projects that you can
 	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-	//  a retry creates a second project.
+	//  `FailedPrecondition`. When you sign in only by email link and have never
+	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  dashboard before your first free project. The request then fails with
+	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+	//  idempotent: when `subdomain` is empty, a retry creates a second project.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31339,8 +31482,11 @@ type ClientWithResponsesInterface interface {
 	//  with their workspace role. A `subdomain` that another project uses returns
 	//  `AlreadyExists`. When you reach the limit of free projects that you can
 	//  create, or the project limit of the workspace plan, the request fails with
-	//  `FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-	//  a retry creates a second project.
+	//  `FailedPrecondition`. When you sign in only by email link and have never
+	//  created a project, LiveKit Cloud can ask you to check a card on the
+	//  dashboard before your first free project. The request then fails with
+	//  `FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+	//  idempotent: when `subdomain` is empty, a retry creates a second project.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31706,7 +31852,8 @@ type ClientWithResponsesInterface interface {
 	//  already is not checked again. A new origin that is not valid gets a
 	//  `google.rpc.BadRequest` detail with a field violation that names it,
 	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
-	//  `NotFound`.
+	//  `NotFound`. An update that conflicts with another update of the agent at
+	//  the same moment returns `Aborted`: send it again.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31729,7 +31876,8 @@ type ClientWithResponsesInterface interface {
 	//  already is not checked again. A new origin that is not valid gets a
 	//  `google.rpc.BadRequest` detail with a field violation that names it,
 	//  such as `allowedOrigins[1]`. An agent that is not in the project returns
-	//  `NotFound`.
+	//  `NotFound`. An update that conflicts with another update of the agent at
+	//  the same moment returns `Aborted`: send it again.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32181,7 +32329,10 @@ type ClientWithResponsesInterface interface {
 	//  field in the error details. A `draftEtag` that is not the current one
 	//  returns `Aborted`. When the live revision changed after the draft was
 	//  opened, returns `FailedPrecondition`: compare the two with
-	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+	//  evals for one agent can have at most 100 criteria between them, follow-ups
+	//  included. A draft that would go over returns `FailedPrecondition`, with a
+	//  `criteria` field in the error details for each agent.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32197,7 +32348,10 @@ type ClientWithResponsesInterface interface {
 	//  field in the error details. A `draftEtag` that is not the current one
 	//  returns `Aborted`. When the live revision changed after the draft was
 	//  opened, returns `FailedPrecondition`: compare the two with
-	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+	//  `DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+	//  evals for one agent can have at most 100 criteria between them, follow-ups
+	//  included. A draft that would go over returns `FailedPrecondition`, with a
+	//  `criteria` field in the error details for each agent.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32220,7 +32374,10 @@ type ClientWithResponsesInterface interface {
 	//  change.
 	//
 	// Errors: an unknown eval or revision returns `NotFound`. The live revision
-	//  returns `FailedPrecondition`.
+	//  returns `FailedPrecondition`. A revision that would give one agent more
+	//  than 100 criteria across its live evals, follow-ups included, returns
+	//  `FailedPrecondition`, with a `criteria` field in the error details for
+	//  each agent.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32233,7 +32390,10 @@ type ClientWithResponsesInterface interface {
 	//  change.
 	//
 	// Errors: an unknown eval or revision returns `NotFound`. The live revision
-	//  returns `FailedPrecondition`.
+	//  returns `FailedPrecondition`. A revision that would give one agent more
+	//  than 100 criteria across its live evals, follow-ups included, returns
+	//  `FailedPrecondition`, with a `criteria` field in the error details for
+	//  each agent.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32245,7 +32405,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Errors: an unknown eval returns `NotFound`. A name that another eval of
 	//  the project has taken returns `AlreadyExists`. A project with the maximum
-	//  number of evals returns `FailedPrecondition`.
+	//  number of evals returns `FailedPrecondition`. A live revision that would
+	//  give one agent more than 100 criteria across its live evals, follow-ups
+	//  included, returns `FailedPrecondition`, with a `criteria` field in the
+	//  error details for each agent.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -32445,10 +32608,9 @@ type ClientWithResponsesInterface interface {
 	//  many records, the counts can be estimates. Then `estimated` is true: the
 	//  API reads the records of a share of the sessions, and scales the counts.
 	//  The read does not count the records of agent simulation sessions, unless
-	//  you set `sessionId`. A read with a filter can return no patterns because
-	//  no record matches. Thus, only a read with no `query`, `minLevel`,
-	//  `sources`, `agentName`, `agentId`, or `sessionId` returns the
-	//  `ObservabilityDisabled` error.
+	//  you set `sessionId`. When `enableUserDataRecording` and
+	//  `enableHostedAgentLogs` are both false for the project, the read returns
+	//  `FailedPrecondition` with an `ObservabilityDisabled` detail.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -32469,9 +32631,9 @@ type ClientWithResponsesInterface interface {
 	//  returns `InvalidArgument`. A record that arrives after you read a page
 	//  can have a time that your pages already passed. This read does not return
 	//  that record. A new read returns it. Records from the last few minutes can
-	//  still arrive. A read with a filter can return no records because no
-	//  record matches. Thus, only a read with no filter returns the
-	//  `ObservabilityDisabled` error.
+	//  still arrive. When `enableUserDataRecording` and `enableHostedAgentLogs`
+	//  are both false for the project, the read returns `FailedPrecondition`
+	//  with an `ObservabilityDisabled` detail.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -32495,10 +32657,10 @@ type ClientWithResponsesInterface interface {
 	//  deletes the keys that the user owns in all of those projects. When
 	//  `isPrivate` is `true`, the API sends an email to the user about the
 	//  removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
-	//  A removal that deletes the last API key of a project returns
-	//  `FailedPrecondition` and changes nothing. A user who is not a member
-	//  returns `NotFound`. The response has the number of keys that the removal
-	//  deleted.
+	//  A removal that deletes the last API key of a project, or that leaves a
+	//  project without an admin, returns `FailedPrecondition` and changes
+	//  nothing. A user who is not a member returns `NotFound`. The response has
+	//  the number of keys that the removal deleted.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -32523,7 +32685,9 @@ type ClientWithResponsesInterface interface {
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
 	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`.
+	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+	//  project without an admin returns `FailedPrecondition`. A caller cannot
+	//  change their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32538,7 +32702,9 @@ type ClientWithResponsesInterface interface {
 	//  `false`. When `isPrivate` is `true`, only this project changes, and the API
 	//  sends an email to the member about the new role. A user who is not a member
 	//  returns `NotFound`. On a plan that allows only the admin role (`3`), the
-	//  roles `1` and `2` return `FailedPrecondition`.
+	//  roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+	//  project without an admin returns `FailedPrecondition`. A caller cannot
+	//  change their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33002,9 +33168,9 @@ type ClientWithResponsesInterface interface {
 	//  time that your pages already passed. For example, in oldest-first order, a
 	//  record with a time earlier than the cursor position. This read does not
 	//  return that record. A new read returns it. An unknown session returns
-	//  `NotFound`. A read filtered by `logLevels` can return no records because no
-	//  record has those levels. Thus, only a read with no filter returns the
-	//  `ObservabilityDisabled` error.
+	//  `NotFound`. When `enableUserDataRecording` and `enableHostedAgentLogs` are
+	//  both false for the project, the read returns `FailedPrecondition` with an
+	//  `ObservabilityDisabled` detail.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -33857,9 +34023,10 @@ type ClientWithResponsesInterface interface {
 	// Removes a user from a workspace and from every project in it, and deletes
 	//  the API keys that the user owns in those projects. Agent keys stay. Send
 	//  `confirmedNumKeys` to confirm the number of keys to delete. A removal that
-	//  deletes the last API key of a project returns `FailedPrecondition` and
-	//  changes nothing. A user who is not a member returns `NotFound`. The response
-	//  has the number of keys that the removal deleted.
+	//  deletes the last API key of a project, or that leaves a project without an
+	//  admin, returns `FailedPrecondition` and changes nothing. A user who is not a
+	//  member returns `NotFound`. The response has the number of keys that the
+	//  removal deleted.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -33882,7 +34049,8 @@ type ClientWithResponsesInterface interface {
 	//  user on every project in the workspace where `isPrivate` is `false`. The
 	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
 	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`.
+	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+	//  their own role: that returns `PermissionDenied`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33895,7 +34063,8 @@ type ClientWithResponsesInterface interface {
 	//  user on every project in the workspace where `isPrivate` is `false`. The
 	//  projects where `isPrivate` is `true` keep their roles. A user who is not a
 	//  member returns `NotFound`. On a plan that allows only the admin role (`3`),
-	//  the roles `1` and `2` return `FailedPrecondition`.
+	//  the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+	//  their own role: that returns `PermissionDenied`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -41117,8 +41286,11 @@ func (c *ClientWithResponses) ProjectServiceListProjectsWithResponse(ctx context
 //	with their workspace role. A `subdomain` that another project uses returns
 //	`AlreadyExists`. When you reach the limit of free projects that you can
 //	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-//	a retry creates a second project.
+//	`FailedPrecondition`. When you sign in only by email link and have never
+//	created a project, LiveKit Cloud can ask you to check a card on the
+//	dashboard before your first free project. The request then fails with
+//	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+//	idempotent: when `subdomain` is empty, a retry creates a second project.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -41142,8 +41314,11 @@ func (c *ClientWithResponses) ProjectServiceCreateProjectWithBodyWithResponse(ct
 //	with their workspace role. A `subdomain` that another project uses returns
 //	`AlreadyExists`. When you reach the limit of free projects that you can
 //	create, or the project limit of the workspace plan, the request fails with
-//	`FailedPrecondition`. The call is not idempotent: when `subdomain` is empty,
-//	a retry creates a second project.
+//	`FailedPrecondition`. When you sign in only by email link and have never
+//	created a project, LiveKit Cloud can ask you to check a card on the
+//	dashboard before your first free project. The request then fails with
+//	`FailedPrecondition` and a `CardCheckRequired` detail. The call is not
+//	idempotent: when `subdomain` is empty, a retry creates a second project.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -41692,7 +41867,8 @@ func (c *ClientWithResponses) AgentServiceGetAgentEmbedWithResponse(ctx context.
 //	already is not checked again. A new origin that is not valid gets a
 //	`google.rpc.BadRequest` detail with a field violation that names it,
 //	such as `allowedOrigins[1]`. An agent that is not in the project returns
-//	`NotFound`.
+//	`NotFound`. An update that conflicts with another update of the agent at
+//	the same moment returns `Aborted`: send it again.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -41723,7 +41899,8 @@ func (c *ClientWithResponses) AgentServiceUpdateAgentEmbedWithBodyWithResponse(c
 //	already is not checked again. A new origin that is not valid gets a
 //	`google.rpc.BadRequest` detail with a field violation that names it,
 //	such as `allowedOrigins[1]`. An agent that is not in the project returns
-//	`NotFound`.
+//	`NotFound`. An update that conflicts with another update of the agent at
+//	the same moment returns `Aborted`: send it again.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42405,7 +42582,10 @@ func (c *ClientWithResponses) EvalServiceSaveEvalDraftWithResponse(ctx context.C
 //	field in the error details. A `draftEtag` that is not the current one
 //	returns `Aborted`. When the live revision changed after the draft was
 //	opened, returns `FailedPrecondition`: compare the two with
-//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+//	evals for one agent can have at most 100 criteria between them, follow-ups
+//	included. A draft that would go over returns `FailedPrecondition`, with a
+//	`criteria` field in the error details for each agent.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42429,7 +42609,10 @@ func (c *ClientWithResponses) EvalServicePublishEvalDraftWithBodyWithResponse(ct
 //	field in the error details. A `draftEtag` that is not the current one
 //	returns `Aborted`. When the live revision changed after the draft was
 //	opened, returns `FailedPrecondition`: compare the two with
-//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway.
+//	`DiffEvalRevisions`, and set `allowStaleBase` to publish anyway. The live
+//	evals for one agent can have at most 100 criteria between them, follow-ups
+//	included. A draft that would go over returns `FailedPrecondition`, with a
+//	`criteria` field in the error details for each agent.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42467,7 +42650,10 @@ func (c *ClientWithResponses) EvalServiceListEvalHistoryWithResponse(ctx context
 //
 // Errors: an unknown eval or revision returns `NotFound`. The live revision
 //
-//	returns `FailedPrecondition`.
+//	returns `FailedPrecondition`. A revision that would give one agent more
+//	than 100 criteria across its live evals, follow-ups included, returns
+//	`FailedPrecondition`, with a `criteria` field in the error details for
+//	each agent.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42488,7 +42674,10 @@ func (c *ClientWithResponses) EvalServiceRollbackEvalWithBodyWithResponse(ctx co
 //
 // Errors: an unknown eval or revision returns `NotFound`. The live revision
 //
-//	returns `FailedPrecondition`.
+//	returns `FailedPrecondition`. A revision that would give one agent more
+//	than 100 criteria across its live evals, follow-ups included, returns
+//	`FailedPrecondition`, with a `criteria` field in the error details for
+//	each agent.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42508,7 +42697,10 @@ func (c *ClientWithResponses) EvalServiceRollbackEvalWithResponse(ctx context.Co
 // Errors: an unknown eval returns `NotFound`. A name that another eval of
 //
 //	the project has taken returns `AlreadyExists`. A project with the maximum
-//	number of evals returns `FailedPrecondition`.
+//	number of evals returns `FailedPrecondition`. A live revision that would
+//	give one agent more than 100 criteria across its live evals, follow-ups
+//	included, returns `FailedPrecondition`, with a `criteria` field in the
+//	error details for each agent.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42807,10 +42999,9 @@ func (c *ClientWithResponses) ProjectServiceDeleteKeyWithResponse(ctx context.Co
 //	many records, the counts can be estimates. Then `estimated` is true: the
 //	API reads the records of a share of the sessions, and scales the counts.
 //	The read does not count the records of agent simulation sessions, unless
-//	you set `sessionId`. A read with a filter can return no patterns because
-//	no record matches. Thus, only a read with no `query`, `minLevel`,
-//	`sources`, `agentName`, `agentId`, or `sessionId` returns the
-//	`ObservabilityDisabled` error.
+//	you set `sessionId`. When `enableUserDataRecording` and
+//	`enableHostedAgentLogs` are both false for the project, the read returns
+//	`FailedPrecondition` with an `ObservabilityDisabled` detail.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42839,9 +43030,9 @@ func (c *ClientWithResponses) ObservabilityServiceListLogPatternsWithResponse(ct
 //	returns `InvalidArgument`. A record that arrives after you read a page
 //	can have a time that your pages already passed. This read does not return
 //	that record. A new read returns it. Records from the last few minutes can
-//	still arrive. A read with a filter can return no records because no
-//	record matches. Thus, only a read with no filter returns the
-//	`ObservabilityDisabled` error.
+//	still arrive. When `enableUserDataRecording` and `enableHostedAgentLogs`
+//	are both false for the project, the read returns `FailedPrecondition`
+//	with an `ObservabilityDisabled` detail.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42878,10 +43069,10 @@ func (c *ClientWithResponses) ProjectServiceListMembersWithResponse(ctx context.
 //	deletes the keys that the user owns in all of those projects. When
 //	`isPrivate` is `true`, the API sends an email to the user about the
 //	removal. Send `confirmedNumKeys` to confirm the number of keys to delete.
-//	A removal that deletes the last API key of a project returns
-//	`FailedPrecondition` and changes nothing. A user who is not a member
-//	returns `NotFound`. The response has the number of keys that the removal
-//	deleted.
+//	A removal that deletes the last API key of a project, or that leaves a
+//	project without an admin, returns `FailedPrecondition` and changes
+//	nothing. A user who is not a member returns `NotFound`. The response has
+//	the number of keys that the removal deleted.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42920,7 +43111,9 @@ func (c *ClientWithResponses) ProjectServiceGetMemberWithResponse(ctx context.Co
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
 //	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`.
+//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+//	project without an admin returns `FailedPrecondition`. A caller cannot
+//	change their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42942,7 +43135,9 @@ func (c *ClientWithResponses) ProjectServiceUpdateMemberWithBodyWithResponse(ctx
 //	`false`. When `isPrivate` is `true`, only this project changes, and the API
 //	sends an email to the member about the new role. A user who is not a member
 //	returns `NotFound`. On a plan that allows only the admin role (`3`), the
-//	roles `1` and `2` return `FailedPrecondition`.
+//	roles `1` and `2` return `FailedPrecondition`. A change that leaves the
+//	project without an admin returns `FailedPrecondition`. A caller cannot
+//	change their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -43646,9 +43841,9 @@ func (c *ClientWithResponses) AnalyticsServiceListSessionEventsWithResponse(ctx 
 //	time that your pages already passed. For example, in oldest-first order, a
 //	record with a time earlier than the cursor position. This read does not
 //	return that record. A new read returns it. An unknown session returns
-//	`NotFound`. A read filtered by `logLevels` can return no records because no
-//	record has those levels. Thus, only a read with no filter returns the
-//	`ObservabilityDisabled` error.
+//	`NotFound`. When `enableUserDataRecording` and `enableHostedAgentLogs` are
+//	both false for the project, the read returns `FailedPrecondition` with an
+//	`ObservabilityDisabled` detail.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -44979,9 +45174,10 @@ func (c *ClientWithResponses) WorkspaceServiceListMembersWithResponse(ctx contex
 //
 //	the API keys that the user owns in those projects. Agent keys stay. Send
 //	`confirmedNumKeys` to confirm the number of keys to delete. A removal that
-//	deletes the last API key of a project returns `FailedPrecondition` and
-//	changes nothing. A user who is not a member returns `NotFound`. The response
-//	has the number of keys that the removal deleted.
+//	deletes the last API key of a project, or that leaves a project without an
+//	admin, returns `FailedPrecondition` and changes nothing. A user who is not a
+//	member returns `NotFound`. The response has the number of keys that the
+//	removal deleted.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -45018,7 +45214,8 @@ func (c *ClientWithResponses) WorkspaceServiceGetMemberWithResponse(ctx context.
 //	user on every project in the workspace where `isPrivate` is `false`. The
 //	projects where `isPrivate` is `true` keep their roles. A user who is not a
 //	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`.
+//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+//	their own role: that returns `PermissionDenied`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45038,7 +45235,8 @@ func (c *ClientWithResponses) WorkspaceServiceUpdateMemberWithBodyWithResponse(c
 //	user on every project in the workspace where `isPrivate` is `false`. The
 //	projects where `isPrivate` is `true` keep their roles. A user who is not a
 //	member returns `NotFound`. On a plan that allows only the admin role (`3`),
-//	the roles `1` and `2` return `FailedPrecondition`.
+//	the roles `1` and `2` return `FailedPrecondition`. A caller cannot change
+//	their own role: that returns `PermissionDenied`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
