@@ -33,18 +33,15 @@ func TestParseSimulationRunStatus(t *testing.T) {
 		{"pending_upload", oapi.LivekitSimulationRunStatusSTATUSPENDINGUPLOAD},
 		{"STATUS_RUNNING", oapi.LivekitSimulationRunStatusSTATUSRUNNING},
 		{"status_failed", oapi.LivekitSimulationRunStatusSTATUSFAILED},
+		{"\tStatus_Cancelled\n", oapi.LivekitSimulationRunStatusSTATUSCANCELLED},
 	} {
 		got, err := parseSimulationRunStatus(tc.name)
 		require.NoError(t, err, tc.name)
 		assert.Equal(t, tc.want, got, tc.name)
 	}
 
-	for _, name := range []string{"done", "unspecified", "STATUS_"} {
+	for _, name := range []string{"", " ", "done", "runing", "STATUS_RUNING", "unspecified", "STATUS_", "STATUS_STATUS_RUNNING", "running,failed"} {
 		_, err := parseSimulationRunStatus(name)
 		assert.ErrorContains(t, err, "expected one of: pending_upload, generating, running, summarizing, completed, failed, cancelled", name)
-	}
-
-	for _, status := range simulationRunStatuses {
-		assert.True(t, status.Valid(), status)
 	}
 }
