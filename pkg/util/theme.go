@@ -84,6 +84,10 @@ var hasDarkBackground = sync.OnceValue(func() bool {
 	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 })
 
+// DarkBackground reports whether the terminal has a dark background, for a
+// renderer that picks its own colors for each. See hasDarkBackground.
+func DarkBackground() bool { return hasDarkBackground() }
+
 // DetectBackground resolves the terminal background now, so no later render has
 // to. The query puts stdin in raw mode and waits for the terminal to answer,
 // which must not happen once a Bubble Tea program or a huh form owns the input;

@@ -188,6 +188,7 @@ var (
 				analyticsLogsCommand,
 				analyticsLogPatternsCommand,
 				analyticsInsightsCommand,
+				analyticsWrappedCommand,
 				analyticsEvalsCommand,
 				analyticsEvalSessionsCommand,
 				analyticsFailurePatternsCommand,

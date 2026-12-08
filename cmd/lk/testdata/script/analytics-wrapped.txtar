@@ -1,0 +1,97 @@
+# lk analytics wrapped reads the sessions of a range, a page at a time, and
+# the agent insights of the same range, and without a terminal prints them as
+# a card. Each fake answer below matches only its exact query.
+env TZ=UTC
+respond GET 'http://publicapi.test/v0/projects/p_1/sessions?filter.range.startTime=2026-11-07T00:00:00Z&filter.range.endTime=2026-12-07T00:00:00Z&page.pageSize=100' 200 '{"items":[{"sessionId":"RM_1","roomName":"support-1","startedAt":"2026-11-10T15:00:00Z","endedAt":"2026-11-10T15:30:00Z","numParticipants":2,"status":"SESSION_STATUS_CLOSED"},{"sessionId":"RM_2","roomName":"support-2","startedAt":"2026-11-10T15:20:00Z","endedAt":"2026-11-10T16:35:00Z","numParticipants":3,"status":"SESSION_STATUS_CLOSED"}],"pageInfo":{"nextCursor":"c2","hasMore":true}}'
+respond GET 'http://publicapi.test/v0/projects/p_1/sessions?filter.range.startTime=2026-11-07T00:00:00Z&filter.range.endTime=2026-12-07T00:00:00Z&page.pageSize=100&page.cursor=c2' 200 '{"items":[{"sessionId":"RM_3","roomName":"support-1","startedAt":"2026-11-11T09:00:00Z","endedAt":"2026-11-11T09:10:00Z","numParticipants":2,"status":"SESSION_STATUS_CLOSED"}],"pageInfo":{"nextCursor":"","hasMore":false}}'
+respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?range.startTime=2026-11-07T00:00:00Z&range.endTime=2026-12-07T00:00:00Z' 200 '{"summary":{"sessions":"3","turns":"42","interruptions":"6","inputTokens":"12000","outputTokens":"3000","cachedInputTokens":"6000","e2eLatency":{"count":"40","p50Ms":1240,"p95Ms":2310,"p99Ms":3900}},"agents":[{"agentId":"CA_1","agentName":"support","sessions":"3","turns":"42"}],"models":[{"component":"MODEL_COMPONENT_LLM","provider":"openai","model":"gpt-4.1","sessions":"3","requests":"42"}]}'
+
+exec lk analytics wrapped --project one --start 2026-11-07 --end 2026-12-07
+stderr '^Wrapping up your project…$'
+stdout 'L I V E K I T   W R A P P E D'
+stdout 'one · Nov 7 – Dec 6, 2026'
+stdout '│ +3 +1h 55m +7 +2 +│'
+stdout 'Busiest day +Tue, Nov 10 · 2 sessions'
+stdout 'Busiest hour +Tuesdays at 3 PM'
+stdout 'Longest streak +2 days · active on 2 of 30'
+stdout 'Longest session +1h 15m · support-2'
+stdout 'Turns +42 · 14% interrupted'
+stdout 'Response time +1\.24s median · 2\.31s p95'
+stdout 'Top agent +support · 3 sessions'
+stdout 'Top LLM +openai / gpt-4\.1 '
+stdout 'Tokens +12K in · 3,000 out · 50% cached'
+stdout 'The Thrifty Thinker'
+# Nothing is styled, and nothing of the show is drawn, without a terminal.
+! stdout '\x1b'
+! stderr '\x1b'
+
+# --json prints the numbers.
+exec lk analytics wrapped --project one --start 2026-11-07 --end 2026-12-07 --json
+stdout '"project": *"one"'
+stdout '"projectId": *"p_1"'
+stdout '"start": *"2026-11-07T00:00:00Z"'
+stdout '"total": *3,'
+stdout '"truncated": *false'
+stdout '"longestSessionId": *"RM_2"'
+stdout '"busiestWeekday": *"Tuesday"'
+stdout '"turns": *42'
+stdout '"title": *"The Thrifty Thinker"'
+! stdout 'W R A P P E D'
+
+# --quiet keeps the note off stderr, and the card on stdout.
+exec lk --quiet analytics wrapped --project one --start 2026-11-07 --end 2026-12-07 --no-animation
+stdout 'L I V E K I T   W R A P P E D'
+! stderr .
+
+# A range with nothing in it says so, and with --json still prints its zeros.
+respond GET 'http://publicapi.test/v0/projects/p_1/sessions?filter.range.startTime=2026-10-01T00:00:00Z&filter.range.endTime=2026-10-08T00:00:00Z&page.pageSize=100' 200 '{"items":[],"pageInfo":{}}'
+respond GET 'http://publicapi.test/v0/projects/p_1/agent-insights?range.startTime=2026-10-01T00:00:00Z&range.endTime=2026-10-08T00:00:00Z' 200 '{"summary":{},"agents":[],"models":[]}'
+exec lk analytics wrapped --project one --start 2026-10-01 --end 2026-10-08
+stderr '^No sessions or agent data in the range, so there is nothing to wrap$'
+! stdout .
+exec lk analytics wrapped --project one --start 2026-10-01 --end 2026-10-08 --json
+stderr 'nothing to wrap'
+stdout '"total": *0,'
+stdout '"topAgents": *\[\]'
+! stdout '"persona"'
+
+# A range longer than the agent insights cover fails before any request.
+! exec lk analytics wrapped --project one --start 2026-10-01 --end 2026-12-07
+stderr 'the range can be at most 30 days'
+! exec lk analytics wrapped --project one --since 31d
+stderr 'the range can be at most 30 days'
+! exec lk analytics wrapped --project one --since 7d --start 2026-11-07
+stderr '--since can''t be used with --start or --end'
+
+# It runs only as a signed-in user.
+! exec lk --legacy-auth analytics wrapped
+! stdout .
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_admin
+users:
+  - id: u_admin
+    email: admin@example.com
+    session_token: st_admin
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/sessions bearer=st_admin project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-insights bearer=st_admin project=p_1
