@@ -464,8 +464,7 @@ func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	if cmd.Bool("json") {
-		util.PrintJSON(scenario)
-		return nil
+		return util.PrintJSONTo(out.ResultWriter(), scenario)
 	}
 	doc, err := scenarioGroupToYAML(&livekit.ScenarioGroup{Scenarios: []*livekit.Scenario{scenario}})
 	if err != nil {
