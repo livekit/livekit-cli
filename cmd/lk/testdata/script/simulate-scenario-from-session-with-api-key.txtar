@@ -28,7 +28,13 @@ stderr '^--from-session requires a session ID, such as RM_xxxxxxxxxxxx$'
 respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 404 '{"code":"not_found","msg":"failed to get chat history URL: not found"}'
 ! exec lk --legacy-auth agent simulate scenario generate --from-session RM_gone --server-url http://sim.test
 ! stdout .
-stderr '^session RM_gone has no recorded chat history to generate a scenario from: it wasn''t recorded, .* or there is no such session in this project$'
+stderr '^no chat history for session RM_gone in this project: it may not exist, not be recorded, or still be processing$'
+
+# A success without a scenario is an error, not an empty scenarios file.
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 200 '{}'
+! exec lk --legacy-auth agent simulate scenario generate --from-session RM_1 --server-url http://sim.test
+! stdout .
+stderr '^unexpected response from server: missing scenario$'
 
 respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 429 '{"code":"resource_exhausted","msg":"rate limit exceeded"}'
 ! exec lk --legacy-auth agent simulate scenario generate --from-session RM_1 --server-url http://sim.test
@@ -47,6 +53,7 @@ projects:
     api_key: APIone
     api_secret: secretone
 -- want-requests --
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
 POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
 POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
 POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone

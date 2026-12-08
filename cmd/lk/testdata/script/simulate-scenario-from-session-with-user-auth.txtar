@@ -41,7 +41,13 @@ stderr '^--from-session requires a session ID, such as RM_xxxxxxxxxxxx$'
 respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 404 '{"code":5,"message":"simulation run not found"}'
 ! exec lk --user-auth agent simulate scenario generate --from-session RM_gone
 ! stdout .
-stderr '^session RM_gone has no recorded chat history to generate a scenario from: it wasn''t recorded, .* or there is no such session in project p_1$'
+stderr '^no chat history for session RM_gone in project p_1: it may not exist, not be recorded, or still be processing$'
+
+# A project the account can't see is the API's own error, not the session's.
+respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 404 '{"code":5,"message":"project not found"}'
+! exec lk --user-auth agent simulate scenario generate --from-session RM_1
+! stdout .
+stderr '^project not found$'
 
 # Any other refusal is the API's own.
 respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 429 '{"code":8,"message":"too many scenario requests for this project; try again in a minute"}'

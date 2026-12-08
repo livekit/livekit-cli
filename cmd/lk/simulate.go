@@ -425,7 +425,7 @@ func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
 		}
 		generate = func(ctx context.Context) error {
 			s, err := client.GenerateScenarioFromSession(ctx, projectID, sessionID)
-			if public.IsNotFound(err) {
+			if public.IsNotFound(err) && !public.IsProjectNotFound(err) {
 				return scenarioSessionNotFoundError("project "+projectID, sessionID)
 			}
 			if err != nil {
@@ -456,6 +456,9 @@ func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
 			if err != nil {
 				return fmt.Errorf("unable to generate scenario: %w", err)
 			}
+			if resp.GetScenario() == nil {
+				return errors.New("unexpected response from server: missing scenario")
+			}
 			scenario = resp.GetScenario()
 			return nil
 		}
@@ -474,15 +477,13 @@ func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
 	return err
 }
 
-// scenarioSessionNotFoundError explains a not-found answer to generating a
-// scenario. The API answers a session without a recorded chat history and an
-// unknown session the same way, so the error names both. It leaves out the
-// API's own text: the Public API's names a simulation run, and the API-key
-// path's is a chain of internal services.
+// scenarioSessionNotFoundError explains a not-found answer about the session
+// to generating a scenario. The API answers a session without a recorded chat
+// history and an unknown session the same way, so the error names both. It
+// leaves out the API's own text: the Public API's names a simulation run, and
+// the API-key path's is a chain of internal services.
 func scenarioSessionNotFoundError(project, sessionID string) error {
-	return fmt.Errorf("session %s has no recorded chat history to generate a scenario from: "+
-		"it wasn't recorded, or its recording hasn't been indexed yet (that can take a few minutes after the session ends); "+
-		"or there is no such session in %s", sessionID, project)
+	return fmt.Errorf("no chat history for session %s in %s: it may not exist, not be recorded, or still be processing", sessionID, project)
 }
 
 // scenarioGroupToYAML renders a ScenarioGroup as a scenarios.yaml document, the
