@@ -35,6 +35,53 @@ jobs:
         with:
           version: v2.11.4
 
+  # `lk agent dev` on real agent SDK releases (TestAgentSDKScripts): for each
+  # SDK, the first release with token mode and the one before it, pinned in
+  # scripts/install-agent-sdks.sh. No LiveKit server: the scripts use the fake
+  # LiveKit Cloud of the script tests.
+  agent-sdks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # lk builds the vendored PortAudio source.
+          submodules: true
+
+      - name: Install ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: scripts/install-agent-sdks.sh
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: scripts/install-agent-sdks.sh
+
+      - name: Install agent SDKs
+        run: scripts/install-agent-sdks.sh "$RUNNER_TEMP/agent-sdks"
+
+      - name: Test
+        env:
+          LK_AGENT_SDKS: ${{ runner.temp }}/agent-sdks
+        run: go test ./cmd/lk -run TestAgentSDKScripts -count=1 -v -timeout 5m
+
   test:
     strategy:
       matrix:

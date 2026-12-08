@@ -1,0 +1,46 @@
+# In token mode the first env file with a LIVEKIT_URL picks the project, also
+# when a later file has a URL with a key: no key is used, so a key doesn't
+# make its file win. Here .env.local names project one, and .env has a key
+# for project two. The agent runs on a worker token for project one.
+[!exec:node] skip 'needs node to run the agent'
+mint st_1
+
+! exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<> token=yes$'
+stderr '^Running the agent without an API key, on a worker token for project \[one\] that lk refreshes$'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        url: ws://two.test
+-- .env.local --
+LIVEKIT_URL=ws://one.test
+-- .env --
+LIVEKIT_URL=ws://two.test
+LIVEKIT_API_KEY=APItwo
+LIVEKIT_API_SECRET=secrettwo
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.11.1"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.11.1","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

@@ -1,0 +1,73 @@
+# The fallback to an API key, for an SDK too old for token mode, keeps the
+# project that token mode picked. Here .env.local names project one, and .env
+# has a key for project two. lk never runs the agent on project two.
+[!exec:node] skip 'needs node to run the agent'
+mint st_1
+
+# No key exists for project one: lk asks for an SDK upgrade.
+! exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<> token=yes$'
+! stdout 'two.test'
+! stderr 'Falling back'
+stderr '^upgrade @livekit/agents \(Node\.js\) to 1\.11\.1 or later: .* lk found no API key to use instead$'
+
+# A key for project one is saved in the CLI config: the agent restarts on it.
+cp with-key.yaml home/.livekit/cli-config.yaml
+exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<> token=yes$'
+stdout '^agent ws://one.test key=<APIone> token=no$'
+! stdout 'two.test'
+stderr '^Falling back to an API key: '
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        url: ws://two.test
+-- with-key.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        url: ws://two.test
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+-- .env.local --
+LIVEKIT_URL=ws://one.test
+-- .env --
+LIVEKIT_URL=ws://two.test
+LIVEKIT_API_KEY=APItwo
+LIVEKIT_API_SECRET=secrettwo
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --

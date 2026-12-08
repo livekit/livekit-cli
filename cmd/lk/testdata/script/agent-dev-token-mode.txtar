@@ -1,0 +1,45 @@
+# lk agent dev with --user-auth runs the agent on a worker token from the
+# Public API (CreateToken), whatever the user's role: lk doesn't create an API
+# key or ask for one. The agent gets LIVEKIT_URL and LIVEKIT_TOKEN, with the
+# key and secret set empty so an env file can't set them. Nothing is saved.
+# This agent exits without reporting token-mode support on the dev channel.
+# Its SDK version is new enough for token mode, so lk reports the failure,
+# doesn't ask for an SDK upgrade, and doesn't fall back to a key.
+[!exec:node] skip 'needs node to run the agent'
+mint st_1
+
+! exec lk --user-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<> secret=<> token=yes$'
+stderr '^Running the agent without an API key, on a worker token for project \[one\] that lk refreshes$'
+stderr 'the agent exited before it started; see its output above$'
+! stderr 'upgrade'
+! stderr 'API key \['
+! stderr 're-run in a terminal'
+! exists .env.local
+! grep 'api_key' home/.livekit/cli-config.yaml
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.11.1"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `secret=<${env.LIVEKIT_API_SECRET}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.11.1","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
