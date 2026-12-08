@@ -544,6 +544,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/log-patterns$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1LogPatternsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-insights$`), func() any { return new(oapi.LivekitPublicapiAnalyticsV1AgentInsightsGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sessions/[^/]+/evals$`), func() any { return new(oapi.LivekitPublicapiObservabilityV1SessionEvalsGetResponse) }},
+	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/scenarios:generateFromSession$`), func() any { return new(oapi.LivekitPublicapiSimulationsV1ScenariosGenerateFromSessionResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalsGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/evals/[^/]+/diff$`), func() any { return new(oapi.LivekitPublicapiEvalsV1EvalRevisionsDiffResponse) }},

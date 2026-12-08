@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -402,42 +403,65 @@ var simulateScenarioCommand = &cli.Command{
 					Usage:    "Session `ID` (RM_...) to derive the scenario from",
 					Required: true,
 				},
-				jsonFlag,
+				jsonFlagWithUsage("Output the scenario as JSON, as the API returns it. It has no IDs, so it isn't a scenarios file: use the YAML output for --scenarios."),
 			},
 		},
 	},
 }
 
 func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
-	sessionID := cmd.String("from-session")
-	var scenario *livekit.Scenario
+	sessionID := strings.TrimSpace(cmd.String("from-session"))
+	if sessionID == "" {
+		return errors.New("--from-session requires a session ID, such as RM_xxxxxxxxxxxx")
+	}
+	var (
+		scenario *livekit.Scenario
+		generate func(ctx context.Context) error
+	)
 	if userAuthEnabled(cmd) {
 		client, projectID, err := simulationProjectID(ctx, cmd)
 		if err != nil {
 			return err
 		}
-		s, err := client.GenerateScenarioFromSession(ctx, projectID, sessionID)
-		if err != nil {
-			return cloudAPIError(err)
-		}
-		scenario = &livekit.Scenario{
-			Id:                util.Deref(s.Id),
-			Label:             util.Deref(s.Label),
-			Instructions:      util.Deref(s.Instructions),
-			AgentExpectations: util.Deref(s.AgentExpectations),
-			Tags:              util.Deref(s.Tags),
-			Userdata:          util.Deref(s.Userdata),
+		generate = func(ctx context.Context) error {
+			s, err := client.GenerateScenarioFromSession(ctx, projectID, sessionID)
+			if public.IsNotFound(err) {
+				return scenarioSessionNotFoundError("project "+projectID, sessionID)
+			}
+			if err != nil {
+				return cloudAPIError(err)
+			}
+			scenario = &livekit.Scenario{
+				Id:                util.Deref(s.Id),
+				Label:             util.Deref(s.Label),
+				Instructions:      util.Deref(s.Instructions),
+				AgentExpectations: util.Deref(s.AgentExpectations),
+				Tags:              util.Deref(s.Tags),
+				Userdata:          util.Deref(s.Userdata),
+			}
+			return nil
 		}
 	} else {
 		pc := simulateProjectConfig
-		resp, err := newSimulationClient(pc).CreateScenarioFromSession(ctx, &livekit.Scenario_CreateFromSession_Request{
-			ProjectId: pc.ProjectId,
-			RoomId:    sessionID,
-		})
-		if err != nil {
-			return fmt.Errorf("unable to generate scenario: %w", err)
+		client := newSimulationClient(pc)
+		generate = func(ctx context.Context) error {
+			resp, err := client.CreateScenarioFromSession(ctx, &livekit.Scenario_CreateFromSession_Request{
+				ProjectId: pc.ProjectId,
+				RoomId:    sessionID,
+			})
+			var twerr twirp.Error
+			if errors.As(err, &twerr) && twerr.Code() == twirp.NotFound {
+				return scenarioSessionNotFoundError("this project", sessionID)
+			}
+			if err != nil {
+				return fmt.Errorf("unable to generate scenario: %w", err)
+			}
+			scenario = resp.GetScenario()
+			return nil
 		}
-		scenario = resp.GetScenario()
+	}
+	if err := out.Await("Generating a scenario from session ["+util.Accented(sessionID)+"]", ctx, generate); err != nil {
+		return err
 	}
 	if cmd.Bool("json") {
 		util.PrintJSON(scenario)
@@ -447,8 +471,19 @@ func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = os.Stdout.Write(doc)
+	_, err = out.ResultWriter().Write(doc)
 	return err
+}
+
+// scenarioSessionNotFoundError explains a not-found answer to generating a
+// scenario. The API answers a session without a recorded chat history and an
+// unknown session the same way, so the error names both. It leaves out the
+// API's own text: the Public API's names a simulation run, and the API-key
+// path's is a chain of internal services.
+func scenarioSessionNotFoundError(project, sessionID string) error {
+	return fmt.Errorf("session %s has no recorded chat history to generate a scenario from: "+
+		"it wasn't recorded, or its recording hasn't been indexed yet (that can take a few minutes after the session ends); "+
+		"or there is no such session in %s", sessionID, project)
 }
 
 // scenarioGroupToYAML renders a ScenarioGroup as a scenarios.yaml document, the

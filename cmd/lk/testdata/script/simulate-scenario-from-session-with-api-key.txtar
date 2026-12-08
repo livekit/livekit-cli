@@ -1,0 +1,53 @@
+# With an API key, lk agent simulate scenario generate asks the agent
+# simulation service for the scenario through server-sdk-go, signed with the
+# key, and never the Public API. It prints the same scenarios file.
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 200 '{"scenario":{"label":"Refund request","instructions":"Ask for a refund.","agentExpectations":"The agent offers a refund."}}'
+exec lk --legacy-auth agent simulate scenario generate --from-session RM_1 --server-url http://sim.test
+stderr '^Generating a scenario from session \[RM_1\]$'
+stdout '^id: SCNG_\w+$'
+stdout '^    - id: SCN_\w+$'
+stdout '^      label: Refund request$'
+stdout '^      instructions: Ask for a refund\.$'
+stdout '^      agent_expectations: The agent offers a refund\.$'
+! stdout 'name:|tags:|userdata:'
+body POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession
+stdout 'RM_1'
+
+exec lk --legacy-auth agent simulate scenario generate --from-session RM_1 --server-url http://sim.test --json
+stdout '^  "label": +"Refund request",?$'
+stdout '^  "instructions": +"Ask for a refund\.",?$'
+stdout '^  "agentExpectations": +"The agent offers a refund\.",?$'
+! stdout '"id"'
+
+! exec lk --legacy-auth agent simulate scenario generate --from-session '' --server-url http://sim.test
+! stdout .
+stderr '^--from-session requires a session ID, such as RM_xxxxxxxxxxxx$'
+
+# The service answers an unknown session and a session with no recording the
+# same way, so the error says both.
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 404 '{"code":"not_found","msg":"failed to get chat history URL: not found"}'
+! exec lk --legacy-auth agent simulate scenario generate --from-session RM_gone --server-url http://sim.test
+! stdout .
+stderr '^session RM_gone has no recorded chat history to generate a scenario from: it wasn''t recorded, .* or there is no such session in this project$'
+
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession 429 '{"code":"resource_exhausted","msg":"rate limit exceeded"}'
+! exec lk --legacy-auth agent simulate scenario generate --from-session RM_1 --server-url http://sim.test
+! stdout .
+stderr '^unable to generate scenario: .*rate limit exceeded$'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+-- want-requests --
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
+POST http://sim.test/twirp/livekit.AgentSimulation/CreateScenarioFromSession apikey=APIone
