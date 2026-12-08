@@ -33,6 +33,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/logger"
 )
@@ -183,6 +184,9 @@ type agentCredentials struct {
 	apiSecret string
 	// workerToken is set in token mode (agent_token_mode.go), with no key.
 	workerToken *workerToken
+	// project is the project a token-mode run picked, for its fallback to
+	// keep (see tokenFallback).
+	project *config.ProjectConfig
 }
 
 // complete reports whether every field is populated, meaning no project lookup
@@ -438,7 +442,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	// Token mode failed on an SDK too old for it: restart the agent on an
 	// API key that exists. lk creates none.
 	sdk, minVersion := tokenModeSDK(projectType)
-	key, err := agentCredentialsChain(ctx, cmd, projectDir, false, false, upgradeError(sdk, minVersion))
+	key, err := agentCredentialsChain(ctx, cmd, projectDir, false, false, &tokenFallback{project: creds.project, upgrade: upgradeError(sdk, minVersion)})
 	if err != nil {
 		return err
 	}

@@ -168,15 +168,26 @@ type keyRequest struct {
 	// optional is set when the agent can run without a key: nothing is asked
 	// for, and the chain ends in a noKeyError that the caller warns with.
 	optional bool
-	// upgrade is set for agent dev when the agent's SDK is too old for token
-	// mode: lk creates no key and asks for none, and the chain ends in
-	// upgrade when steps 1-3 find no key.
-	upgrade error
+	// fallback is set for agent dev when the agent's SDK is too old for
+	// token mode.
+	fallback *tokenFallback
 	// skippable is set when the command can finish without a key (it sets up
 	// a new app or agent): the user is offered to skip entering one, which
 	// ends the chain in a noKeyError that says skipNote.
 	skippable bool
 	skipNote  string
+}
+
+// tokenFallback is the chain's second run for agent dev, after a token-mode
+// run whose agent SDK turned out to be too old for it (see runAgentDev).
+type tokenFallback struct {
+	// project is the project the token-mode run picked. The fallback keeps
+	// it and resolves none: a second resolution asks a user with no default
+	// project to pick again, and could restart the agent on another one.
+	project *config.ProjectConfig
+	// upgrade is the end of the chain when steps 1-3 find no key: lk creates
+	// no key and asks for none.
+	upgrade error
 }
 
 // noKeyError is the end of the chain when no key was found: it says how to
@@ -218,9 +229,9 @@ func resolveOptionalAgentCredentials(ctx context.Context, cmd *cli.Command, dir 
 }
 
 // agentCredentialsChain runs the chain for the agent in dir. In tokenMode it
-// returns a worker token for the project, and uses no key. upgrade is
-// keyRequest.upgrade.
-func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool, upgrade error) (agentCredentials, error) {
+// returns a worker token for the project, and uses no key. fallback is
+// keyRequest.fallback.
+func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, optional, tokenMode bool, fallback *tokenFallback) (agentCredentials, error) {
 	explicit := explicitCredentials(cmd)
 	// The agent gets LIVEKIT_* credentials from the environment even as a signed-in user, so they aren't ignored here.
 	envCredentialsUsed = true
@@ -261,7 +272,7 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	}
 	explicit = wholeKeyPair(explicit)
 
-	req := keyRequest{dir: dir, files: agentEnvFileNames(dir), purpose: "to run the agent with", optional: optional, upgrade: upgrade}
+	req := keyRequest{dir: dir, files: agentEnvFileNames(dir), purpose: "to run the agent with", optional: optional, fallback: fallback}
 	fileCreds, file, err := envFileCredentials(dir, req.files...)
 	if err != nil {
 		return agentCredentials{}, err
@@ -278,11 +289,11 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	// The URL the agent will connect to, when something names one: --url,
 	// else the agent's env file (whether or not it has a key). It picks the
 	// project, so a key is never paired with another project's URL.
-	// The fallback from token mode (upgrade is set) keeps the project that
-	// token mode picked: the first file with a URL, not the one with a key.
+	// The fallback from token mode keeps the project that token mode picked:
+	// the first file with a URL, not the one with a key.
 	target, fromFile := explicit.url, ""
 	if target == "" && !namedProject(cmd) {
-		if fileCreds.url != "" && upgrade == nil {
+		if fileCreds.url != "" && fallback == nil {
 			target, fromFile = fileCreds.url, file
 		} else if u, f := envFileURL(dir, req.files...); u != "" {
 			target, fromFile = u, f
@@ -329,6 +340,7 @@ func agentCredentialsChain(ctx context.Context, cmd *cli.Command, dir string, op
 	var key agentCredentials
 	if tokenMode {
 		key, err = workerTokenCredentials(ctx, cmd, pc)
+		key.project = pc
 	} else {
 		key, err = agentKeyForProject(ctx, cmd, pc, req, fileCreds, file)
 	}
@@ -513,6 +525,9 @@ func simulationAgentCredentials(ctx context.Context, cmd *cli.Command, pc *confi
 // credentials), otherwise the API-key project resolveProject picks. When API-key
 // mode finds none, chooseAgentProject asks the user how to go on.
 func resolveAgentProject(ctx context.Context, cmd *cli.Command, req keyRequest) (*config.ProjectConfig, error) {
+	if req.fallback != nil && req.fallback.project != nil {
+		return req.fallback.project, nil
+	}
 	// The livekit.toml that picks the project is the agent's, when it has
 	// one, which isn't the current directory's when the agent is run from
 	// elsewhere. An agent without one still gets the current directory's.
@@ -627,9 +642,9 @@ func projectKey(ctx context.Context, cmd *cli.Command, pc *config.ProjectConfig,
 		return creds, nil
 	}
 
-	if req.upgrade != nil {
+	if req.fallback != nil {
 		// agent dev creates no key: token mode needs an SDK upgrade.
-		return agentCredentials{}, req.upgrade
+		return agentCredentials{}, req.fallback.upgrade
 	}
 
 	creds, err := mintProjectKey(ctx, cmd, pc, req.dir)
