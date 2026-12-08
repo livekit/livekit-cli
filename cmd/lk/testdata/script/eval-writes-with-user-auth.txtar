@@ -25,7 +25,7 @@ stderr 'Saved the draft of eval EVAL_1, draftEtag e2'
 # The run can't ask, so publish refuses without --yes, after reading the
 # draft to name it, and publishes nothing.
 ! exec lk --user-auth agent eval publish EVAL_1 -m first
-stderr 'publishing EVAL_1 makes LiveKit score live sessions with it; re-run with --yes to go ahead'
+stderr 'publishing EVAL_1 makes LiveKit score live sessions with it; re-run with --yes and --etag, the draftEtag of the draft you read'
 
 # A script that skips the question must name the draft it read.
 ! exec lk --user-auth --yes agent eval publish EVAL_1 -m first

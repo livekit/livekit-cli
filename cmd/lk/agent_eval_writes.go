@@ -536,9 +536,22 @@ func evalDiscardOptions(cmd *cli.Command) (evalDiscard, error) {
 // the draft it read, or it can act on a draft someone saved since.
 func requireEtagWithYes(yes bool, etag string) error {
 	if yes && etag == "" {
-		return errors.New("--yes needs --etag, the draftEtag of the draft you read, as `get --draft --json` prints it")
+		return errors.New("--yes needs --etag, " + draftEtagHint)
 	}
 	return nil
+}
+
+// draftEtagHint says where a script finds the --etag that --yes needs.
+const draftEtagHint = "the draftEtag of the draft you read, as `get --draft --json` prints it"
+
+// confirmDraftAction asks as confirmAction does before publish or discard
+// acts on a draft. A run that can't ask fails with refusal, and names both
+// flags that requireEtagWithYes needs to skip the question, not --yes alone.
+func confirmDraftAction(ctx context.Context, yes bool, title, description, refusal string) error {
+	if !yes && !isInteractive() {
+		return errors.New(refusal + "; re-run with --yes and --etag, " + draftEtagHint)
+	}
+	return confirmAction(ctx, yes, title, description, refusal)
 }
 
 // draftChange says when an eval's draft last changed and who changed it, for
@@ -598,7 +611,7 @@ func discardEvalDraft(ctx context.Context, client *public.Client, projectID, eva
 	if etag == "" {
 		etag = util.Deref(draft.DraftEtag)
 	}
-	if err := confirmAction(ctx, d.yes, fmt.Sprintf("Discard the draft of %s (%s)?", util.Deref(e.Name), evalID),
+	if err := confirmDraftAction(ctx, d.yes, fmt.Sprintf("Discard the draft of %s (%s)?", util.Deref(e.Name), evalID),
 		draftChange(draft)+" The live revision doesn't change. The draft can't be brought back.",
 		fmt.Sprintf("discarding the draft of %s loses it", evalID)); err != nil {
 		return err
@@ -648,7 +661,7 @@ func publishEvalDraft(ctx context.Context, client *public.Client, projectID, eva
 		p.Etag = util.Deref(draft.DraftEtag)
 	}
 	next := util.Deref(e.PublishedRevision) + 1
-	if err := confirmAction(ctx, p.yes,
+	if err := confirmDraftAction(ctx, p.yes,
 		fmt.Sprintf("Publish the draft of %s (%s) as revision %d?", util.Deref(e.Name), evalID, next),
 		draftChange(draft)+" From now on it scores every matching live session of the project, and runs an LLM judge for each judged criterion.",
 		fmt.Sprintf("publishing %s makes LiveKit score live sessions with it", evalID)); err != nil {
