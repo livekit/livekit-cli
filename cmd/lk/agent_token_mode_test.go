@@ -189,7 +189,8 @@ func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 // fallback to a key.
 func TestDevTokenMode_ExitBeforeReport(t *testing.T) {
 	tm := newTestTokenMode(t, "current")
-	for _, version := range []string{"latest", "", tokenModeMinPython} {
+	// lk can't tell the installed version: it asks for an upgrade.
+	for _, version := range []string{"", "not-a-version"} {
 		checked := false
 		tm.version = func() string { checked = true; return version }
 		err := tm.exitError()
@@ -198,6 +199,15 @@ func TestDevTokenMode_ExitBeforeReport(t *testing.T) {
 		assert.NotErrorIs(t, err, errSDKTooOld, "version %q", version)
 		assert.True(t, strings.HasPrefix(err.Error(), "upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later"), "%s", err)
 		assert.Contains(t, err.Error(), "exited before it reported")
+	}
+	// The installed SDK supports token mode: the agent failed for another
+	// reason, and lk doesn't ask for an upgrade.
+	for _, version := range []string{tokenModeMinPython, "2.0.0"} {
+		tm.version = func() string { return version }
+		err := tm.exitError()
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, errSDKTooOld, "version %q", version)
+		assert.EqualError(t, err, "the agent exited before it started; see its output above")
 	}
 	// An installed SDK older than the first token-mode release is too old.
 	tm.version = func() string { return "1.0.0" }

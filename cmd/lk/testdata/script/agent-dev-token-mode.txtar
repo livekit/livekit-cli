@@ -3,15 +3,16 @@
 # key or ask for one. The agent gets LIVEKIT_URL and LIVEKIT_TOKEN, with the
 # key and secret set empty so an env file can't set them. Nothing is saved.
 # This agent exits without reporting token-mode support on the dev channel.
-# Its SDK version is new enough for token mode, so lk reports the failure and
-# doesn't fall back to a key.
+# Its SDK version is new enough for token mode, so lk reports the failure,
+# doesn't ask for an SDK upgrade, and doesn't fall back to a key.
 [!exec:node] skip 'needs node to run the agent'
 mint st_1
 
 ! exec lk --user-auth agent dev --no-reload
 stdout '^agent ws://one.test key=<> secret=<> token=yes$'
 stderr '^Running the agent without an API key, on a worker token for project \[one\] that lk refreshes$'
-stderr 'upgrade @livekit/agents \(Node\.js\) to 1\.11\.1 or later, which can run without an API key \(token mode\): lk started the agent on a worker token, and it exited before it reported that its SDK supports that\.'
+stderr 'the agent exited before it started; see its output above$'
+! stderr 'upgrade'
 ! stderr 'API key \['
 ! stderr 're-run in a terminal'
 ! exists .env.local

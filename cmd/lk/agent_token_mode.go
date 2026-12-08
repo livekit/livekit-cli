@@ -282,8 +282,10 @@ func (t *devTokenMode) push() {
 //     or it exited before it reported and the installed SDK is older than the
 //     minimum (an SDK without token mode can fail on the missing API key
 //     before it connects);
+//   - an error that points to the agent's output when it exited before it
+//     reported and the installed SDK supports token mode;
 //   - an error that asks for an SDK upgrade when it exited before it reported
-//     and lk can't tell that the SDK is too old;
+//     and lk can't tell the installed SDK version;
 //   - nil when an agent reported that it supports token mode.
 //
 // Only the case without a report checks the installed version.
@@ -298,8 +300,16 @@ func (t *devTokenMode) exitError() error {
 		return errSDKTooOld
 	}
 	sdk, minVersion := tokenModeSDK(t.projectType)
-	if ok, err := agentfs.IsVersionSatisfied(t.version(), minVersion); err == nil && !ok {
-		return errSDKTooOld
+	// version is "" when lk can't tell. IsVersionSatisfied accepts "", so
+	// check it first.
+	if version := t.version(); version != "" {
+		if ok, err := agentfs.IsVersionSatisfied(version, minVersion); err == nil {
+			if !ok {
+				return errSDKTooOld
+			}
+			// The SDK supports token mode: the agent failed for another reason.
+			return errors.New("the agent exited before it started; see its output above")
+		}
 	}
 	return fmt.Errorf("upgrade %s to %s or later, which can run without an API key (token mode): "+
 		"lk started the agent on a worker token, and it exited before it reported that its SDK supports that. "+

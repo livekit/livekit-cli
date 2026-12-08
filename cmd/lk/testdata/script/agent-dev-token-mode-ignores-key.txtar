@@ -15,7 +15,8 @@ stderr '^Running the agent without an API key, on a worker token for project \[o
 ! stderr 'Created API key'
 ! stderr 'Falling back'
 ! stdout 'token=no'
-stderr 'exited before it reported that its SDK supports that'
+stderr 'the agent exited before it started; see its output above$'
+! stderr 'upgrade'
 grep 'api_key: APIsaved' home/.livekit/cli-config.yaml
 
 requests
