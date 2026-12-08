@@ -30,10 +30,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/ipc"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/ipc"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 )
 
 // fakeTokenSource hands out the tokens in results, in order, as of now.
@@ -245,6 +245,7 @@ func TestOldSDKUsesExistingKey(t *testing.T) {
 	t.Cleanup(func() { cliConfig = prev })
 	cliConfig = nil
 	upgrade := errors.New("upgrade the SDK")
+	fallback := &tokenFallback{upgrade: upgrade}
 
 	// A key in the agent's env file.
 	dir := t.TempDir()
@@ -257,7 +258,7 @@ func TestOldSDKUsesExistingKey(t *testing.T) {
 		Name:  "lk",
 		Flags: credentialFlags(),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			creds, err = agentCredentialsChain(ctx, cmd, dir, false, false, upgrade)
+			creds, err = agentCredentialsChain(ctx, cmd, dir, false, false, fallback)
 			return nil
 		},
 	}
@@ -269,7 +270,7 @@ func TestOldSDKUsesExistingKey(t *testing.T) {
 	// No key: the upgrade error, before lk would create one.
 	pc := &config.ProjectConfig{Name: "one", ProjectId: "p_1", URL: "wss://one.test",
 		APIKey: tokenauth.PlaceholderAPIKey, APISecret: tokenauth.PlaceholderAPISecret}
-	req := keyRequest{dir: dir, purpose: "to run the agent with", upgrade: upgrade}
+	req := keyRequest{dir: dir, purpose: "to run the agent with", fallback: fallback}
 	runWithProjectFlag(t, nil, func(ctx context.Context, cmd *cli.Command) error {
 		creds, err = projectKey(ctx, cmd, pc, req)
 		return nil
@@ -286,4 +287,79 @@ func TestOldSDKUsesExistingKey(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "APIsaved", creds.apiKey)
+}
+
+// The fallback from token mode keeps the project that the token-mode run
+// picked, and resolves none again. Here nothing names a project and the user
+// has two, which is where the first run asks which one: asking again could
+// restart the agent on the other.
+func TestFallbackKeepsThePickedProject(t *testing.T) {
+	clearLiveKitEnv(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	prev := cliConfig
+	t.Cleanup(func() { cliConfig = prev })
+	cliConfig = nil
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".livekit"), 0o700))
+	writeEnvFile(t, filepath.Join(home, ".livekit"), "cli-config.yaml", `default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        url: wss://one.test
+      - project_id: p_2
+        name: two
+        url: wss://two.test
+projects:
+  - name: two
+    project_id: p_2
+    url: wss://two.test
+    api_key: APItwo
+    api_secret: secrettwo
+`)
+	dir := t.TempDir()
+	session := func(name, id string) *config.ProjectConfig {
+		return &config.ProjectConfig{Name: name, ProjectId: id, URL: "wss://" + name + ".test",
+			APIKey: tokenauth.PlaceholderAPIKey, APISecret: tokenauth.PlaceholderAPISecret}
+	}
+	chain := func(t *testing.T, fallback *tokenFallback) (creds agentCredentials, err error) {
+		t.Helper()
+		app := &cli.Command{
+			Name:  "lk",
+			Flags: credentialFlags(),
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				creds, err = agentCredentialsChain(ctx, cmd, dir, false, false, fallback)
+				return nil
+			},
+		}
+		require.NoError(t, app.Run(context.Background(), []string{"lk"}))
+		return creds, err
+	}
+	upgrade := errors.New("upgrade the SDK")
+
+	// Resolving a project here would ask, and can't.
+	_, err := chain(t, nil)
+	require.ErrorIs(t, err, errSetProject)
+
+	// The fallback doesn't: it looks for a key for the project it was given.
+	creds, err := chain(t, &tokenFallback{project: session("two", "p_2"), upgrade: upgrade})
+	require.NoError(t, err)
+	assert.Equal(t, agentCredentials{url: "wss://two.test", apiKey: "APItwo", apiSecret: "secrettwo"}, creds)
+
+	// No key exists for the other project: the upgrade error, not project
+	// two's key.
+	_, err = chain(t, &tokenFallback{project: session("one", "p_1"), upgrade: upgrade})
+	require.ErrorIs(t, err, upgrade)
+
+	// A key in the environment runs the agent on the picked project too.
+	t.Setenv("LIVEKIT_API_KEY", "APIenv")
+	t.Setenv("LIVEKIT_API_SECRET", "secretenv")
+	creds, err = chain(t, &tokenFallback{project: session("one", "p_1"), upgrade: upgrade})
+	require.NoError(t, err)
+	assert.Equal(t, agentCredentials{url: "wss://one.test", apiKey: "APIenv", apiSecret: "secretenv"}, creds)
 }

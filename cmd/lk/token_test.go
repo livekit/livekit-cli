@@ -24,10 +24,6 @@ func TestTokenCommandTree(t *testing.T) {
 	assert.True(t, commandHasFlag(createCmd, "token-only"), "'token create' must have --token-only")
 	assert.True(t, commandHasFlag(createCmd, "thread-id"), "'token create' must have --thread-id")
 
-	deprecatedCreateCmd := findCommandByName(TokenCommands, "create-token")
-	require.NotNil(t, deprecatedCreateCmd, "deprecated 'create-token' command must exist")
-	assert.True(t, commandHasFlag(deprecatedCreateCmd, "json"), "'create-token' must have --json")
-	assert.True(t, commandHasFlag(deprecatedCreateCmd, "token-only"), "'create-token' must have --token-only")
 }
 
 func TestTokenOutputFlagsAreMutuallyExclusive(t *testing.T) {

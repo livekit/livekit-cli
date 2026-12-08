@@ -36,11 +36,11 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/utils"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -107,7 +107,7 @@ var simulateCommand = &cli.Command{
 		},
 		&cli.StringFlag{
 			Name:  "agent-name",
-			Usage: "Run against an already-running agent instead of spawning one locally. Pass the registered `NAME`, or an empty string (\"\") to target the project's default agent that auto-joins every room. Requires --scenarios.",
+			Usage: "Run against an already-running agent instead of spawning one locally. Pass the registered `NAME`, or an empty string (\"\") to target the project's default agent that auto-joins every room. Without --scenarios, run it from the agent's directory: scenarios are generated from the source there.",
 		},
 		&cli.StringFlag{
 			Name:  "deployment",
@@ -122,10 +122,10 @@ var simulateCommand = &cli.Command{
 
 // loadSimulateProject resolves the project for the subcommands that talk to
 // the agent simulation service directly. It is attached per subcommand, not
-// on `simulate`, so the --user-auth-only `get` never hits it, and `list` and
+// on `simulate`, so the signed-in-only `get` never hits it, and `list` and
 // `cancel` use it only in API-key mode.
 //
-// Under --user-auth it loads a session project: newSimulationClient swaps the
+// As a signed-in user, it loads a session project: newSimulationClient swaps the
 // SDK's placeholder-signed token on each simulation call for one the Public
 // API creates (ProjectService.CreateToken, with the agent.simulationAdmin
 // grant). The agent that text and audio start locally can't use a session
@@ -166,7 +166,11 @@ var simulateTextCommand = &cli.Command{
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		return runSimulate(ctx, cmd, livekit.SimulationMode_SIMULATION_MODE_TEXT)
 	},
+	Flags: []cli.Flag{simulateRunJSONFlag},
 }
+
+// simulateRunJSONFlag is --json of the commands that run a simulation.
+var simulateRunJSONFlag = jsonFlagWithUsage("Print the finished run and its per-job chat contexts to stdout as JSON, as lk agent simulate export does, with the report of the run on stderr. The command still fails when scenarios fail.")
 
 // simulateAudioCommand inherits every flag on `simulate`: flags there are
 // persistent (cli.FlagBase.Local defaults to false), so they parse on either
@@ -183,6 +187,7 @@ var simulateAudioCommand = &cli.Command{
 		return runSimulate(ctx, cmd, livekit.SimulationMode_SIMULATION_MODE_AUDIO)
 	},
 	Flags: []cli.Flag{
+		simulateRunJSONFlag,
 		&cli.BoolFlag{
 			Name:  "background-noise",
 			Usage: "Mix ambient noise into the simulated user's audio",
@@ -236,16 +241,14 @@ var simulateExportCommand = &cli.Command{
 	},
 }
 
-// simulateGetCommand is Public-API-only: Hidden, and requires
-// --user-auth (user-based auth). `list` (simulate_list.go) and `cancel`
+// simulateGetCommand is Public-API-only: it runs only as a signed-in user. `list` (simulate_list.go) and `cancel`
 // are dual-mode.
 var (
 	simulateGetCommand = &cli.Command{
 		Name:      "get",
-		Usage:     "Get a simulation run by ID (requires --user-auth)",
-		UsageText: "lk agent simulate get RUN_ID --project PROJECT --user-auth",
+		Usage:     "Get a simulation run by ID",
+		UsageText: "lk agent simulate get RUN_ID --project PROJECT",
 		ArgsUsage: "RUN_ID",
-		Hidden:    true,
 		Metadata:  userAuthOnly,
 		Action:    cloudGetSimulationRun,
 		Flags:     []cli.Flag{jsonFlag},
@@ -266,6 +269,24 @@ var (
 		Flags:  []cli.Flag{jsonFlag},
 	}
 )
+
+// alreadyEndedError says that the run runID has nothing to cancel, when
+// status (STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELLED) is one that a
+// run ends in. It is nil for a run that is still going.
+func alreadyEndedError(runID, status string) error {
+	var how string
+	switch status {
+	case livekit.SimulationRun_STATUS_COMPLETED.String():
+		how = "has already completed"
+	case livekit.SimulationRun_STATUS_FAILED.String():
+		how = "has already failed"
+	case livekit.SimulationRun_STATUS_CANCELLED.String():
+		how = "was already cancelled"
+	default:
+		return nil
+	}
+	return fmt.Errorf("simulation run %s %s: nothing was cancelled", runID, how)
+}
 
 func simulationProjectID(ctx context.Context, cmd *cli.Command) (*public.Client, string, error) {
 	client, conf, user, err := requireCloudClient(cmd)
@@ -305,6 +326,16 @@ func cancelSimulationRunCommand(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
+		// The API accepts the cancel of a run that has ended, and changes
+		// nothing. lk reads the run first, so that it doesn't report as
+		// cancelled a run that completed.
+		run, err := client.GetSimulationRun(ctx, projectID, runID)
+		if err != nil {
+			return cloudAPIError(err)
+		}
+		if err := alreadyEndedError(runID, string(util.Deref(run.Status))); err != nil {
+			return err
+		}
 		if err := client.CancelSimulationRun(ctx, projectID, runID); err != nil {
 			return cloudAPIError(err)
 		}
@@ -313,6 +344,13 @@ func cancelSimulationRunCommand(ctx context.Context, cmd *cli.Command) error {
 		client := newSimulationClient(pc)
 		cancelCtx, cancel := context.WithTimeout(ctx, simulationAPITimeout)
 		defer cancel()
+		run, err := getSimulationRun(cancelCtx, client, runID, pc.ProjectId)
+		if err != nil {
+			return fmt.Errorf("unable to read simulation run: %w", err)
+		}
+		if err := alreadyEndedError(runID, run.GetStatus().String()); err != nil {
+			return err
+		}
 		if _, err := client.CancelSimulationRun(cancelCtx, &livekit.SimulationRun_Cancel_Request{
 			ProjectId:       pc.ProjectId,
 			SimulationRunId: runID,
@@ -534,7 +572,10 @@ type yamlScenario struct {
 }
 
 type simulateConfig struct {
-	ctx            context.Context
+	ctx context.Context
+	// jsonOutput is --json: the run prints its report on stderr, and the
+	// finished run on stdout, as lk agent simulate export prints it.
+	jsonOutput     bool
 	client         *lksdk.AgentSimulationClient
 	pc             *config.ProjectConfig
 	numSimulations int32
@@ -722,23 +763,10 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		liveAgent   bool
 	)
 
-	// --agent-name (even empty) means: run against an already-running agent,
-	// don't spawn one. https://docs.livekit.io/agents/server/agent-dispatch/#automatic
-	if callTo != "" {
-		// nothing is spawned, so there's no source to generate scenarios from.
-		if scenariosPath == "" {
-			return fmt.Errorf("--to requires --scenarios (no source to generate scenarios from when calling a number)")
-		}
-		liveAgent = true
-	} else if cmd.IsSet("agent-name") {
-		// nothing is spawned, so there's no source to generate scenarios from.
-		if scenariosPath == "" {
-			return fmt.Errorf("--agent-name requires --scenarios (no source to generate scenarios from when running against a live agent)")
-		}
-		liveAgent = true
-		agentName = liveAgentName
-	} else {
-		agentName = generateAgentName()
+	// localSource finds the agent project in the working directory and its
+	// entrypoint: what a local run starts, and what scenarios are generated
+	// from.
+	localSource := func() error {
 		projectDir, projectType, err = agentfs.DetectProjectRoot(".")
 		if err != nil {
 			return err
@@ -758,7 +786,33 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		}
 
 		entrypoint, err = findEntrypoint(projectDir, entrypointArg, projectType)
-		if err != nil {
+		return err
+	}
+
+	// --agent-name (even empty) means: run against an already-running agent,
+	// don't spawn one. https://docs.livekit.io/agents/server/agent-dispatch/#automatic
+	var generatedForLiveAgent bool
+	if callTo != "" {
+		// nothing is spawned, so there's no source to generate scenarios from.
+		if scenariosPath == "" {
+			return fmt.Errorf("--to requires --scenarios (no source to generate scenarios from when calling a number)")
+		}
+		liveAgent = true
+	} else if cmd.IsSet("agent-name") {
+		liveAgent = true
+		agentName = liveAgentName
+		// Nothing is spawned, but scenarios can still be generated from the
+		// agent's source when the command runs from its directory.
+		if scenariosPath == "" {
+			if err := localSource(); err != nil {
+				return fmt.Errorf("--agent-name without --scenarios generates scenarios from the agent's source in this directory, and that failed: %w. "+
+					"Run it from the agent's directory, or pass --scenarios", err)
+			}
+			generatedForLiveAgent = true
+		}
+	} else {
+		agentName = generateAgentName()
+		if err := localSource(); err != nil {
 			return err
 		}
 	}
@@ -780,6 +834,11 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 	}
 
 	if mode == modeGenerateFromSource {
+		// A scenario file with no scenarios in it, for an agent that isn't
+		// started from source here: there is nothing to generate from.
+		if projectDir == "" {
+			return fmt.Errorf("%s has no scenarios to run", scenariosPath)
+		}
 		if err := confirmSourceUpload(cmd, projectDir); err != nil {
 			return err
 		}
@@ -819,6 +878,10 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		agentCreds:     agentCreds,
 		warnings:       simulateConfigWarnings(mode, numSimulations),
 	}
+	if generatedForLiveAgent {
+		simCfg.warnings = append(simCfg.warnings, fmt.Sprintf(
+			"scenarios are generated from the source in %s, and run against the agent that is already running, which may run other code", projectDir))
+	}
 
 	if simulationMode == livekit.SimulationMode_SIMULATION_MODE_AUDIO {
 		simCfg.backgroundNoise = cmd.Bool("background-noise")
@@ -829,7 +892,9 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		simCfg.sipNumber = callFrom
 	}
 
-	if !isInteractive() {
+	// The TUI takes the terminal, so a run that prints JSON has none.
+	simCfg.jsonOutput = cmd.Bool("json")
+	if simCfg.jsonOutput || !isInteractive() {
 		return runSimulateCI(ctx, simCfg)
 	}
 	return runSimulateTUI(simCfg)
@@ -1121,15 +1186,16 @@ func simulateCommandHint(subcommand, runID string) string {
 	if simulateProjectConfig != nil && simulateProjectConfig.Name != "" {
 		hint += " --project " + simulateProjectConfig.Name
 	}
-	if isSessionProject(simulateProjectConfig) {
-		hint += " --user-auth"
-	}
 	projectAPI := ""
 	if simulateProjectConfig != nil {
 		projectAPI = cloudAPIURL(simulateProjectConfig.URL)
 	}
 	if projectAPI == "" {
 		projectAPI = cloudAPIServerURL
+	}
+	// A mode chosen by flag isn't in effect when the printed command runs.
+	if authFlagUsed != "" {
+		hint += " " + authFlagUsed
 	}
 	if serverURL != projectAPI {
 		hint += " --server-url " + serverURL

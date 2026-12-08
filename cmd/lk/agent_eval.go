@@ -22,19 +22,19 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // init appends `lk agent eval` to `lk agent`. It reads and changes a
 // project's evals, its judge defaults and its session labels; the changes are
 // in agent_eval_writes.go. Evals exist only on LiveKit Cloud,
-// and only the Public API serves them, so every eval command requires
-// --user-auth and calls pkg/public directly. Like the other Public-API-only
-// groups, it is Hidden until a user signs in (see setUserAuthHidden). The
-// results of the evals are under `lk analytics` (analytics_evals.go).
+// and only the Public API serves them, so every eval command runs only as a
+// signed-in user and calls pkg/public directly. Like the other
+// Public-API-only groups, it is listed in help. The results of the evals are
+// under `lk analytics` (analytics_evals.go).
 func init() {
 	AgentCommands[0].Commands = append(AgentCommands[0].Commands, agentEvalCommand)
 }
@@ -42,8 +42,7 @@ func init() {
 var agentEvalCommand = &cli.Command{
 	Name:     "eval",
 	Aliases:  []string{"evals"},
-	Usage:    "Manage the evals that score your agents' sessions on LiveKit Cloud (requires --user-auth)",
-	Hidden:   true,
+	Usage:    "Manage the evals that score your agents' sessions on LiveKit Cloud",
 	Metadata: userAuthOnly,
 	Description: `An eval is a set of criteria that LiveKit checks on each finished live session
 of a project's agents, to score the session. A rule or a code check decides

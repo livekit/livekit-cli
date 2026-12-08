@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
 )
 

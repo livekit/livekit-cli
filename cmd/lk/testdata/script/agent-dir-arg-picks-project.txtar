@@ -9,7 +9,7 @@ mint st_1
 stderr '^Using project \[two\]$'
 stderr '^Using agent \[CA_B\]$'
 
-! exec lk agent update-secrets agent-b --secrets FEATURE=on
+! exec lk --legacy-auth agent update-secrets agent-b --secrets FEATURE=on
 stderr '^Using project \[two\]$'
 stderr '^Using agent \[CA_B\]$'
 

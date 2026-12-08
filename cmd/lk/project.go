@@ -28,9 +28,10 @@ import (
 	"charm.land/lipgloss/v2/table"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 var (
@@ -42,7 +43,7 @@ var (
 			Commands: []*cli.Command{
 				{
 					Name:      "add",
-					Usage:     "Add a new project (for LiveKit Cloud projects, also see `lk cloud auth`)",
+					Usage:     "Save a server URL and API key as a project, for --legacy-auth and self-hosted servers (to sign in to LiveKit Cloud, see `lk cloud auth`)",
 					ArgsUsage: "[PROJECT_NAME]",
 					Action:    addProject,
 					Flags: []cli.Flag{
@@ -73,30 +74,27 @@ var (
 				},
 				{
 					Name:      "get",
-					Usage:     "Get a LiveKit Cloud project by ID (requires --user-auth)",
-					UsageText: "lk project get PROJECT_ID --user-auth",
+					Usage:     "Get a LiveKit Cloud project by ID",
+					UsageText: "lk project get PROJECT_ID",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    getUserProject,
 					Flags:     []cli.Flag{jsonFlag},
 				},
 				{
 					Name:      "create",
-					Usage:     "Create a new LiveKit Cloud project (requires --user-auth)",
-					UsageText: "lk project create PROJECT_NAME [--private] [--pinned-regions REGIONS] ... --user-auth",
+					Usage:     "Create a new LiveKit Cloud project",
+					UsageText: "lk project create PROJECT_NAME [--private] [--pinned-regions REGIONS] ...",
 					ArgsUsage: "PROJECT_NAME",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    createUserProject,
 					Flags:     append(projectSettingsFlags(true), jsonFlag),
 				},
 				{
 					Name:      "update",
-					Usage:     "Rename a LiveKit Cloud project or change its settings (requires --user-auth)",
-					UsageText: "lk project update PROJECT_ID [--name NEW_NAME] [--analytics=false] ... --user-auth",
+					Usage:     "Rename a LiveKit Cloud project or change its settings",
+					UsageText: "lk project update PROJECT_ID [--name NEW_NAME] [--analytics=false] ...",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    updateUserProject,
 					Flags: append([]cli.Flag{
@@ -108,10 +106,9 @@ var (
 				},
 				{
 					Name:      "delete",
-					Usage:     "Delete a LiveKit Cloud project (requires --user-auth)",
-					UsageText: "lk project delete PROJECT_ID --user-auth",
+					Usage:     "Delete a LiveKit Cloud project",
+					UsageText: "lk project delete PROJECT_ID",
 					ArgsUsage: "PROJECT_ID",
-					Hidden:    true,
 					Metadata:  userAuthOnly,
 					Action:    deleteUserProject,
 					Flags:     []cli.Flag{jsonFlag},
@@ -323,7 +320,7 @@ func listProjects(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if len(cliConfig.Projects) == 0 {
-		out.Status("No projects configured, use `lk cloud auth` to authenticate a new project.")
+		out.Status("No API-key projects configured. Run `lk cloud auth` to sign in to LiveKit Cloud, or `lk project add` to save an API key.")
 		return nil
 	}
 
@@ -362,7 +359,7 @@ func listProjects(ctx context.Context, cmd *cli.Command) error {
 }
 
 // listUserProjects lists the projects accessible to the signed-in user via the
-// Public API (user-based auth). Invoked by `lk project list --user-auth`.
+// Public API, for `lk project list` as a signed-in user.
 //
 // NOTE: it fetches live on each call. The per-user project cache
 // (config.UserConfig.Projects) exists for project *resolution* by scoped
@@ -375,16 +372,17 @@ func listUserProjects(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	// Listing refreshes the per-user cache from the API.
-	entries, err := refreshUserProjects(ctx, conf, user)
+	projects, entries, err := refreshUserProjectList(ctx, conf, user)
 	if err != nil {
 		return cloudAPIError(err)
 	}
+	items := render.ProjectItems(projects, projectAliases(entries))
 
 	if cmd.Bool("json") {
-		util.PrintJSON(entries)
+		util.PrintJSON(items)
 		return nil
 	}
-	if len(entries) == 0 {
+	if len(items) == 0 {
 		out.Status("No projects found for this account.")
 		return nil
 	}
@@ -392,7 +390,7 @@ func listUserProjects(ctx context.Context, cmd *cli.Command) error {
 	if p := matchDefaultProject(conf, user); p != nil {
 		defaultID = p.ProjectId
 	}
-	out.Result(projectTable(entries, defaultID))
+	out.Result(render.ProjectTable(items, defaultID))
 	return nil
 }
 
@@ -492,8 +490,9 @@ func deleteUserProject(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", id),
+		fmt.Sprintf("this deletes project %s, which can't be undone", id)); err != nil {
+		return err
 	}
 
 	if err := client.DeleteProject(ctx, id); err != nil {
@@ -544,46 +543,41 @@ func projectAliasBase(p oapi.LivekitPublicapiProjectsV1Project) string {
 	return util.Slugify(util.Deref(p.Name))
 }
 
-// projectTable renders cached projects (alias, name, id) as a table.
-// projectTable renders user projects, marking defaultID (if non-empty) with
-// "*" as the API-key project listing does.
-func projectTable(projects []config.UserProjectConfig, defaultID string) *table.Table {
-	t := util.CreateTable().Headers("Alias", "Name", "Project ID")
-	for _, p := range projects {
-		alias := "  " + p.Alias
-		if defaultID != "" && p.ProjectId == defaultID {
-			alias = "* " + p.Alias
-		}
-		t.Row(alias, p.Name, p.ProjectId)
+// projectAliases is the alias of each cache entry, in order.
+func projectAliases(entries []config.UserProjectConfig) []string {
+	aliases := make([]string, len(entries))
+	for i, e := range entries {
+		aliases[i] = e.Alias
 	}
-	return t
+	return aliases
 }
 
-// renderProject outputs a single Public API project as JSON (--json) or a table.
+// projectItems pairs projects from the Public API with the aliases lk
+// derives for them, as `lk project list` does, for printing.
+func projectItems(projects []oapi.LivekitPublicapiProjectsV1Project) []render.ProjectItem {
+	return render.ProjectItems(projects, projectAliases(projectCacheEntries(projects)))
+}
+
+// renderProject outputs a single Public API project: as JSON (--json), the
+// project as the API sends it with its alias, or one field to a line.
 func renderProject(cmd *cli.Command, project oapi.LivekitPublicapiProjectsV1Project) error {
-	entries := projectCacheEntries([]oapi.LivekitPublicapiProjectsV1Project{project})
-	if cmd.Bool("json") {
-		util.PrintJSON(entries[0])
-		return nil
-	}
-	out.Result(projectTable(entries, ""))
-	return nil
+	return render.Project(out, cmd.Bool("json"), projectItems([]oapi.LivekitPublicapiProjectsV1Project{project})[0])
 }
 
 // renderProjects outputs one page of Public API projects as JSON or a table,
-// reusing the alias-deriving cache shaping so listings match `lk project list`.
-// A non-empty nextCursor is surfaced for iteration (a util.Page in JSON; the
-// next page's command in table mode).
+// with the aliases that `lk project list` gives them. A non-empty nextCursor
+// is surfaced for iteration (a util.Page in JSON; the next page's command in
+// table mode).
 func renderProjects(cmd *cli.Command, projects []oapi.LivekitPublicapiProjectsV1Project, nextCursor string) error {
-	entries := projectCacheEntries(projects)
+	items := projectItems(projects)
 	if cmd.Bool("json") {
-		return util.PrintJSONTo(out.ResultWriter(), util.NewPage(entries, nextCursor))
+		return util.PrintJSONTo(out.ResultWriter(), util.NewPage(items, nextCursor))
 	}
-	if len(entries) == 0 {
+	if len(items) == 0 {
 		out.Status("No projects found.")
 		return nil
 	}
-	out.Result(projectTable(entries, ""))
+	out.Result(render.ProjectTable(items, ""))
 	if nextCursor != "" {
 		out.Statusf("More results available — next page: %s", util.NextPageHint(nextCursor))
 	}
@@ -625,7 +619,7 @@ func setDefaultProject(ctx context.Context, cmd *cli.Command) error {
 	return config.ProjectNotFoundError(cliConfig.Projects)
 }
 
-// setDefaultUserProject implements `lk project set-default REF` under user auth.
+// setDefaultUserProject implements `lk project set-default REF` for a signed-in user.
 // REF resolves against the user's projects. default_project stays a single
 // setting shared with API-key mode: it stores the name of a matching API-key
 // project entry when one exists (so both modes agree), and the project id
@@ -644,6 +638,19 @@ func setDefaultUserProject(ctx context.Context, cmd *cli.Command, ref string) er
 		return fmt.Errorf("project %q not found for %s", ref, userLabel(user))
 	}
 
+	setDefaultProjectEntry(conf, p)
+	if err := conf.PersistIfNeeded(); err != nil {
+		return err
+	}
+	out.Statusf("Default project set to [%s]", util.Accented(cmp.Or(p.Name, p.ProjectId)))
+	return nil
+}
+
+// setDefaultProjectEntry makes p, one of a user's projects, the default
+// project. default_project is a single setting shared with API-key mode: it
+// holds the name of p's API-key project in the CLI config when there is one,
+// so that both modes agree, and p's ID otherwise.
+func setDefaultProjectEntry(conf *config.CLIConfig, p *config.UserProjectConfig) {
 	conf.DefaultProject = p.ProjectId
 	for _, lp := range conf.Projects {
 		if lp.ProjectId == p.ProjectId {
@@ -651,9 +658,4 @@ func setDefaultUserProject(ctx context.Context, cmd *cli.Command, ref string) er
 			break
 		}
 	}
-	if err := conf.PersistIfNeeded(); err != nil {
-		return err
-	}
-	out.Statusf("Default project set to [%s]", util.Accented(cmp.Or(p.Name, p.ProjectId)))
-	return nil
 }

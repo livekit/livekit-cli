@@ -38,9 +38,9 @@ import (
 	"github.com/twitchtv/twirp"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	lkproto "github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
@@ -449,6 +449,10 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						idFlag(false),
 						logTypeFlag,
 						deploymentFlag,
+						&cli.StringFlag{
+							Name:  "version",
+							Usage: "`VERSION` whose build log to print, as listed by lk agent versions, such as one whose build failed. With --log-type build (signed-in users only; not with an API key)",
+						},
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -782,7 +786,10 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 		out.Statusf("Created agent with ID [%s]", util.Accented(agentID))
-		return deployPrebuiltImage(buildContext, agentID, imageRef, imageTar, attrs)
+		if err := deployPrebuiltImage(buildContext, agentID, imageRef, imageTar, attrs); err != nil {
+			return err
+		}
+		return renderAgentDone(cmd, agentID, "created")
 	}
 
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
@@ -815,7 +822,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
 	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
-		// Under --user-auth, CreateAgent can fail after it created the agent.
+		// For a signed-in user, CreateAgent can fail after it created the agent.
 		// Save its ID then, as the --image path does once it registers the
 		// agent, so that `lk agent deploy` and `lk agent status` find it.
 		var created *agentCreatedError
@@ -857,6 +864,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 
 	out.Status("Build completed - You can view build logs later with `lk agent logs --log-type=build`")
 
+	// With --json the result is the agent, on stdout, so lk doesn't offer to
+	// follow the runtime log there.
+	if cmd.Bool("json") {
+		return renderAgentDone(cmd, resp.AgentId, "created")
+	}
 	if !SkipPrompts(cmd) {
 		viewLogs := true
 		if err := huh.NewForm(
@@ -997,7 +1009,9 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 			return fmt.Errorf("unable to deploy prebuilt image: %w", err)
 		}
 		out.Status("Deployed agent")
-		return nil
+		// No deployment in the result: a prebuilt image doesn't go to the
+		// one --deployment names (see the flag's help).
+		return renderAgentDone(cmd, agentId, "deployed")
 	}
 
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
@@ -1040,7 +1054,20 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	reportDeployment(ctx, agentId, agentDeployment)
-	return nil
+	return renderAgentDone(cmd, agentId, "deployed", "deployment", deploymentName(agentDeployment))
+}
+
+// renderAgentDone is the --json result of lk agent create and deploy, which
+// say what they did on stderr as they go: the agent's ID and done, which is
+// true, with fields, as in {"id": "CA_1", "deployed": true, "deployment":
+// "production"}. Neither command gets the new version from the server, so
+// the result names none: lk agent versions --json lists it. Without --json
+// it prints nothing.
+func renderAgentDone(cmd *cli.Command, agentID, done string, fields ...any) error {
+	if !cmd.Bool("json") {
+		return nil
+	}
+	return renderDone(cmd, "", done, append([]any{"id", agentID}, fields...)...)
 }
 
 // reportDeployment prints a summary of a completed deployment — the agent name,
@@ -1119,8 +1146,8 @@ func promoteAgent(ctx context.Context, cmd *cli.Command) error {
 		}
 		return fmt.Errorf("unable to promote agent: %w", err)
 	}
-	out.Statusf("Promoted agent from deployment [%s] to production", util.Accented(agentDeployment))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "promoted",
+		fmt.Sprintf("Promoted agent from deployment [%s] to production", util.Accented(agentDeployment)))
 }
 
 // deployPrebuiltImage pushes a locally-built image through the cloud-agents OCI proxy.
@@ -1284,8 +1311,8 @@ func restartAgent(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("failed to restart agent: %s", resp.Message)
 	}
 
-	out.Statusf("Restarted agent [%s]", util.Accented(agentID))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "restarted",
+		fmt.Sprintf("Restarted agent [%s]", util.Accented(agentID)))
 }
 
 func updateAgent(ctx context.Context, cmd *cli.Command) error {
@@ -1329,8 +1356,8 @@ func updateAgent(ctx context.Context, cmd *cli.Command) error {
 		// The agent's config is unchanged, so there's nothing to save: saving
 		// it to the current directory would overwrite another agent's when
 		// the agent's directory was given.
-		out.Statusf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID))
-		return nil
+		return util.RenderAction(out, cmd.Bool("json"), "id", lkConfig.Agent.ID, "updated",
+			fmt.Sprintf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID)))
 	}
 
 	return fmt.Errorf("failed to update agent: %s", resp.Message)
@@ -1363,20 +1390,40 @@ func rollbackAgent(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("failed to rollback agent %s", resp.Message)
 	}
 
-	out.Statusf("Rolled back agent [%s] to version [%s]", util.Accented(agentID), util.Accented(cmd.String("version")))
-
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "rolledBack",
+		fmt.Sprintf("Rolled back agent [%s] to version [%s]", util.Accented(agentID), util.Accented(cmd.String("version"))))
 }
 
+// agentLogsModeFlags: only the Public API reads a build log by its version.
+// With an API key, cloud agents streams the log of the version that a
+// deployment runs.
+var agentLogsModeFlags = authModeFlags{userAuthOnly: []string{"version"}}
+
 func getLogs(ctx context.Context, cmd *cli.Command) error {
+	if err := agentLogsModeFlags.validate(cmd); err != nil {
+		return err
+	}
+	logType, version := cmd.String("log-type"), cmd.String("version")
+	switch {
+	case cmd.IsSet("version") && version == "":
+		return errors.New("--version needs a version, as listed by `lk agent versions`")
+	case version != "" && logType != buildLogType:
+		return errors.New("--version names a build, so it needs --log-type build: a runtime log is the log of a deployment")
+	case version != "" && cmd.String("deployment") != "":
+		return errors.New("pass --version or --deployment, not both: --deployment prints the build log of the version that the deployment runs")
+	}
+
 	agentID, err := getAgentID(ctx, cmd, workingDir, tomlFilename, true)
 	if err != nil {
 		return err
 	}
 
-	// Under --user-auth, lk reads a build log from the Public API by the
+	// For a signed-in user, lk reads a build log from the Public API by the
 	// agent's version, so it needs no deployment to stream from.
-	if logType := cmd.String("log-type"); logType == buildLogType && userAuthEnabled(cmd) {
+	if logType == buildLogType && userAuthEnabled(cmd) {
+		if api, ok := agentsClient.(*userAuthAgentAPI); ok {
+			return api.WriteBuildLog(ctx, agentID, cmd.String("deployment"), version, os.Stdout)
+		}
 		return agentsClient.StreamLogs(ctx, logType, agentID, cmd.String("deployment"), os.Stdout, "")
 	}
 
@@ -1403,15 +1450,22 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 	agentDeployment := cmd.String("deployment")
 	agentMsg := fmt.Sprintf("agent [%s]", util.Accented(agentID))
 	if agentDeployment != "" {
-		agentMsg += fmt.Sprintf(" deployment [%s]", util.Accented(agentDeployment))
+		agentMsg = fmt.Sprintf("deployment [%s] of agent [%s]", util.Accented(agentDeployment), util.Accented(agentID))
 	}
 
+	refusal := fmt.Sprintf("this deletes agent [%s], which can't be undone", agentID)
+	if agentDeployment != "" {
+		refusal = fmt.Sprintf("this deletes deployment [%s] of agent [%s], which can't be undone", agentDeployment, agentID)
+	}
+	if err := requireYesIfCantAsk(cmd, refusal); err != nil {
+		return err
+	}
 	if !SkipPrompts(cmd) {
 		var confirmDelete bool
 		if err := huh.NewForm(
 			huh.NewGroup(
 				util.Confirm().
-					Title(fmt.Sprintf("Are you sure you want to delete agent %s?", agentMsg)).
+					Title(fmt.Sprintf("Are you sure you want to delete %s?", agentMsg)).
 					Value(&confirmDelete).
 					WithTheme(util.FormTheme()),
 			),
@@ -1426,7 +1480,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 
 	var res *lkproto.DeleteAgentResponse
 	if err = out.Await(
-		fmt.Sprintf("Deleting agent %s", agentMsg),
+		fmt.Sprintf("Deleting %s", agentMsg),
 		ctx,
 		func(ctx context.Context) error {
 			var clientErr error
@@ -1447,8 +1501,13 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("failed to delete agent %s", res.Message)
 	}
 
-	out.Statusf("Deleted agent %s", agentMsg)
-	return nil
+	// With --deployment the agent is still there: the JSON names the
+	// deployment that was deleted, and the agent it was a deployment of.
+	fields := []any{"id", agentID}
+	if agentDeployment != "" {
+		fields = append(fields, "deployment", agentDeployment)
+	}
+	return renderDone(cmd, fmt.Sprintf("Deleted %s", agentMsg), "deleted", fields...)
 }
 
 // resolveAttributes merges attribute inputs from the --attributes JSON flag
@@ -1808,6 +1867,9 @@ func updateAgentSecrets(ctx context.Context, cmd *cli.Command) error {
 
 	var confirmOverwrite bool
 	if cmd.Bool("overwrite") {
+		if err := requireYesIfCantAsk(cmd, fmt.Sprintf("--overwrite removes every secret agent [%s] has before it sets these", agentID)); err != nil {
+			return err
+		}
 		confirmOverwrite = SkipPrompts(cmd)
 		if !SkipPrompts(cmd) {
 			if err := huh.NewForm(
@@ -1841,8 +1903,7 @@ func updateAgentSecrets(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if resp.Success {
-		out.Status("Updated agent secrets")
-		return nil
+		return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "secretsUpdated", "Updated agent secrets")
 	}
 
 	return fmt.Errorf("failed to update agent secrets: %s", resp.Message)

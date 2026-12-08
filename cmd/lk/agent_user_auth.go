@@ -32,20 +32,20 @@ import (
 	"github.com/urfave/cli/v3"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
 )
 
 // The cloud agent commands call cloud agents through server-sdk-go's
-// cloudagents client. With an API key it signs each call with the key. Under
-// --user-auth the same client goes through the token bridge (see
+// cloudagents client. With an API key it signs each call with the key. For
+// a signed-in user the same client goes through the token bridge (see
 // session_auth.go), which asks the Public API for a token with the Agent.Admin
 // grant. Each command takes one of the interfaces below, as the sip and number
 // commands do (see telephony_user_auth.go): the SDK client implements it with
-// an API key, and userAuthAgentAPI under --user-auth. userAuthAgentAPI calls
+// an API key, and userAuthAgentAPI for a signed-in user. userAuthAgentAPI calls
 // the Public API's AgentService, which checks the user's role on the project
 // itself, for the reads and writes it serves: the agents, their versions,
 // secret names and build logs, the project's client settings, and restart,
@@ -109,7 +109,7 @@ var (
 )
 
 // newAgentAPI returns the cloud agents API for pc: server-sdk-go's client
-// with an API key, or userAuthAgentAPI under --user-auth.
+// with an API key, or userAuthAgentAPI for a signed-in user.
 func newAgentAPI(cmd *cli.Command, pc *config.ProjectConfig) (agentAPI, privateLinkAPI, error) {
 	sdk, err := newAgentsClient(pc)
 	if err != nil {
@@ -126,7 +126,7 @@ func newAgentAPI(cmd *cli.Command, pc *config.ProjectConfig) (agentAPI, privateL
 	return a, a, nil
 }
 
-// userAuthAgentAPI is agentAPI and privateLinkAPI under --user-auth, for one
+// userAuthAgentAPI is agentAPI and privateLinkAPI for a signed-in user, for one
 // project. A method that the Public API serves calls client and passes the
 // error through cloudAPIError. Each other method calls bridge, the
 // cloudagents client on the token bridge, and passes the error through
@@ -675,7 +675,7 @@ func transientPollError(err error) bool {
 // failed, to w, and returns the error that says so.
 func (a *userAuthAgentAPI) buildFailedError(ctx context.Context, agentID, tag string, w io.Writer) error {
 	if err := a.writeBuildLog(ctx, agentID, tag, w); err != nil {
-		return fmt.Errorf("the build of version %s failed, and its build log can't be read: %w", tag, err)
+		return fmt.Errorf("the build of version %s failed, and its build log can't be read (%w): read it later with `lk agent logs --log-type build --version %s`", tag, err, tag)
 	}
 	return fmt.Errorf("the build of version %s failed: its build log is above", tag)
 }
@@ -779,15 +779,55 @@ func (a *userAuthAgentAPI) StreamLogs(ctx context.Context, logType, agentID, dep
 	if logType != buildLogType {
 		return bridgeError(a.bridge.StreamLogs(ctx, logType, agentID, deployment, w, serverRegion))
 	}
+	return a.WriteBuildLog(ctx, agentID, deployment, "", w)
+}
+
+// WriteBuildLog writes the build log of version of the agent agentID to w.
+// With no version, it is the one that deployment runs. A production
+// deployment that runs none, as after a first build that failed, has the log
+// of the agent's newest version, which lk names: that is the build whose log
+// the user is after, and no deployment leads to it.
+func (a *userAuthAgentAPI) WriteBuildLog(ctx context.Context, agentID, deployment, version string, w io.Writer) error {
+	if version != "" {
+		return a.writeBuildLog(ctx, agentID, version, w)
+	}
 	agent, err := a.client.GetAgent(ctx, a.projectID, agentID)
 	if err != nil {
 		return cloudAPIError(err)
 	}
-	version := deployedVersion(agent.Cloud, deployment)
-	if version == "" {
-		return fmt.Errorf("no version deployed to the %s deployment of agent %s", deploymentName(deployment), agentID)
+	if version = deployedVersion(agent.Cloud, deployment); version != "" {
+		return a.writeBuildLog(ctx, agentID, version, w)
 	}
-	return a.writeBuildLog(ctx, agentID, version, w)
+	none := fmt.Errorf("no version deployed to the %s deployment of agent %s: to read the build log of a version, pass --version, as listed by `lk agent versions`", deploymentName(deployment), agentID)
+	if deploymentName(deployment) != productionDeployment {
+		return none
+	}
+	versions, err := a.client.ListAgentVersions(ctx, a.projectID, agentID)
+	if err != nil {
+		return cloudAPIError(err)
+	}
+	newest := newestVersion(versions)
+	if newest == nil {
+		return none
+	}
+	out.Statusf("No version is deployed to the %s deployment of agent %s: this is the build log of its newest version, %s (%s)",
+		productionDeployment, agentID, newest.GetVersion(), strings.ToLower(statusName(newest.GetStatus())))
+	return a.writeBuildLog(ctx, agentID, newest.GetVersion(), w)
+}
+
+// newestVersion is the version of versions that was created last, or nil
+// when there is none.
+func newestVersion(versions []*livekit.AgentVersion) *livekit.AgentVersion {
+	var newest *livekit.AgentVersion
+	for _, v := range versions {
+		if v.GetVersion() == "" {
+			continue
+		}
+		if newest == nil || v.GetCreatedAt().AsTime().After(newest.GetCreatedAt().AsTime()) {
+			newest = v
+		}
+	}
+	return newest
 }
 
 // writeBuildLog writes the build log of version of the agent agentID to w,
@@ -812,7 +852,7 @@ func (a *userAuthAgentAPI) writeBuildLog(ctx context.Context, agentID, version s
 }
 
 // tailCreatedAgentLogs writes the runtime log of the agent agentID, which
-// create just created, to w. Under --user-auth a runtime log goes through
+// create just created, to w. For a signed-in user a runtime log goes through
 // the token bridge, which needs a project admin; the agent is created all
 // the same, so the bridge's refusal is a warning, not an error.
 func tailCreatedAgentLogs(ctx context.Context, api agentAPI, agentID, serverRegion string, w io.Writer) error {

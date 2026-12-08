@@ -1,7 +1,7 @@
 # lk agent eval reads a project's evals and session labels, and lk analytics
 # reads their results, all through the Public API as the signed-in user. A
 # respond URL with a query answers only that query, so each run below checks
-# the query its flags send. Without --user-auth the commands refuse before
+# the query its flags send. With an API key the commands refuse before
 # sending anything.
 respond GET http://publicapi.test/v0/projects/p_1/evals 200 '{"items":[{"evalId":"EVAL_1","name":"resolved","active":true,"publishedRevision":2,"hasDraft":true,"usesJudge":true}],"pageInfo":{}}'
 respond GET http://publicapi.test/v0/projects/p_1/evals/EVAL_1?version.draft=true 200 '{"eval":{"evalId":"EVAL_1","name":"resolved","active":true,"publishedRevision":2,"hasDraft":true},"draft":{"draftEtag":"e1","baseRevision":2,"definition":{"pass_threshold":0.75,"criteria":[{"id":"resolved","type":"yes_no","question":"Was the issue resolved?"}]}}}'
@@ -47,8 +47,8 @@ stdout '^  The agent never confirmed the refund.$'
 ! exec lk --user-auth analytics eval-sessions --verdict passed
 stderr 'invalid verdict "passed"'
 
-! exec lk agent eval list
-stderr 'only available under --user-auth'
+! exec lk --legacy-auth agent eval list
+stderr '^this command isn''t available with an API key; re-run without --legacy-auth$'
 
 requests
 cmp stdout want-requests

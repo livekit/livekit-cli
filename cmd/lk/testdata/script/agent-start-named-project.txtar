@@ -2,6 +2,8 @@
 # that key isn't used, and the file is left alone. The agent runs with the
 # named project's key.
 [!exec:node] skip 'needs node to run the agent'
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 
 exec lk agent start --project two
 stdout '^agent ws://two.test APItwo secrettwo$'

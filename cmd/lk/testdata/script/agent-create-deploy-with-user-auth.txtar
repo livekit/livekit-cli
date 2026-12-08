@@ -18,10 +18,12 @@ respond POST http://uploads.test/bucket 204
 respond POST http://agents.test/build 200
 
 cd key
-exec lk agent create --region us-east --skip-sdk-check --no-default-attributes
+exec lk --legacy-auth agent create --region us-east --skip-sdk-check --no-default-attributes
 cmp stderr ../want-create-key
-exec lk agent deploy --skip-sdk-check --no-default-attributes
+! stdout .
+exec lk --legacy-auth agent deploy --skip-sdk-check --no-default-attributes
 cmp stderr ../want-deploy-key
+! stdout .
 cd ..
 
 # Under --user-auth.
@@ -36,10 +38,12 @@ respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/T1/build-
 # The requests at the end show that the region, the deployment, the
 # secrets and the attributes reach the Public API.
 cd user
-exec lk --user-auth agent create --region us-east --skip-sdk-check --no-default-attributes --secrets API_TOKEN=s3cr3t --attribute team=voice
+exec lk --user-auth agent create --region us-east --skip-sdk-check --no-default-attributes --secrets API_TOKEN=s3cr3t --attribute team=voice --json
 cmp stderr ../want-create
-exec lk --user-auth agent deploy --skip-sdk-check --no-default-attributes --deployment staging --secrets API_TOKEN=s3cr3t --attribute team=voice
+cmp stdout ../want-create-json
+exec lk --user-auth agent deploy --skip-sdk-check --no-default-attributes --deployment staging --secrets API_TOKEN=s3cr3t --attribute team=voice --json
 cmp stderr ../want-deploy
+cmp stdout ../want-deploy-json
 cd ..
 
 # A build that fails prints its log and says so.
@@ -134,6 +138,17 @@ users:
         name: one
         alias: one
         url: ws://one.test
+-- want-create-json --
+{
+  "created": true,
+  "id": "CA_1"
+}
+-- want-deploy-json --
+{
+  "deployed": true,
+  "deployment": "staging",
+  "id": "CA_1"
+}
 -- want-requests --
 POST http://agents.test/twirp/livekit.CloudAgent/GetClientSettings apikey=APIone
 POST http://agents.test/twirp/livekit.CloudAgent/CreateAgent apikey=APIone

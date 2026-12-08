@@ -19,8 +19,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 )
 
 func TestCloudAPIURL(t *testing.T) {
@@ -55,19 +55,26 @@ func TestSimulateCommandHintOmitsDerivedServerURL(t *testing.T) {
 	assert.Contains(t, simulateCommandHint("view", "SR_1"), "--server-url http://localhost:17770")
 }
 
-// A run created under --user-auth is followed under --user-auth too; API-key
-// mode might have no key for the project, or one for another user's role.
-func TestSimulateCommandHintKeepsUserAuth(t *testing.T) {
-	origPC, origURL := simulateProjectConfig, serverURL
-	t.Cleanup(func() { simulateProjectConfig, serverURL = origPC, origURL })
+// A run created in an auth mode chosen by flag is followed with the same
+// flag: without it, the printed command might run in the other mode, which
+// might have no key for the project, or one for another user's role.
+func TestSimulateCommandHintKeepsAuthFlag(t *testing.T) {
+	origPC, origURL, origFlag := simulateProjectConfig, serverURL, authFlagUsed
+	t.Cleanup(func() { simulateProjectConfig, serverURL, authFlagUsed = origPC, origURL, origFlag })
 
 	serverURL = cloudAPIServerURL
 	simulateProjectConfig = &config.ProjectConfig{Name: "one", URL: "wss://one.livekit.cloud", APIKey: "APIone", APISecret: "s"}
-	assert.NotContains(t, simulateCommandHint("view", "SR_1"), "--user-auth")
+	authFlagUsed = ""
+	assert.NotContains(t, simulateCommandHint("view", "SR_1"), "-auth")
+	authFlagUsed = "--legacy-auth"
+	assert.Contains(t, simulateCommandHint("view", "SR_1"), "--project one --legacy-auth")
 
 	simulateProjectConfig = &config.ProjectConfig{
 		Name: "one", URL: "wss://one.livekit.cloud",
 		APIKey: tokenauth.PlaceholderAPIKey, APISecret: tokenauth.PlaceholderAPISecret,
 	}
+	authFlagUsed = ""
+	assert.NotContains(t, simulateCommandHint("view", "SR_1"), "-auth", "signing in is the default")
+	authFlagUsed = "--user-auth"
 	assert.Contains(t, simulateCommandHint("view", "SR_1"), "--project one --user-auth")
 }

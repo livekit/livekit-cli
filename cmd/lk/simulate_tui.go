@@ -29,7 +29,7 @@ import (
 	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	agent "github.com/livekit/protocol/livekit/agent"
 )
@@ -493,6 +493,9 @@ func (m *simulateModel) runSetup() tea.Cmd {
 
 	if c.liveAgent {
 		m.steps = append(m.steps, step{label: "Creating simulation", status: "running"})
+		if c.mode == modeGenerateFromSource {
+			m.steps = append(m.steps, step{label: "Uploading source", status: "pending"})
+		}
 		return m.createSimulationCmd()
 	}
 

@@ -21,9 +21,9 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 )
 
@@ -48,16 +48,14 @@ var simulateListCommand = &cli.Command{
 		},
 		// user-auth only: the Public API filters by status and is
 		// cursor-paginated.
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "status",
-			Usage:  "Filter by `STATUS` (running, completed, failed, cancelled, ...) (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "cursor",
-			Usage:  "Page `CURSOR` from a prior --json listing (requires --user-auth)",
-			Hidden: true,
-		}),
+		&cli.StringFlag{
+			Name:  "status",
+			Usage: "Filter by `STATUS` (running, completed, failed, cancelled, ...) (signed-in users only; not with an API key)",
+		},
+		&cli.StringFlag{
+			Name:  "cursor",
+			Usage: "Page `CURSOR` from a prior --json listing (signed-in users only; not with an API key)",
+		},
 		jsonFlag,
 	},
 }

@@ -24,7 +24,7 @@ import (
 
 	"github.com/livekit/protocol/livekit"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // SessionListOptions narrows and orders one page of ListProjectSessions. Zero

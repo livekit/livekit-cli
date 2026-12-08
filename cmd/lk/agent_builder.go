@@ -35,10 +35,10 @@ import (
 
 	lkproto "github.com/livekit/protocol/livekit"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 var (
@@ -54,14 +54,12 @@ var (
 
 // init appends `lk agent builder` to `lk agent`. Agent Builder agents exist only on
 // LiveKit Cloud, and only the Public API serves them, so every builder
-// command requires --user-auth and calls pkg/public directly; there is no
-// API-key implementation. Like the other Public-API-only groups, it is Hidden
-// until a user signs in (see setUserAuthHidden).
+// command runs only as a signed-in user and calls pkg/public directly; there
+// is no API-key implementation (see userAuthOnly).
 func init() {
 	builderCommand := &cli.Command{
 		Name:     "builder",
-		Usage:    "Manage Agent Builder agents, which LiveKit Cloud builds from a configuration (requires --user-auth)",
-		Hidden:   true,
+		Usage:    "Manage Agent Builder agents, which LiveKit Cloud builds from a configuration",
 		Metadata: userAuthOnly,
 		Description: `Agent Builder agents run on LiveKit Cloud from a configuration, with no code
 to write. They are the agents of Agent Builder in the dashboard.
@@ -363,8 +361,9 @@ func deleteAgentBuilderAgent(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete Agent Builder agent %s, with its versions and its deployment?", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete Agent Builder agent %s, with its versions and its deployment?", id),
+		fmt.Sprintf("this deletes Agent Builder agent %s, with its versions and its deployment", id)); err != nil {
+		return err
 	}
 	if err := client.DeleteAgentBuilderAgent(ctx, projectID, id); err != nil {
 		return cloudOnlyAPIError(err)

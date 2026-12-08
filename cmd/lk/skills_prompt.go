@@ -24,9 +24,9 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/skills"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/skills"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // skillsPromptOptOutEnv hides the first-run skills offer for good, for
@@ -170,8 +170,7 @@ func promptSkillsInstall(ctx context.Context, cmd *cli.Command, conf *config.CLI
 		return nil
 	}
 	if answer.remember && conf != nil {
-		conf.SkillsPrompted = true
-		if perr := conf.PersistQuietly(); perr != nil {
+		if perr := rememberSkillsPrompted(); perr != nil {
 			out.Warnf("Couldn't save your answer to the CLI config: %v", perr)
 		}
 	}
@@ -191,6 +190,19 @@ func promptSkillsInstall(ctx context.Context, cmd *cli.Command, conf *config.CLI
 	}
 	_ = s.printChange(o)
 	return nil
+}
+
+// rememberSkillsPrompted saves that the skills prompt was answered. It sets
+// the field in the config as it is on disk now, not in the copy loaded at
+// startup: a save writes the whole config, and an earlier prompt of this run
+// (offerToKeepAPIKeys) may have signed a user in or saved auth_mode since.
+func rememberSkillsPrompted() error {
+	conf, err := config.LoadOrCreate()
+	if err != nil {
+		return err
+	}
+	conf.SkillsPrompted = true
+	return conf.PersistQuietly()
 }
 
 // liveKitSkillsInstalled reports whether any LiveKit skill is installed for

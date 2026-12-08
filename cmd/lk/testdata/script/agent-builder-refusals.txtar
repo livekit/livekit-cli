@@ -1,7 +1,7 @@
-# The builder commands exist only under --user-auth: Agent Builder agents are a
+# The builder commands run only as a signed-in user: Agent Builder agents are a
 # LiveKit Cloud feature that no API key reaches.
-! exec lk agent builder list
-stderr 'only available under --user-auth'
+! exec lk --legacy-auth agent builder list
+stderr '^this command isn''t available with an API key; re-run without --legacy-auth$'
 
 # lk checks the configuration file before it calls the API.
 ! exec lk --user-auth agent builder create --name helper --config-file list.json
@@ -40,7 +40,7 @@ respond PATCH http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1 40
 ! exec lk --user-auth agent builder update ab_1 --name renamed
 ! stdout .
 stderr '^this needs agent:manage on the project — your account doesn''t have access to this project or action$'
-! stderr 'without'
+! stderr 'legacy-auth'
 
 -- trailing-comma.json --
 {

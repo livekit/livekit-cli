@@ -1,5 +1,5 @@
-# Like the other Public-API-only commands, the eval commands are listed in
-# help once a user signs in, and Hidden before.
+# Like the other commands for a signed-in user, the eval commands are listed
+# in help, whether or not anyone is signed in.
 exec lk agent --help
 stdout '^ +eval, evals +Manage the evals'
 
@@ -14,8 +14,7 @@ stdout '^ +evals +Print a session''s eval results'
 
 rm home/.livekit/cli-config.yaml
 exec lk agent --help
-stdout 'simulate'
-! stdout 'eval'
+stdout '^ +eval, evals +Manage the evals'
 
 -- home/.livekit/cli-config.yaml --
 default_user: u_1

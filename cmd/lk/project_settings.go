@@ -21,11 +21,12 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 )
 
-const piiCategoryPrefix = "PII_REDACTION_CATEGORY_"
+const piiCategoryPrefix = render.PIICategoryPrefix
 
 // projectBoolSettings maps each boolean project-settings flag to the field it
 // sets. Flags are only sent when given, so `--analytics=false` turns a setting

@@ -16,38 +16,23 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	authutil "github.com/livekit/livekit-cli/v2/pkg/auth"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
-	"github.com/livekit/protocol/auth"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/urfave/cli/v3"
 )
 
-const (
-	defaultAnalyticsLimit         = 10
-	analyticsProjectIDRequirement = "analytics API requires a LiveKit Cloud project with a known project_id"
-	analyticsProjectSelectHint    = "Select a cloud project via --project or run `lk cloud auth`"
-)
-
-// legacyAnalyticsHelp ends the help of session list and get, the two
-// commands that still run without --user-auth.
-const legacyAnalyticsHelp = "Without --user-auth, this reads sessions with an API key and needs --experimental. " +
-	"That API-key path is deprecated: sign in once with `lk cloud auth --user-auth`, then run with --user-auth."
+const defaultAnalyticsLimit = 10
 
 // defaultAnalyticsWindow is how far back a session listing searches when no
 // --since, --start or cursor sets its window.
@@ -67,31 +52,26 @@ var (
 		{
 			Name:     "analytics",
 			Usage:    "List and inspect LiveKit Cloud analytics",
-			Hidden:   true,
 			Metadata: userAuthOnly,
-			// The API-key implementation is experimental; under --user-auth
-			// it's the Public API's, so --experimental isn't needed.
-			Before: requireExperimentalUnlessUserAuth,
+			Before:   requireUserAuthToRun,
 			Flags: []cli.Flag{
-				experimentalFlag,
+				acceptedExperimentalFlag,
 			},
 			Commands: []*cli.Command{
 				{
 					Name:  "session",
 					Usage: "List and inspect sessions", Commands: []*cli.Command{
 						{
-							Name:        "list",
-							Usage:       "List analytics sessions",
-							Description: legacyAnalyticsHelp,
-							Action:      listAnalyticsSessions,
-							Flags:       append([]cli.Flag{jsonFlag}, analyticsSessionListFlags()...),
+							Name:   "list",
+							Usage:  "List analytics sessions",
+							Action: listAnalyticsSessions,
+							Flags:  append([]cli.Flag{jsonFlag}, analyticsSessionListFlags()...),
 						},
 						{
-							Name:        "get",
-							Usage:       "Get analytics session details by session ID",
-							Description: legacyAnalyticsHelp,
-							ArgsUsage:   "SESSION_ID",
-							Action:      getAnalyticsSession,
+							Name:      "get",
+							Usage:     "Get analytics session details by session ID",
+							ArgsUsage: "SESSION_ID",
+							Action:    getAnalyticsSession,
 							Flags: []cli.Flag{
 								jsonFlag,
 							},
@@ -102,7 +82,7 @@ var (
 							Commands: []*cli.Command{
 								{
 									Name:      "list",
-									Usage:     "List a session's participants (requires --user-auth)",
+									Usage:     "List a session's participants",
 									ArgsUsage: "SESSION_ID",
 									Action:    sessionRead(participantListOptions, fetchSessionParticipants),
 									Flags:     append([]cli.Flag{jsonFlag}, analyticsParticipantListFlags()...),
@@ -111,7 +91,7 @@ var (
 						},
 						{
 							Name:      "recording",
-							Usage:     "Get or download a session's audio recording or chat history (requires --user-auth)",
+							Usage:     "Get or download a session's audio recording or chat history",
 							UsageText: "lk analytics session recording SESSION_ID [--type audio|chat-history] [-o FILE|DIR]",
 							Description: "Prints a signed URL, valid for 15 minutes, for one of the recordings a session's agent uploaded " +
 								"to LiveKit Cloud when the session ended: by default its audio recording, the conversation as an Ogg audio file; " +
@@ -131,7 +111,7 @@ var (
 						},
 						{
 							Name:        "transcript",
-							Usage:       "Print a session's transcript (requires --user-auth)",
+							Usage:       "Print a session's transcript",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
 							Action:      sessionRead(pageOptions, fetchSessionTranscript),
@@ -139,7 +119,7 @@ var (
 						},
 						{
 							Name:        "logs",
-							Usage:       "Print a session's agent logs (requires --user-auth)",
+							Usage:       "Print a session's agent logs",
 							UsageText:   "lk analytics session logs SESSION_ID [--log-level LEVEL ...] [--sort-order asc|desc]",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
@@ -148,7 +128,7 @@ var (
 						},
 						{
 							Name:        "traces",
-							Usage:       "Print a session's trace spans as a tree (requires --user-auth)",
+							Usage:       "Print a session's trace spans as a tree",
 							Description: moreCanArriveHelp,
 							ArgsUsage:   "SESSION_ID",
 							Action:      sessionRead(pageOptions, fetchSessionTraces),
@@ -156,7 +136,7 @@ var (
 						},
 						{
 							Name:      "metrics",
-							Usage:     "Print a session's agent metrics (requires --user-auth)",
+							Usage:     "Print a session's agent metrics",
 							UsageText: "lk analytics session metrics SESSION_ID [--name NAME ...]",
 							Description: "Prints the OpenTelemetry metric points the session's agents exported, " +
 								"such as lk.agents.turn.e2e_latency and lk.agents.usage.llm_input_tokens, one line per point: " +
@@ -170,7 +150,7 @@ var (
 						},
 						{
 							Name:      "events",
-							Usage:     "Print a session's events (requires --user-auth)",
+							Usage:     "Print a session's events",
 							UsageText: "lk analytics session events SESSION_ID [--type TYPE ...] [--participant PA_ID] [--sort-order asc|desc]",
 							Description: "Prints the session's events, such as participants joining and leaving or tracks being published, " +
 								"one line per event: its time, its type, the participant identity and participant session it is about, " +
@@ -190,7 +170,7 @@ var (
 						},
 						{
 							Name:      "evals",
-							Usage:     "Print a session's eval results and its intent and outcome (requires --user-auth)",
+							Usage:     "Print a session's eval results and its intent and outcome",
 							UsageText: "lk analytics session evals SESSION_ID",
 							Description: "Prints the newest result of each eval on each of the session's agent jobs: its verdict and score, " +
 								"then its criteria, each with its verdict, the judges' answer, its points and each judge's answer, " +
@@ -217,44 +197,6 @@ var (
 	}
 )
 
-type analyticsListResponse struct {
-	Sessions []*analyticsSession `json:"sessions"`
-}
-
-type analyticsSession struct {
-	SessionID             string          `json:"sessionId"`
-	RoomName              string          `json:"roomName"`
-	CreatedAt             string          `json:"createdAt"`
-	EndedAt               string          `json:"endedAt"`
-	LastActive            string          `json:"lastActive"`
-	BandwidthIn           json.RawMessage `json:"bandwidthIn"`
-	BandwidthOut          json.RawMessage `json:"bandwidthOut"`
-	Egress                json.RawMessage `json:"egress"`
-	NumParticipants       int             `json:"numParticipants"`
-	NumActiveParticipants int             `json:"numActiveParticipants"`
-}
-
-type analyticsSessionDetails struct {
-	RoomID            string                  `json:"roomId"`
-	RoomName          string                  `json:"roomName"`
-	Bandwidth         json.RawMessage         `json:"bandwidth"`
-	StartTime         string                  `json:"startTime"`
-	EndTime           string                  `json:"endTime"`
-	NumParticipants   int                     `json:"numParticipants"`
-	ConnectionMinutes json.RawMessage         `json:"connectionMinutes"`
-	Participants      []*analyticsParticipant `json:"participants"`
-}
-
-type analyticsParticipant struct {
-	ParticipantIdentity string `json:"participantIdentity"`
-	ParticipantName     string `json:"participantName"`
-	JoinedAt            string `json:"joinedAt"`
-	LeftAt              string `json:"leftAt"`
-	Region              string `json:"region"`
-	ConnectionType      string `json:"connectionType"`
-	SDKVersion          string `json:"sdkVersion"`
-}
-
 // analyticsSessionListFlags returns fresh instances of the session list's own
 // flags (the shared jsonFlag is added by the command). Tests build commands from
 // it too: urfave/cli caches parse state on flag values, so reusing the command
@@ -266,58 +208,46 @@ func analyticsSessionListFlags() []cli.Flag {
 			Usage: "Maximum number of sessions to return",
 			Value: defaultAnalyticsLimit,
 		},
-		&cli.IntFlag{
-			Name:  "page",
-			Usage: "Page number (starts at 0); deprecated, API-key only (--user-auth pages with --cursor)",
-		},
 		&cli.StringFlag{
 			Name:  "since",
 			Usage: "List sessions started within the last `DURATION`, such as 90m, 6h, 14d or 2w (default 14d unless --start is set); can't be used with --start or --end",
 		},
 		&cli.StringFlag{
 			Name:  "start",
-			Usage: "List sessions started on or after `TIME`: a UTC date (YYYY-MM-DD), or with --user-auth also an RFC 3339 time, such as 2026-01-02T15:04:05Z",
+			Usage: "List sessions started on or after `TIME`: a UTC date (YYYY-MM-DD) or an RFC 3339 time, such as 2026-01-02T15:04:05Z",
 		},
 		&cli.StringFlag{
 			Name:  "end",
 			Usage: "List sessions started before `TIME` (exclusive), a date or time as for --start; requires --start",
 		},
-		// user-auth only: the Public API is cursor-paginated and has
-		// filters the CLI doesn't yet send to the API-key endpoint. Hidden like
-		// the rest of the experimental surface; pass the nextCursor from a prior
-		// `--json` listing to fetch the next page.
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "cursor",
-			Usage:  "Page `CURSOR` from a prior --json listing (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringSliceFlag{
-			Name:   "status",
-			Usage:  "List sessions in `STATUS` (active or closed); repeatable (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "room",
-			Usage:  "List sessions whose room name starts with `PREFIX` (case-sensitive; requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringSliceFlag{
-			Name:   "tag",
-			Usage:  "List sessions carrying `TAG`; repeatable, matches any (requires --user-auth)",
-			Hidden: true,
-		}),
-		userAuthOnlyFlag(&cli.StringFlag{
-			Name:   "sort-order",
-			Usage:  "Order by start time: `ORDER` asc or desc, default desc (requires --user-auth)",
-			Hidden: true,
-		}),
+		// Pass the nextCursor from a prior `--json` listing to fetch the next
+		// page.
+		&cli.StringFlag{
+			Name:  "cursor",
+			Usage: "Page `CURSOR` from a prior --json listing",
+		},
+		&cli.StringSliceFlag{
+			Name:  "status",
+			Usage: "List sessions in `STATUS` (active or closed); repeatable",
+		},
+		&cli.StringFlag{
+			Name:  "room",
+			Usage: "List sessions whose room name starts with `PREFIX` (case-sensitive)",
+		},
+		&cli.StringSliceFlag{
+			Name:  "tag",
+			Usage: "List sessions carrying `TAG`; repeatable, matches any",
+		},
+		&cli.StringFlag{
+			Name:  "sort-order",
+			Usage: "Order by start time: `ORDER` asc or desc, default desc",
+		},
 	}
 }
 
 // pageFlags returns fresh --limit and --cursor flags for a command that prints
 // one page of a session's items, for the same reason as
-// analyticsSessionListFlags. These commands exist only under
-// --user-auth, so no flag needs an auth-mode check.
+// analyticsSessionListFlags.
 func pageFlags(defaultLimit int, items string) []cli.Flag {
 	return []cli.Flag{
 		&cli.IntFlag{
@@ -448,218 +378,46 @@ func analyticsEventFlags() []cli.Flag {
 	}, readFlags("events")...)
 }
 
-// analyticsListModeFlags: --page (offset) exists only on the API-key analytics
-// endpoint, and the Public API session list is cursor-paginated. --since,
-// --start and --end work in both modes. The filter flags are sent only to the Public API for now.
-var analyticsListModeFlags = authModeFlags{
-	legacyOnly:   []string{"page"},
-	userAuthOnly: []string{"cursor", "status", "room", "tag", "sort-order"},
-}
-
+// listAnalyticsSessions lists project sessions via the Public API. The
+// project comes from the global --project selection (or a cached alias).
 func listAnalyticsSessions(ctx context.Context, cmd *cli.Command) error {
-	if err := analyticsListModeFlags.validate(cmd); err != nil {
-		return err
-	}
-	if userAuthEnabled(cmd) {
-		return listUserAnalyticsSessions(ctx, cmd)
-	}
-	printLegacyAnalyticsDeprecation()
-
-	query, err := buildAnalyticsListQuery(cmd)
+	opts, err := sessionListOptions(cmd)
 	if err != nil {
 		return err
 	}
 
-	body, err := callAnalyticsAPI(ctx, cmd, "", query)
+	client, conf, user, err := requireCloudClient(cmd)
 	if err != nil {
 		return err
 	}
-
-	if cmd.Bool("json") {
-		var obj any
-		if err := json.Unmarshal(body, &obj); err != nil {
-			return err
-		}
-		util.PrintJSON(obj)
-		return nil
+	projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
+	if err != nil {
+		return err
 	}
-
-	var res analyticsListResponse
-	if err := json.Unmarshal(body, &res); err != nil {
-		return fmt.Errorf("failed to parse analytics list response: %w", err)
+	sessions, nextCursor, err := client.ListProjectSessions(ctx, projectID, opts)
+	if err != nil {
+		return cloudAPIError(err)
 	}
-
-	if len(res.Sessions) == 0 {
-		out.Result("No sessions found")
-		if usesDefaultWindow(cmd) {
-			printDefaultWindowHint()
-		}
-		return nil
+	asJSON := cmd.Bool("json")
+	if err := render.SessionsPage(out, asJSON, sessions, nextCursor); err != nil {
+		return err
 	}
-
-	table := util.CreateTable().
-		Headers("Session ID", "Room", "Created", "Ended", "Participants", "Active", "Bandwidth In", "Bandwidth Out")
-
-	for _, session := range res.Sessions {
-		if session == nil {
-			continue
-		}
-		table.Row(
-			util.Dash(session.SessionID),
-			util.Dash(session.RoomName),
-			util.Dash(session.CreatedAt),
-			util.Dash(session.EndedAt),
-			strconv.Itoa(session.NumParticipants),
-			strconv.Itoa(session.NumActiveParticipants),
-			util.FormatBytes(session.BandwidthIn),
-			util.FormatBytes(session.BandwidthOut),
-		)
+	if len(sessions) == 0 && !asJSON && usesDefaultWindow(cmd) {
+		printDefaultWindowHint()
 	}
-
-	out.Result(table)
 	return nil
-}
-
-func getAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
-	if userAuthEnabled(cmd) {
-		return getUserAnalyticsSession(ctx, cmd)
-	}
-	printLegacyAnalyticsDeprecation()
-
-	sessionID, err := extractArg(cmd)
-	if err != nil {
-		_ = cli.ShowSubcommandHelp(cmd)
-		return errors.New("session ID is required")
-	}
-
-	body, err := callAnalyticsAPI(ctx, cmd, sessionID, nil)
-	if err != nil {
-		return err
-	}
-
-	if cmd.Bool("json") {
-		var obj any
-		if err := json.Unmarshal(body, &obj); err != nil {
-			return err
-		}
-		util.PrintJSON(obj)
-		return nil
-	}
-
-	var details analyticsSessionDetails
-	if err := json.Unmarshal(body, &details); err != nil {
-		return fmt.Errorf("failed to parse analytics details response: %w", err)
-	}
-
-	summary := util.CreateTable().
-		Headers("Session ID", "Room", "Start", "End", "Participants", "Connection Minutes", "Bandwidth").
-		Row(
-			util.Dash(details.RoomID),
-			util.Dash(details.RoomName),
-			util.Dash(details.StartTime),
-			util.Dash(details.EndTime),
-			strconv.Itoa(details.NumParticipants),
-			util.RawJSONToString(details.ConnectionMinutes),
-			util.FormatBytes(details.Bandwidth),
-		)
-	out.Result(summary)
-
-	if len(details.Participants) == 0 {
-		return nil
-	}
-
-	participantTable := util.CreateTable().
-		Headers("Identity", "Name", "Joined", "Left", "Region", "Connection", "SDK")
-
-	for _, participant := range details.Participants {
-		if participant == nil {
-			continue
-		}
-		participantTable.Row(
-			util.Dash(participant.ParticipantIdentity),
-			util.Dash(participant.ParticipantName),
-			util.Dash(participant.JoinedAt),
-			util.Dash(participant.LeftAt),
-			util.Dash(participant.Region),
-			util.Dash(participant.ConnectionType),
-			util.Dash(participant.SDKVersion),
-		)
-	}
-
-	out.Result(participantTable)
-	return nil
-}
-
-// printLegacyAnalyticsDeprecation says, on stderr, that reading sessions with
-// an API key is deprecated and how to move to --user-auth. Stdout is left
-// alone, so scripts reading it keep working. It's a warning, so --quiet
-// doesn't hide it: scripts that pass --quiet are the ones that need to move.
-func printLegacyAnalyticsDeprecation() {
-	out.Warnf("API-key analytics is deprecated: sign in once with %s, then run the same command with `--user-auth`",
-		signInCommand())
-}
-
-func buildAnalyticsListQuery(cmd *cli.Command) (url.Values, error) {
-	query := url.Values{}
-
-	limit := cmd.Int("limit")
-	if limit <= 0 {
-		return nil, errors.New("limit must be greater than 0")
-	}
-	query.Set("limit", strconv.Itoa(limit))
-
-	if cmd.IsSet("page") {
-		page := cmd.Int("page")
-		if page < 0 {
-			return nil, errors.New("page must be greater than or equal to 0")
-		}
-		query.Set("page", strconv.Itoa(page))
-	}
-
-	// The API-key endpoint reads whole UTC days, so a --since window widens to
-	// start at midnight of the day it begins.
-	start, end, err := analyticsWindow(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	if !start.IsZero() {
-		query.Set("start", start.UTC().Format(time.DateOnly))
-	}
-	if !end.IsZero() {
-		query.Set("end", end.UTC().Format(time.DateOnly))
-	}
-
-	return query, nil
 }
 
 // analyticsNow is the clock --since counts back from; tests replace it.
 var analyticsNow = time.Now
 
-// analyticsWindow reads a session listing's window for the API-key endpoint
-// from --since, or else from --start and --end, or else defaults it to the last
-// defaultAnalyticsWindow; publicSessionWindow reads it for the Public API. A
-// window starting at now - d leaves end zero: the endpoint lists up to now,
-// and it reads an end as an exclusive date, so an end of now would leave out
-// today's sessions.
-func analyticsWindow(cmd *cli.Command) (time.Time, time.Time, error) {
-	if usesDefaultWindow(cmd) {
-		return analyticsNow().Add(-defaultAnalyticsWindow), time.Time{}, nil
-	}
-	if cmd.String("since") == "" {
-		return validateAnalyticsDateRange(cmd.String("start"), cmd.String("end"))
-	}
-	start, _, err := sinceWindow(cmd)
-	return start, time.Time{}, err
-}
-
-// publicSessionWindow reads a session listing's window for the Public API, as
-// analyticsWindow does for the API-key endpoint, except that --start and --end
-// also take an RFC 3339 time, and a window from --since or the default sends
+// sessionWindow reads a session listing's window from --since, or else from
+// --start and --end, a date or an RFC 3339 time each, or else defaults it to
+// the last defaultAnalyticsWindow. A window from --since or the default sends
 // its end, now, from the same read of the clock. The API refuses a window
 // longer than 60 days measured to its own now, so without the end --since 60d
 // would always be a little too long.
-func publicSessionWindow(cmd *cli.Command) (time.Time, time.Time, error) {
+func sessionWindow(cmd *cli.Command) (time.Time, time.Time, error) {
 	if usesDefaultWindow(cmd) {
 		now := analyticsNow()
 		return now.Add(-defaultAnalyticsWindow), now, nil
@@ -714,34 +472,10 @@ func parseLookback(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// validateAnalyticsDateRange parses --start and --end for the API-key
-// endpoint, which reads whole UTC days, so each must be a date (see
-// analyticsRange).
-func validateAnalyticsDateRange(startDate, endDate string) (time.Time, time.Time, error) {
-	return analyticsRange(startDate, endDate, parseAnalyticsDate)
-}
-
-// parseAnalyticsDate parses the --start or --end (name) value s for the
-// API-key endpoint: a date (YYYY-MM-DD), its UTC midnight. The endpoint reads
-// only dates, so a time, which --user-auth takes, is refused saying so. Empty
-// is unset, the zero time.
-func parseAnalyticsDate(name, s string) (time.Time, error) {
-	if s == "" {
-		return time.Time{}, nil
-	}
-	if t, err := time.Parse(time.DateOnly, s); err == nil {
-		return t, nil
-	}
-	if _, err := time.Parse(time.RFC3339, s); err == nil {
-		return time.Time{}, fmt.Errorf("a time in --%s is only supported with --user-auth; without it, use a date (YYYY-MM-DD)", name)
-	}
-	return time.Time{}, fmt.Errorf("invalid %s date %q, expected YYYY-MM-DD", name, s)
-}
-
-// analyticsRange parses --start and --end with parse. Both endpoints read them
-// as the half-open window [start, end), so equal values are an empty window. A
-// lone --end is rejected: each endpoint fills in a different start (the API-key
-// endpoint from now, the Public API from end), and neither is what it suggests.
+// analyticsRange parses --start and --end with parse. The API reads them as
+// the half-open window [start, end), so equal values are an empty window. A
+// lone --end is rejected: the API would count the start back from it, which
+// isn't what it suggests.
 func analyticsRange(startValue, endValue string, parse func(name, s string) (time.Time, error)) (time.Time, time.Time, error) {
 	start, err := parse("start", startValue)
 	if err != nil {
@@ -760,160 +494,6 @@ func analyticsRange(startValue, endValue string, parse func(name, s string) (tim
 	}
 
 	return start, end, nil
-}
-
-func callAnalyticsAPI(ctx context.Context, cmd *cli.Command, sessionID string, query url.Values) ([]byte, error) {
-	_, err := requireProject(ctx, cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	projectID, err := resolveAnalyticsProjectID()
-	if err != nil {
-		return nil, err
-	}
-
-	token, err := createAnalyticsAccessToken(project.APIKey, project.APISecret)
-	if err != nil {
-		return nil, err
-	}
-
-	baseURL := strings.TrimSuffix(serverURL, "/")
-	endpoint := fmt.Sprintf("%s/api/project/%s/sessions", baseURL, url.PathEscape(projectID))
-	if sessionID != "" {
-		endpoint += "/" + url.PathEscape(sessionID)
-	}
-
-	reqURL, err := url.Parse(endpoint)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(query) != 0 {
-		reqURL.RawQuery = query.Encode()
-	}
-
-	if printCurl {
-		out.Resultf("curl -H \"Authorization: Bearer %s\" \"%s\"\n", token, reqURL.String())
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header = authutil.NewHeaderWithToken(token)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode >= 400 {
-		return nil, mapAnalyticsHTTPError(resp.StatusCode, string(body))
-	}
-
-	return body, nil
-}
-
-func resolveAnalyticsProjectID() (string, error) {
-	if project != nil && project.ProjectId != "" {
-		return project.ProjectId, nil
-	}
-
-	if project == nil {
-		return "", fmt.Errorf("%s; %s", analyticsProjectIDRequirement, analyticsProjectSelectHint)
-	}
-
-	projectName := project.Name
-	if strings.TrimSpace(projectName) == "" {
-		projectName = "<selected>"
-	}
-
-	return "", fmt.Errorf(
-		"selected project [%s] is missing project_id; %s. %s",
-		projectName,
-		analyticsProjectIDRequirement,
-		analyticsProjectSelectHint,
-	)
-}
-
-func createAnalyticsAccessToken(apiKey, apiSecret string) (string, error) {
-	token, err := auth.NewAccessToken(apiKey, apiSecret).
-		SetVideoGrant(&auth.VideoGrant{RoomList: true}).
-		SetIdentity("lk-analytics").
-		ToJWT()
-	if err != nil {
-		return "", err
-	}
-	return token, nil
-}
-
-func mapAnalyticsHTTPError(statusCode int, body string) error {
-	trimmedBody := strings.TrimSpace(body)
-	if len(trimmedBody) > 200 {
-		trimmedBody = trimmedBody[:200] + "..."
-	}
-
-	if statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden {
-		lowerBody := strings.ToLower(trimmedBody)
-		if strings.Contains(lowerBody, "scale plan") {
-			return errors.New("analytics API requires LiveKit Cloud Scale plan or higher")
-		}
-		if trimmedBody == "" {
-			return fmt.Errorf("analytics API is not authorized (HTTP %d)", statusCode)
-		}
-		return fmt.Errorf("analytics API is not authorized (HTTP %d): %s", statusCode, trimmedBody)
-	}
-
-	if statusCode == http.StatusNotFound {
-		if trimmedBody == "" {
-			return errors.New("analytics resource not found")
-		}
-		return fmt.Errorf("analytics resource not found: %s", trimmedBody)
-	}
-
-	if trimmedBody == "" {
-		return fmt.Errorf("analytics API request failed with HTTP %d", statusCode)
-	}
-	return fmt.Errorf("analytics API request failed with HTTP %d: %s", statusCode, trimmedBody)
-}
-
-// listUserAnalyticsSessions lists project sessions via the Public API under
-// --user-auth. The project comes from the global --project selection (or
-// a cached alias).
-func listUserAnalyticsSessions(ctx context.Context, cmd *cli.Command) error {
-	opts, err := sessionListOptions(cmd)
-	if err != nil {
-		return err
-	}
-
-	client, conf, user, err := requireCloudClient(cmd)
-	if err != nil {
-		return err
-	}
-	projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
-	if err != nil {
-		return err
-	}
-	sessions, nextCursor, err := client.ListProjectSessions(ctx, projectID, opts)
-	if err != nil {
-		return cloudAPIError(err)
-	}
-	asJSON := cmd.Bool("json")
-	if err := render.SessionsPage(out, asJSON, sessions, nextCursor); err != nil {
-		return err
-	}
-	if len(sessions) == 0 && !asJSON && usesDefaultWindow(cmd) {
-		printDefaultWindowHint()
-	}
-	return nil
 }
 
 // usesDefaultWindow reports whether a listing searches the default window:
@@ -935,9 +515,8 @@ func printDefaultWindowHint() {
 		util.Accented("--since DURATION"), util.Accented("--start YYYY-MM-DD"))
 }
 
-// sessionListOptions reads the session list flags for the Public API. --start
-// and --end bound when a session started, end exclusive, as on the API-key
-// endpoint, and also take an RFC 3339 time. --since starts the window that
+// sessionListOptions reads the session list flags. --start and --end bound
+// when a session started, end exclusive. --since starts the window that
 // long before now, to the second. Unknown status and sort order names fail
 // here, before the project lookup, like the date and limit checks.
 func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
@@ -948,7 +527,7 @@ func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
 	if limit <= 0 {
 		return public.SessionListOptions{}, errors.New("limit must be greater than 0")
 	}
-	start, end, err := publicSessionWindow(cmd)
+	start, end, err := sessionWindow(cmd)
 	if err != nil {
 		return public.SessionListOptions{}, err
 	}
@@ -968,10 +547,9 @@ func sessionListOptions(cmd *cli.Command) (public.SessionListOptions, error) {
 	return opts, nil
 }
 
-// getUserAnalyticsSession fetches a single project session and its detail
-// (totals, timelines, first page of participants) via the Public API under
-// --user-auth.
-func getUserAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
+// getAnalyticsSession fetches a single project session and its detail
+// (totals, timelines, first page of participants) via the Public API.
+func getAnalyticsSession(ctx context.Context, cmd *cli.Command) error {
 	client, conf, user, err := requireCloudClient(cmd)
 	if err != nil {
 		return err
@@ -1005,8 +583,7 @@ func sessionRead[O any](
 
 // actionWithID builds the action of a command about one thing in a project,
 // such as a session or an eval, named by its first argument; idName names the
-// argument in the error when it is missing. The action refuses to run without
-// --user-auth before checking anything else, then reads the argument and the
+// argument in the error when it is missing. The action refuses to run with an API key before checking anything else, then reads the argument and the
 // command's options, so a bad flag fails before the project lookup, and hands
 // run a client signed in as the user and the selected project.
 func actionWithID[O any](

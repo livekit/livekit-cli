@@ -17,7 +17,7 @@ cmp stdout want-json
 ! stderr 'More results'
 
 ! exec lk --user-auth number list --offset 5
-stderr '^--offset is not supported with --user-auth'
+stderr '^--offset is only supported with an API key \(--legacy-auth\), not as a signed-in user$'
 
 # A --limit that doesn't fit the API's page size is refused before any
 # request, rather than wrapping to another value.

@@ -31,14 +31,13 @@ import (
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
-// startupConfig is the CLI config as loaded once at startup, before the
-// command tree is finalized (it decides whether the user-auth beta is visible).
+// startupConfig is the CLI config as loaded once at startup.
 var startupConfig *config.CLIConfig
 
 func main() {
@@ -58,7 +57,7 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		Flags:                         globalFlags,
 		// --user-auth and --legacy-auth pick opposite auth modes; you may
 		// pass at most one. (These flags are registered via this group, not
-		// globalFlags.)
+		// globalFlags.) See resolveAuthMode.
 		MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{
 			{
 				Flags: [][]cli.Flag{
@@ -129,7 +128,6 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	app.Commands = append(app.Commands, ThemeCommands...)
 	app.Commands = append(app.Commands, RoomCommands...)
 	app.Commands = append(app.Commands, TokenCommands...)
-	app.Commands = append(app.Commands, JoinCommands...)
 	app.Commands = append(app.Commands, DispatchCommands...)
 	app.Commands = append(app.Commands, EgressCommands...)
 	app.Commands = append(app.Commands, IngressCommands...)
@@ -148,6 +146,10 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	completing := os.Args[len(os.Args)-1] == "--generate-shell-completion"
 	_ = app.Walk(func(c *cli.Command) error {
 		c.OnUsageError = onUsageError
+		// Before Run gives a command with no action the one that prints help.
+		if c.Action == nil && len(c.Commands) > 0 {
+			helpOnlyGroups[c] = true
+		}
 		if completing {
 			c.Before = nil
 		}
@@ -155,10 +157,8 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	})
 
 	// Before Run, so help and shell completion (which can be served before
-	// the root Before) see the same tree. Categorize after, since it skips
-	// Hidden agent subcommands.
+	// the root Before) see the same tree.
 	startupConfig, _ = config.LoadOrCreate()
-	setUserAuthHidden(app, !hasSignedInUser(startupConfig))
 	categorizeAgentCommands()
 
 	// Register cleanup hook for SIGINT, SIGTERM, SIGQUIT
@@ -174,8 +174,6 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		<-ctx.Done()
 		stop()
 	}()
-
-	checkForLegacyName()
 
 	util.CommandArgs = os.Args
 	err := app.Run(ctx, os.Args)
@@ -211,22 +209,6 @@ func onUsageError(_ context.Context, cmd *cli.Command, err error, _ bool) error 
 		}
 	}
 	return err
-}
-
-func checkForLegacyName() {
-	if !strings.HasSuffix(os.Args[0], "lk") && !strings.HasSuffix(os.Args[0], "lk.exe") {
-		// Stays on raw os.Stderr: this runs before the cli command parses (so the
-		// Printer isn't initialized yet) and is a deprecation warning that should
-		// not be suppressed by --quiet.
-		fmt.Fprintf(
-			os.Stderr,
-			"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ DEPRECATION NOTICE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"+
-				"The `livekit-cli` binary has been renamed to `lk`, and some of the options and\n"+
-				"commands have changed. Though legacy commands my continue to work, they have\n"+
-				"been hidden from the USAGE notes and may be removed in future releases."+
-				"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n",
-		)
-	}
 }
 
 func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) {
@@ -270,6 +252,9 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 	if err := devUnderUserAuthGate(cmd); err != nil {
 		return nil, err
 	}
+	if err := keysUnderUserAuthGate(cmd); err != nil {
+		return nil, err
+	}
 
 	apiClientInfo.Command = commandName(cmd)
 	apiClientInfo.CodingAgent = public.DetectCodingAgent(os.Getenv)
@@ -277,8 +262,13 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 
 	showBanner(ctx, cmd)
 
-	// Nudge users still on API-key auth toward the new account-based flow.
-	maybeShowUpgradeNotice(cmd, conf)
+	// Signing in is the default: a machine that has only API keys from
+	// before is asked, once, which it wants.
+	runContext = ctx
+	authFlagUsed = explicitAuthFlag(cmd)
+	if err := offerToKeepAPIKeys(ctx, cmd); err != nil {
+		return nil, err
+	}
 
 	// Offer LiveKit's coding agent skills once, before any sign-in, so API-key
 	// and self-hosted users get it too. Cancelling the prompt cancels the command.
@@ -295,9 +285,6 @@ func generateFishCompletion(ctx context.Context, cmd *cli.Command) error {
 	// urfave skips a hidden command's own line but still emits its subcommands
 	// and flags, so hidden groups (e.g. `lk workspace`) would leak into
 	// completion. The process exits after this, so pruning in place is safe.
-	// The user-auth beta stays out of the shipped script even when whoever
-	// generates it is signed in.
-	setUserAuthHidden(cmd.Root(), true)
 	pruneHiddenCommands(cmd.Root())
 	fishScript, err := cmd.Root().ToFishCompletion()
 	if err != nil {

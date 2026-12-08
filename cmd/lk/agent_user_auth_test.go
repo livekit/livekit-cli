@@ -30,9 +30,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 )
@@ -150,7 +150,7 @@ func TestUserAuthListAgentsErrors(t *testing.T) {
 	}{
 		"project not found": {http.StatusNotFound, `{"code":5,"message":"project not found"}`, "project not found"},
 		"refused": {http.StatusForbidden, `{"code":7,"message":"not authorized"}`,
-			"not authorized — your account doesn't have access to this project or action. To act with API-key credentials instead, re-run without `--user-auth`"},
+			"not authorized — your account doesn't have access to this project or action. Ask a project admin for access, or re-run with `--legacy-auth` to use an API key instead"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

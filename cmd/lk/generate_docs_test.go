@@ -25,7 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 func testDocsTree() *cli.Command {
@@ -57,7 +57,7 @@ func testDocsTree() *cli.Command {
 					},
 					{Name: "logs", Aliases: []string{"tail"}, Usage: "Stream logs"},
 					{Name: "secret", Hidden: true},
-					{Name: "user-auth-only", Usage: "Only exists under --user-auth", Hidden: true, Metadata: userAuthOnly},
+					{Name: "user-auth-only", Usage: "Only for a signed-in user", Metadata: userAuthOnly},
 				},
 			},
 		},
@@ -89,7 +89,7 @@ func TestDocumentedPaths(t *testing.T) {
 	pruneHiddenCommands(root)
 	// The root has (global) options but is never listed, so --list output has
 	// no blank line for it.
-	assert.Equal(t, []string{"agent deploy", "agent logs"}, documentedPaths(root, nil))
+	assert.Equal(t, []string{"agent deploy", "agent logs", "agent user-auth-only"}, documentedPaths(root, nil))
 	assert.Equal(t, []string{"agent deploy"}, documentedPaths(root.Command("agent").Command("deploy"), []string{"agent", "deploy"}))
 }
 
@@ -115,12 +115,11 @@ func TestGenerateDocsUserAuth(t *testing.T) {
 		out = util.NewPrinter(&buf, io.Discard, false)
 		t.Cleanup(func() { out = prev })
 		root := testDocsTree()
-		t.Cleanup(func() { setUserAuthHidden(root, true) })
 		require.NoError(t, root.Run(context.Background(), append([]string{"lk"}, args...)))
 		return buf.String()
 	}
-	// User-auth commands are documented without any flag or sign-in, but other
-	// hidden commands stay out.
+	// Commands only a signed-in user can run are documented, but hidden
+	// commands stay out.
 	paths := list("generate-docs", "--list")
 	assert.Contains(t, paths, "agent user-auth-only")
 	assert.NotContains(t, paths, "agent secret")

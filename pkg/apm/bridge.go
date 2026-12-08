@@ -9,4 +9,4 @@ package apm
 // #include "bridge.h"
 import "C"
 
-import _ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc"
+import _ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc"

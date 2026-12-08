@@ -1,0 +1,93 @@
+# A SIP create takes several request files, and a SIP delete several IDs. With
+# --json their results are one JSON document, which a script can decode: an
+# array, in the order of the arguments.
+respond POST http://publicapi.test/v0/projects/p_1/sip/dispatch-rules 200 '{"dispatchRule":{"sipDispatchRuleId":"SDR_1","name":"support"}}'
+exec lk sip dispatch create --json rule.json rule.json
+cmp stdout want-created
+
+respond DELETE http://publicapi.test/v0/projects/p_1/sip/dispatch-rules/SDR_1 200 '{}'
+respond DELETE http://publicapi.test/v0/projects/p_1/sip/dispatch-rules/SDR_2 200 '{}'
+exec lk sip dispatch delete --json SDR_1 SDR_2
+cmp stdout want-deleted
+
+# One argument prints its result, and no array: what the command prints when
+# it takes its request from flags.
+exec lk sip dispatch create --json rule.json
+stdout '^{$'
+stdout '^  "sipDispatchRuleId": *"SDR_1",$'
+! stdout '^\['
+exec lk sip dispatch delete --json SDR_1
+cmp stdout want-deleted-one
+
+# When one fails, the command fails, and the array says what was done before
+# it: here SDR_1 is deleted, and SDR_2 is not reached.
+respond DELETE http://publicapi.test/v0/projects/p_1/sip/dispatch-rules/SDR_gone 404 '{"code":5,"message":"dispatch rule not found"}'
+! exec lk sip dispatch delete --json SDR_1 SDR_gone SDR_2
+cmp stdout want-deleted-one-of-three
+stderr 'not found'
+
+# Nothing done prints no array.
+! exec lk sip dispatch delete --json SDR_gone SDR_1
+! stdout .
+
+# Without --json each result is a line, as before.
+exec lk sip dispatch delete SDR_1 SDR_2
+cmp stdout want-deleted-text
+
+-- rule.json --
+{"dispatch_rule": {"name": "support", "trunk_ids": ["PN_1"], "rule": {"dispatch_rule_individual": {"room_prefix": "call-"}}}}
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-created --
+[
+  {
+    "sipDispatchRuleId": "SDR_1",
+    "name": "support",
+    "trunkIds": [],
+    "inboundNumbers": [],
+    "numbers": []
+  },
+  {
+    "sipDispatchRuleId": "SDR_1",
+    "name": "support",
+    "trunkIds": [],
+    "inboundNumbers": [],
+    "numbers": []
+  }
+]
+-- want-deleted --
+[
+  {
+    "deleted": true,
+    "sipDispatchRuleId": "SDR_1"
+  },
+  {
+    "deleted": true,
+    "sipDispatchRuleId": "SDR_2"
+  }
+]
+-- want-deleted-one --
+{
+  "deleted": true,
+  "sipDispatchRuleId": "SDR_1"
+}
+-- want-deleted-one-of-three --
+[
+  {
+    "deleted": true,
+    "sipDispatchRuleId": "SDR_1"
+  }
+]
+-- want-deleted-text --
+SIP Dispatch Rule [SDR_1] deleted
+SIP Dispatch Rule [SDR_2] deleted

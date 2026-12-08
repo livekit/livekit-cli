@@ -35,12 +35,34 @@ type simLog struct {
 	quotaNote  string
 }
 
+// inGitHubActions reports whether the run is a step of a GitHub Actions
+// workflow, whose log folds the lines between ::group:: and ::endgroup::
+// and reads ::error:: as an annotation. Anywhere else, in another CI, a pipe
+// or a coding agent's shell, those markers are noise in the report.
+func inGitHubActions() bool { return os.Getenv("GITHUB_ACTIONS") != "" }
+
+// beginGroup starts a section of the report under title: a group that the
+// log of GitHub Actions folds, and elsewhere a line with the title.
+func beginGroup(w io.Writer, title string) {
+	if inGitHubActions() {
+		title = "::group::" + title
+	}
+	fmt.Fprintln(w, title)
+}
+
+// endGroup ends the section that beginGroup started.
+func endGroup(w io.Writer) {
+	if inGitHubActions() {
+		fmt.Fprintln(w, "::endgroup::")
+	}
+}
+
 func newSimLog(out, info io.Writer) *simLog {
 	return &simLog{out: out, info: info, prevStatus: livekit.SimulationRun_Status(-1)}
 }
 
-func (l *simLog) BeginSetup()    { fmt.Fprintln(l.out, "::group::Setup") }
-func (l *simLog) EndSetup()      { fmt.Fprintln(l.out, "::endgroup::") }
+func (l *simLog) BeginSetup()    { beginGroup(l.out, "Setup") }
+func (l *simLog) EndSetup()      { endGroup(l.out) }
 func (l *simLog) StartingAgent() { fmt.Fprintln(l.info, "Starting agent...") }
 func (l *simLog) WaitingForRegister() {
 	fmt.Fprintln(l.info, "Waiting for agent to register...")
@@ -48,10 +70,6 @@ func (l *simLog) WaitingForRegister() {
 
 func (l *simLog) AgentRegistered(d time.Duration) {
 	fmt.Fprintf(l.out, "✓ Agent registered (%s)\n", d.Round(time.Millisecond))
-}
-
-func (l *simLog) AgentStartFailed(err error) {
-	fmt.Fprintf(l.out, "✗ Failed to start agent: %v\n", err)
 }
 
 func (l *simLog) SetupFailed(err error) {
@@ -188,7 +206,7 @@ func writeRunResults(w io.Writer, run *livekit.SimulationRun, ap *AgentProcess) 
 		}
 		label += sampleSuffix(run, job)
 
-		fmt.Fprintf(w, "::group::%s %s (%s)\n", icon, label, job.Id)
+		beginGroup(w, fmt.Sprintf("%s %s (%s)", icon, label, job.Id))
 
 		if job.Instructions != "" {
 			fmt.Fprintln(w, "Instructions:")
@@ -226,9 +244,11 @@ func writeRunResults(w io.Writer, run *livekit.SimulationRun, ap *AgentProcess) 
 			}
 		}
 
-		fmt.Fprintln(w, "::endgroup::")
+		endGroup(w)
 
-		if job.Status == livekit.SimulationRun_Job_STATUS_FAILED {
+		// The annotation that GitHub Actions shows on the run. Elsewhere the
+		// job's heading and its lines already say that it failed, and why.
+		if job.Status == livekit.SimulationRun_Job_STATUS_FAILED && inGitHubActions() {
 			firstLine, _, _ := strings.Cut(job.Error, "\n")
 			fmt.Fprintf(w, "::error::Job %d failed: %s\n", i+1, firstLine)
 		}
@@ -250,7 +270,7 @@ func writeRunSummary(w io.Writer, run *livekit.SimulationRun, summary *livekit.S
 	total, _, passed, failed := simulationJobCounts(run)
 
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "::group::Summary")
+	beginGroup(w, "Summary")
 	fmt.Fprintf(w, "%d total, %d passed, %d failed\n", total, passed, failed)
 	if line := passRateLine(run); line != "" {
 		fmt.Fprintln(w, line)
@@ -283,7 +303,7 @@ func writeRunSummary(w io.Writer, run *livekit.SimulationRun, summary *livekit.S
 		}
 	}
 
-	fmt.Fprintln(w, "::endgroup::")
+	endGroup(w)
 }
 
 func writeChatHistory(w io.Writer, chatCtx *agent.ChatContext) {

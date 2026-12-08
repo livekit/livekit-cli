@@ -18,6 +18,12 @@ stderr 'the agent exited before it started; see its output above$'
 ! exists .env.local
 ! grep 'api_key' home/.livekit/cli-config.yaml
 
+# Signing in is the default: the same without the flag.
+! exec lk agent dev --no-reload
+stdout '^agent ws://one.test key=<> secret=<> token=yes$'
+stderr '^Running the agent without an API key, on a worker token for project \[one\] that lk refreshes$'
+! stderr 'API key \['
+
 requests
 cmp stdout want-requests
 
@@ -42,4 +48,5 @@ console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `secret=<$
 {"name":"@livekit/agents","version":"1.11.1","main":"index.js"}
 -- node_modules/@livekit/agents/index.js --
 -- want-requests --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

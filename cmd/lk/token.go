@@ -31,7 +31,7 @@ import (
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 const (
@@ -129,7 +129,7 @@ var (
 						},
 						&cli.StringFlag{
 							Name:  "valid-for",
-							Usage: "`TIME` that the token is valid for, e.g. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours)",
+							Usage: "`TIME` that the token is valid for, e.g. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours). At most 24h as a signed-in user.",
 							Value: "5m",
 						},
 						&cli.StringFlag{
@@ -157,90 +157,6 @@ var (
 					MutuallyExclusiveFlags: tokenOutputMutuallyExclusiveFlags,
 				},
 			},
-		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `token create`
-			Name:   "create-token",
-			Usage:  "Creates an access token",
-			Action: createToken,
-			Flags: []cli.Flag{
-				optional(roomFlag),
-				&cli.BoolFlag{
-					Name:  "create",
-					Usage: usageCreate,
-				},
-				&cli.BoolFlag{
-					Name:  "list",
-					Usage: usageList,
-				},
-				&cli.BoolFlag{
-					Name:  "join",
-					Usage: usageJoin,
-				},
-				&cli.BoolFlag{
-					Name:  "admin",
-					Usage: usageAdmin,
-				},
-				&cli.BoolFlag{
-					Name:  "recorder",
-					Usage: "UNUSED",
-				},
-				&cli.BoolFlag{
-					Name:  "egress",
-					Usage: usageEgress,
-				},
-				&cli.BoolFlag{
-					Name:  "ingress",
-					Usage: usageIngress,
-				},
-				&cli.BoolFlag{
-					Name:  "allow-update-metadata",
-					Usage: usageMetadata,
-				},
-				&cli.StringSliceFlag{
-					Name:  "allow-source",
-					Usage: "Allow one or more `SOURCE`s to be published (i.e. --allow-source camera,microphone). if left blank, all sources are allowed",
-				},
-				&cli.StringFlag{
-					Name:    "identity",
-					Aliases: []string{"i"},
-					Usage:   "Unique `ID` of the participant, used with --join",
-				},
-				&cli.StringFlag{
-					Name:    "name",
-					Aliases: []string{"n"},
-					Usage:   "`NAME` of the participant, used with --join. defaults to identity",
-				},
-				&cli.StringFlag{
-					Name:  "room-configuration",
-					Usage: "name of the room configuration to use when creating a room",
-				},
-				&cli.StringFlag{
-					Name:  "metadata",
-					Usage: "`JSON` metadata to encode in the token, will be passed to participant",
-				},
-				&cli.StringSliceFlag{
-					Name:  "attribute",
-					Usage: "set attributes in key=value format, can be used multiple times",
-				},
-				&cli.StringFlag{
-					Name:      "attribute-file",
-					Usage:     "read attributes from a `JSON` file",
-					TakesFile: true,
-				},
-				&cli.StringFlag{
-					Name:  "valid-for",
-					Usage: "Amount of `TIME` that the token is valid for. i.e. \"5m\", \"1h10m\" (s: seconds, m: minutes, h: hours)",
-					Value: "5m",
-				},
-				&cli.StringFlag{
-					Name:  "grant",
-					Usage: "Additional `VIDEO_GRANT` fields. It'll be merged with other arguments (JSON formatted)",
-				},
-			},
-			MutuallyExclusiveFlags: tokenOutputMutuallyExclusiveFlags,
 		},
 	}
 )
@@ -418,7 +334,7 @@ func createToken(ctx context.Context, c *cli.Command) error {
 		}
 	}
 
-	// Under --user-auth the token is minted by the Public API; the
+	// As a signed-in user, the token is minted by the Public API; the
 	// project carries placeholder credentials and everything below still
 	// assembles the grants on an AccessToken.
 	_, err = requireProjectForSDK(ctx, c, ignoreURL)
@@ -478,6 +394,9 @@ func createToken(ctx context.Context, c *cli.Command) error {
 
 	var token string
 	if isSessionProject(project) {
+		if ttl > maxSessionTokenTTL {
+			return fmt.Errorf("--valid-for %s is longer than the %s that a signed-in user's token can last; shorten it, or use an API key (--legacy-auth), which has no limit", validFor, maxSessionTokenTTL)
+		}
 		token, err = fetchSessionToken(ctx, project, at.GetGrants(), ttl)
 	} else {
 		token, err = at.ToJWT()

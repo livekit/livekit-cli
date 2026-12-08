@@ -15,6 +15,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,7 +28,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 const flagRequest = "request"
@@ -125,67 +126,29 @@ func RequestDesc[T any, _ protoType[T]]() string {
 	return typ + " as JSON file (or - for stdin)"
 }
 
-func createAndPrintFile[T any, P protoTypeValidator[T], R any](
-	ctx context.Context,
-	cmd *cli.Command, file string,
-	fill func(p P) error,
-	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
-	req, err := ReadRequestFileOrLiteral[T, P](file)
-	if err != nil {
-		return fmt.Errorf("could not read request: %w", err)
-	}
-	return createAndPrintReq(ctx, cmd, req, fill, create, print)
-}
-
-func createAndPrintReq[T any, P protoTypeValidator[T], R any](
+func createReq[T any, P protoTypeValidator[T], R any](
 	ctx context.Context,
 	cmd *cli.Command, req P,
 	fill func(p P) error,
 	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
+) (R, error) {
 	if fill != nil {
 		if err := fill(req); err != nil {
-			return err
+			var none R
+			return none, err
 		}
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 	if err := req.Validate(); err != nil {
-		return err
+		var none R
+		return none, err
 	}
-	info, err := create(ctx, req)
-	if err != nil {
-		return err
-	}
-	print(info)
-	return nil
+	return create(ctx, req)
 }
 
-func createAndPrintLegacy[T any, P protoType[T], R any](
-	ctx context.Context,
-	cmd *cli.Command,
-	create func(ctx context.Context, p P) (R, error),
-	print func(r R),
-) error {
-	req, err := ReadRequest[T, P](cmd)
-	if err != nil {
-		return err
-	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
-	info, err := create(ctx, req)
-	if err != nil {
-		return err
-	}
-	print(info)
-	return nil
-}
-
+// createAndPrintReqs creates what each request file among the arguments
+// asks for, or with no argument what the flags do (see fill), and prints
+// each result with print, or as JSON with --json (see printEach).
 func createAndPrintReqs[T any, P protoTypeValidator[T], R any](
 	ctx context.Context,
 	cmd *cli.Command,
@@ -199,7 +162,12 @@ func createAndPrintReqs[T any, P protoTypeValidator[T], R any](
 			return errors.New("at least one JSON request file is required")
 		}
 		var req P = new(T)
-		return createAndPrintReq(ctx, cmd, req, fill, create, print)
+		info, err := createReq(ctx, cmd, req, fill, create)
+		if err != nil {
+			return err
+		}
+		printOrJSON(cmd, print)(info)
+		return nil
 	}
 	if args.Len() > 1 {
 		stdinCount := 0
@@ -212,12 +180,75 @@ func createAndPrintReqs[T any, P protoTypeValidator[T], R any](
 			}
 		}
 	}
-	for _, file := range args.Slice() {
-		if err := createAndPrintFile(ctx, cmd, file, fill, create, print); err != nil {
-			return err
+	return printEach(cmd, args.Slice(), func(file string) (R, error) {
+		req, err := ReadRequestFileOrLiteral[T, P](file)
+		if err != nil {
+			var none R
+			return none, fmt.Errorf("could not read request: %w", err)
 		}
+		return createReq(ctx, cmd, req, fill, create)
+	}, print)
+}
+
+// printEach runs do for each of args, in order, and prints its results:
+// each with print as soon as it is there, or with --json as one JSON
+// document. For one argument that is the result, as a command prints it
+// that takes a single one; for several it is an array of the results, in
+// the order of the arguments.
+//
+// It stops at the first that fails, and returns its error. With --json and
+// several arguments, the array then holds the results of the arguments
+// before it, which is what the command did by then; it isn't printed when
+// that is nothing.
+func printEach[R any](cmd *cli.Command, args []string, do func(arg string) (R, error), print func(R)) error {
+	if !cmd.Bool("json") || len(args) == 1 {
+		for _, arg := range args {
+			res, err := do(arg)
+			if err != nil {
+				return err
+			}
+			printOrJSON(cmd, print)(res)
+		}
+		return nil
 	}
-	return nil
+	var (
+		results []R
+		failed  error
+	)
+	for _, arg := range args {
+		res, err := do(arg)
+		if err != nil {
+			failed = err
+			break
+		}
+		results = append(results, res)
+	}
+	if len(results) == 0 {
+		return failed
+	}
+	// Each item is the result as it prints alone, so a script reads the same
+	// object from an array as from a single result.
+	items := make([]json.RawMessage, len(results))
+	for i, res := range results {
+		var item bytes.Buffer
+		if err := util.PrintJSONTo(&item, res); err != nil {
+			return errors.Join(failed, err)
+		}
+		items[i] = item.Bytes()
+	}
+	if err := util.PrintJSONTo(out.ResultWriter(), items); err != nil {
+		return errors.Join(failed, err)
+	}
+	return failed
+}
+
+// forEachIDResult is printEach for a command whose arguments are IDs.
+func forEachIDResult[R any](cmd *cli.Command, do func(id string) (R, error), print func(R)) error {
+	args := cmd.Args()
+	if !args.Present() {
+		return errors.New("at least one ID is required")
+	}
+	return printEach(cmd, args.Slice(), do, print)
 }
 
 func forEachID(ctx context.Context, cmd *cli.Command, fnc func(ctx context.Context, id string) error) error {

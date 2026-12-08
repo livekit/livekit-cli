@@ -3,9 +3,8 @@
 # It doubles as the build system CodeQL's C/C++ autobuild detects and traces to
 # extract the vendored C/C++ (PortAudio + WebRTC APM).
 #
-# `make install` puts it on $GOBIN with a `livekit-cli` alias for the legacy
-# binary name. `make update-vrt` re-records the TUI reference frames. Releases
-# use .goreleaser.yaml, not this file.
+# `make install` puts it on $GOBIN. `make update-vrt` re-records the TUI
+# reference frames. Releases use .goreleaser.yaml, not this file.
 
 .PHONY: all build install update-vrt clean
 
@@ -40,7 +39,6 @@ build: pkg/portaudio/pa_src/CMakeLists.txt
 
 install: build
 	cp ./bin/lk$(EXE) "$(GOBIN)/lk$(EXE)"
-	ln -sf "$(GOBIN)/lk$(EXE)" "$(GOBIN)/livekit-cli$(EXE)"
 
 # Re-records the TUI visual regression frames in cmd/lk/testdata/vrt from the
 # current renderers. Run it after an intentional UI change and commit the diff,

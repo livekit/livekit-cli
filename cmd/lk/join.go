@@ -15,189 +15,27 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
-	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 
-	provider2 "github.com/livekit/livekit-cli/v2/pkg/provider"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
-)
-
-var (
-	JoinCommands = []*cli.Command{
-		{
-			Hidden: true, // deprecated: use `lk room join`
-			Name:   "join-room",
-			Usage:  "Joins a room as a participant",
-			Action: _deprecatedJoinRoom,
-			Flags: []cli.Flag{
-				roomFlag,
-				identityFlag,
-				&cli.BoolFlag{
-					Name:  "publish-demo",
-					Usage: "publish demo video as a loop",
-				},
-				&cli.StringSliceFlag{
-					Name:      "publish",
-					TakesFile: true,
-					Usage: "`FILES` to publish as tracks to room (supports .h264, .h265, .ivf, .ogg). " +
-						"can be used multiple times to publish multiple files. " +
-						"can publish from Unix or TCP socket using the format '<codec>://<socket_name>' or '<codec>://<host:address>' respectively. Valid codecs are \"h264\", \"h265\", \"vp8\", \"opus\"",
-				},
-				&cli.BoolFlag{
-					Name:   "attach-frame-metadata",
-					Usage:  "Parse H264/H265 SEI for LKTS frame metadata (user timestamp and frame ID) and re-attach the packet trailer to each encoded frame",
-					Hidden: true,
-				},
-				&cli.FloatFlag{
-					Name:  "fps",
-					Usage: "if video files are published, indicates FPS of video",
-				},
-				&cli.BoolFlag{
-					Name:  "exit-after-publish",
-					Usage: "when publishing, exit after file or stream is complete",
-				},
-			},
-		},
-	}
+	provider2 "github.com/livekit/livekit-cli/v3/pkg/provider"
 )
 
 const mimeDelimiter = "://"
-
-func _deprecatedJoinRoom(ctx context.Context, cmd *cli.Command) error {
-	pc, err := loadProjectForSDK(ctx, cmd)
-	if err != nil {
-		return err
-	}
-
-	done := make(chan os.Signal, 1)
-	roomCB := &lksdk.RoomCallback{
-		ParticipantCallback: lksdk.ParticipantCallback{
-			OnDataReceived: func(data []byte, params lksdk.DataReceiveParams) {
-				identity := params.SenderIdentity
-				logger.Infow("received data", "data", data, "participant", identity)
-			},
-			OnConnectionQualityChanged: func(update *livekit.ConnectionQualityInfo, p lksdk.Participant) {
-				logger.Debugw("connection quality changed", "participant", p.Identity(), "quality", update.Quality)
-			},
-			OnTrackSubscribed: func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, participant *lksdk.RemoteParticipant) {
-				logger.Infow("track subscribed",
-					"kind", pub.Kind(),
-					"trackID", pub.SID(),
-					"source", pub.Source(),
-					"participant", participant.Identity(),
-				)
-			},
-			OnTrackUnsubscribed: func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, participant *lksdk.RemoteParticipant) {
-				logger.Infow("track unsubscribed",
-					"kind", pub.Kind(),
-					"trackID", pub.SID(),
-					"source", pub.Source(),
-					"participant", participant.Identity(),
-				)
-			},
-			OnTrackUnpublished: func(pub *lksdk.RemoteTrackPublication, participant *lksdk.RemoteParticipant) {
-				logger.Infow("track unpublished",
-					"kind", pub.Kind(),
-					"trackID", pub.SID(),
-					"source", pub.Source(),
-					"participant", participant.Identity(),
-				)
-			},
-			OnTrackMuted: func(pub lksdk.TrackPublication, participant lksdk.Participant) {
-				logger.Infow("track muted",
-					"kind", pub.Kind(),
-					"trackID", pub.SID(),
-					"source", pub.Source(),
-					"participant", participant.Identity(),
-				)
-			},
-			OnTrackUnmuted: func(pub lksdk.TrackPublication, participant lksdk.Participant) {
-				logger.Infow("track unmuted",
-					"kind", pub.Kind(),
-					"trackID", pub.SID(),
-					"source", pub.Source(),
-					"participant", participant.Identity(),
-				)
-			},
-		},
-		OnRoomMetadataChanged: func(metadata string) {
-			logger.Infow("room metadata changed", "metadata", metadata)
-		},
-		OnReconnecting: func() {
-			logger.Infow("reconnecting to room")
-		},
-		OnReconnected: func() {
-			logger.Infow("reconnected to room")
-		},
-		OnDisconnected: func() {
-			logger.Infow("disconnected from room")
-			close(done)
-		},
-	}
-	room, err := tokenauth.ConnectToRoom(ctx, sessionTokenSource(pc), pc.URL, lksdk.ConnectInfo{
-		APIKey:              pc.APIKey,
-		APISecret:           pc.APISecret,
-		RoomName:            cmd.String("room"),
-		ParticipantIdentity: cmd.String("identity"),
-	}, roomCB)
-	if err != nil {
-		return err
-	}
-	defer room.Disconnect()
-
-	logger.Infow("connected to room", "room", room.Name())
-
-	signal.Notify(done, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
-
-	if cmd.Bool("publish-demo") {
-		if err = publishDemo(room); err != nil {
-			return err
-		}
-	}
-
-	if cmd.StringSlice("publish") != nil {
-		fps := cmd.Float("fps")
-		h26xStreamingFormat := cmd.String("h26x-streaming-format")
-		attachFrameMetadata := cmd.Bool("attach-frame-metadata")
-		for _, pub := range cmd.StringSlice("publish") {
-			onPublishComplete := func(pub *lksdk.LocalTrackPublication) {
-				if cmd.Bool("exit-after-publish") {
-					close(done)
-					return
-				}
-				if pub != nil {
-					out.Statusf("finished writing %s", pub.Name())
-					_ = room.LocalParticipant.UnpublishTrack(pub.SID())
-				}
-			}
-			if err = handlePublish(room, pub, fps, h26xStreamingFormat, attachFrameMetadata, onPublishComplete); err != nil {
-				return err
-			}
-		}
-	}
-
-	<-done
-	return nil
-}
 
 func handlePublish(room *lksdk.Room,
 	name string,

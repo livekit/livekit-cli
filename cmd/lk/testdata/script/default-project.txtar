@@ -1,11 +1,11 @@
 # With several projects and no --project, the configured default is used, in
-# API-key mode and under --user-auth.
+# API-key mode and as the signed-in user.
 respond POST http://two.test/twirp/livekit.RoomService/ListRooms 200 ''
-exec lk room list
+exec lk --legacy-auth room list
 cmp stderr want-api-key-stderr
 
 respond GET http://publicapi.test/v0/projects/p_2/members 200 '{"items":[]}'
-exec lk --user-auth project member list
+exec lk project member list
 cmp stderr want-user-auth-stderr
 
 requests

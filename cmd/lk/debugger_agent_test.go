@@ -25,8 +25,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
-	"github.com/livekit/livekit-cli/v2/pkg/ipc"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 
 	agent "github.com/livekit/protocol/livekit/agent"
 )

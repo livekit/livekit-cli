@@ -1,0 +1,48 @@
+# lk cloud auth signs a user in with nothing to ask: no terminal is needed, so
+# a script or a coding agent can start it and a person approves it at the
+# printed link. The device is named after the host, the user's projects are
+# saved, and the API keys saved before signing in was the default are kept.
+respond POST http://cloud.test/cli/auth 200 '{"Token":"vt_1","Expires":4102444800}'
+respond POST http://cloud.test/cli/claim-session 200 '{"Session":{"session_token":"st_new","expires":4102444800},"User":{"id":"u_1","email":"dev@example.com"}}'
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_1","name":"one","url":"ws://one.test"},{"id":"p_2","name":"two","url":"ws://two.test"}]}'
+respond GET http://publicapi.test/v0/workspaces 200 '{"items":[]}'
+
+# With several projects and nobody to ask, no default project is chosen.
+exec lk cloud auth --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+! stdout .
+stderr '^Please confirm access by visiting:$'
+stderr '/cli/claim\?t=vt_1$'
+stderr '^Authenticated as dev@example.com$'
+stderr '^The API keys saved in the CLI config are kept: lk still uses them to run your agents locally\.$'
+stderr '^No default project is set\. Set one with lk project set-default PROJECT, or pass --project to each command\.$'
+grep 'session_token: st_new' home/.livekit/cli-config.yaml
+grep 'api_key: APIlab' home/.livekit/cli-config.yaml
+! grep 'auth_mode' home/.livekit/cli-config.yaml
+grep '^default_project: ""$' home/.livekit/cli-config.yaml
+
+# The choice to keep using API keys ended with the sign-in: commands now run
+# as the user.
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk project member list --project one
+stderr '^Using user \[dev@example.com\] on \[http://publicapi.test\]$'
+
+# --project sets the default project. It has no part in the sign-in itself.
+exec lk cloud auth --project two --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+stderr '^Default project set to \[two\]$'
+respond GET http://publicapi.test/v0/projects/p_2/members 200 '{"items":[]}'
+exec lk project member list
+stderr '^Using project \[two\]$'
+
+# A --project the user doesn't have fails after the sign-in, which is kept.
+! exec lk cloud auth --project nope --server-url http://cloud.test --public-api-url http://publicapi.test --poll-interval 1
+stderr '^signed in, but --project nope isn''t one of dev@example.com''s projects, so the default project wasn''t set; see `lk project list`, then `lk project set-default`$'
+exec lk project member list
+stderr '^Using project \[two\]$'
+
+-- home/.livekit/cli-config.yaml --
+auth_mode: legacy
+projects:
+  - name: lab
+    url: ws://lab.test
+    api_key: APIlab
+    api_secret: secretlab

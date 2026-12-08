@@ -30,7 +30,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 )
 
 // AgentProcess manages an agent subprocess.

@@ -26,7 +26,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/skills"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/skills"
 )
 
 func TestSkillsOfferFor(t *testing.T) {
@@ -130,4 +131,39 @@ func TestLeafCommand(t *testing.T) {
 	}
 	require.NoError(t, app.Run(context.Background(), []string{"lk", "a", "init", "--json", "my-agent"}))
 	assert.Equal(t, "lk agent init", got)
+}
+
+// The skills prompt comes after the prompt that asks a 2.x machine whether to
+// sign in or keep its API keys, in the same run. Saving its answer keeps what
+// that prompt saved, which the config loaded at startup doesn't have.
+func TestRememberSkillsPromptedKeepsWhatWasSavedSinceStartup(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".livekit"), 0o700))
+	path := filepath.Join(home, ".livekit", "cli-config.yaml")
+	const keys = "projects:\n  - name: one\n    url: ws://one.test\n    api_key: APIone\n    api_secret: one\n"
+	require.NoError(t, os.WriteFile(path, []byte(keys), 0o600))
+
+	for name, saved := range map[string]string{
+		"kept API keys": "auth_mode: legacy\n",
+		"signed in":     "default_user: u_1\nusers:\n  - id: u_1\n    email: dev@example.com\n    session_token: st_1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(path, []byte(keys+saved), 0o600))
+			want, err := config.LoadOrCreate()
+			require.NoError(t, err)
+
+			require.NoError(t, rememberSkillsPrompted())
+
+			got, err := config.LoadOrCreate()
+			require.NoError(t, err)
+			assert.True(t, got.SkillsPrompted)
+			got.SkillsPrompted = false
+			assert.Equal(t, want.AuthMode, got.AuthMode)
+			assert.Equal(t, want.DefaultUser, got.DefaultUser)
+			assert.ElementsMatch(t, want.Users, got.Users)
+			assert.Equal(t, want.Projects, got.Projects)
+		})
+	}
 }

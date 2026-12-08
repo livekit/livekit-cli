@@ -1,4 +1,6 @@
 # Answer the template catalog lookup locally. Both runs use the template in this test.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
 respond GET http://templates.test/templates.yaml 200 '[]'
 
 # Commit the template files so lk can clone them from ../template.

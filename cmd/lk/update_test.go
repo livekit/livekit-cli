@@ -17,8 +17,26 @@ package main
 import (
 	"testing"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/stretchr/testify/assert"
 )
+
+// TestMajorUpdateNotice checks that an update to a later major version says
+// so and links that version's migration guide, and that any other update says
+// nothing.
+func TestMajorUpdateNotice(t *testing.T) {
+	notice := func(current, latest string) string {
+		_, stderr := captureOut(t)
+		majorUpdateNotice(semver.MustParse(current), semver.MustParse(latest))
+		return stderr.String()
+	}
+	assert.Equal(t, "lk 3 is a major update: some commands and defaults change, which can break scripts and CI. "+
+		"Read https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/ before you update.\n", notice("2.20.3", "v3.0.0"))
+	assert.Contains(t, notice("2.20.3", "4.1.0"), "/migrate-to-v4/")
+	assert.Empty(t, notice("2.20.3", "2.21.0"))
+	assert.Empty(t, notice("3.0.0", "3.0.1"))
+	assert.Empty(t, notice("3.0.0", "2.20.3"))
+}
 
 func TestUpdateCommandFor(t *testing.T) {
 	cases := []struct {

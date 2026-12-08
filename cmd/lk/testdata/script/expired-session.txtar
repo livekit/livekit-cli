@@ -3,6 +3,24 @@
 ! exec lk --user-auth project list
 ! stdout .
 cmp stderr want-stderr
+
+# The same with nothing chosen, where API keys are saved and exported: an
+# expired session is never swapped for a key, with or without a terminal.
+# The command that ran as the user yesterday fails today, and says why.
+! exec lk project list
+cmp stderr want-stderr
+! exec lk room list
+cmp stderr want-stderr
+! exec lk --yes room list
+cmp stderr want-stderr
+env LIVEKIT_URL=wss://one.livekit.cloud
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+! exec lk room list
+cmp stderr want-stderr
+! exec lk --project lab room list
+cmp stderr want-stderr
+
 requests
 ! stdout .
 
@@ -14,5 +32,16 @@ users:
     session_token: st_expired
     session_expiry: 1
     api_url: http://publicapi.test
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: wss://one.livekit.cloud
+    api_key: APIone
+    api_secret: secretone
+  - name: lab
+    url: ws://lab.test
+    api_key: APIlab
+    api_secret: secretlab
 -- want-stderr --
-session for dev@example.com has expired (run `lk cloud auth --user-auth --public-api-url http://publicapi.test` to sign in again)
+session for dev@example.com has expired. Sign in with `lk cloud auth --public-api-url http://publicapi.test`: it prints a link for a person to open in a browser. To use an API key instead, as a script, CI or a self-hosted server does, pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1

@@ -21,9 +21,9 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 	"github.com/livekit/protocol/auth"
 )
 
@@ -33,8 +33,7 @@ import (
 // ingress, dispatch, phone-number, replay, cloud agents, agent simulate), join rooms (room
 // join, perf load tests, the egress layout demo) or print tokens (token create)
 // load their project with loadProjectForSDK or requireProjectForSDK. With an
-// API key these behave like loadProjectDetails/requireProject. Under
-// --user-auth they load a session project instead: the user's project
+// API key these behave like loadProjectDetails/requireProject. As a signed-in user, they load a session project instead: the user's project
 // with placeholder credentials. Its SDK clients (via withDefaultClientOpts, or
 // tokenauth's Transport for cloudagents) swap each request's token for one
 // fetched from the Public API (ProjectService.CreateToken) with the same grants,
@@ -116,6 +115,12 @@ func loadSessionProjectRef(ctx context.Context, cmd *cli.Command, ref string) (*
 		APISecret: tokenauth.PlaceholderAPISecret,
 	}, nil
 }
+
+// maxSessionTokenTTL is the longest a token that the Public API creates for a
+// signed-in user can last. The API refuses a request for a longer one, so a
+// command that takes a lifetime refuses it first, with an error that names
+// its flag.
+const maxSessionTokenTTL = 24 * time.Hour
 
 // publicAPITokenSource fetches tokens from the Public API as the signed-in user.
 type publicAPITokenSource struct {

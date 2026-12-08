@@ -25,9 +25,9 @@ import (
 	"github.com/pion/webrtc/v4"
 	"go.uber.org/atomic"
 
-	provider2 "github.com/livekit/livekit-cli/v2/pkg/provider"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	provider2 "github.com/livekit/livekit-cli/v3/pkg/provider"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/livekit/server-sdk-go/v2/pkg/samplebuilder"

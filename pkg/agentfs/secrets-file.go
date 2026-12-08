@@ -20,7 +20,7 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/joho/godotenv"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 var knownEnvFiles = []string{

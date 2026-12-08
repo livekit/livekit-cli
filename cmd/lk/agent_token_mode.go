@@ -23,10 +23,10 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 	agent "github.com/livekit/protocol/livekit/agent"
 	"github.com/livekit/protocol/logger"
@@ -34,7 +34,7 @@ import (
 
 // Token mode for `lk agent dev`.
 //
-// Under --user-auth, `lk agent dev` always runs the agent on a worker token,
+// As a signed-in user, `lk agent dev` always runs the agent on a worker token,
 // for every role, and also when an API key exists: lk gets the token from the
 // Public API (ProjectService.CreateToken) as the signed-in user and starts the
 // agent with LIVEKIT_URL and LIVEKIT_TOKEN, and no LIVEKIT_API_KEY or
