@@ -110,6 +110,17 @@ func TestIsNotFound(t *testing.T) {
 	assert.False(t, IsNotFound(nil))
 }
 
+// A project the caller can't see is IsProjectNotFound. A 404 for what the
+// call named inside the project is NotFound, but not IsProjectNotFound.
+func TestIsProjectNotFound(t *testing.T) {
+	assert.True(t, IsProjectNotFound(&APIError{Status: http.StatusNotFound, Message: "project not found"}))
+	assert.True(t, IsProjectNotFound(fmt.Errorf("context: %w", &APIError{Status: http.StatusNotFound, Message: "project not found"})))
+	assert.False(t, IsProjectNotFound(&APIError{Status: http.StatusNotFound, Message: "simulation run not found"}))
+	assert.False(t, IsProjectNotFound(&APIError{Status: http.StatusForbidden, Message: "project not found"}))
+	assert.False(t, IsProjectNotFound(errors.New("project not found")))
+	assert.False(t, IsProjectNotFound(nil))
+}
+
 func TestAPIErrorError(t *testing.T) {
 	assert.Equal(t, "boom", (&APIError{Status: http.StatusBadRequest, Message: "boom"}).Error())
 	// no message -> synthesized from the status

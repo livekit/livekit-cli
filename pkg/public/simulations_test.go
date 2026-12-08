@@ -121,3 +121,35 @@ func TestListSimulationRunsForwardsParams(t *testing.T) {
 	assert.Equal(t, start.Format(time.RFC3339), gotQuery.Get("startTime"))
 	assert.Equal(t, end.Format(time.RFC3339), gotQuery.Get("endTime"))
 }
+
+func TestGenerateScenarioFromSession(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody map[string]any
+	var decodeErr error
+	response := `{"scenario":{"label":"Refund request","instructions":"Ask for a refund.","agentExpectations":"The agent offers a refund."}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		decodeErr = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := New(srv.URL, "tok")
+	require.NoError(t, err)
+
+	scenario, err := c.GenerateScenarioFromSession(context.Background(), "p_1", "RM_1")
+	require.NoError(t, err)
+	require.NoError(t, decodeErr)
+	assert.Equal(t, http.MethodPost, gotMethod)
+	assert.Equal(t, "/v0/projects/p_1/scenarios:generateFromSession", gotPath)
+	assert.Equal(t, map[string]any{"roomId": "RM_1"}, gotBody)
+	assert.Equal(t, "Refund request", *scenario.Label)
+	assert.Equal(t, "Ask for a refund.", *scenario.Instructions)
+	assert.Equal(t, "The agent offers a refund.", *scenario.AgentExpectations)
+
+	// A 200 without a scenario is an error, not a nil scenario.
+	response = `{}`
+	_, err = c.GenerateScenarioFromSession(context.Background(), "p_1", "RM_1")
+	require.Error(t, err)
+}

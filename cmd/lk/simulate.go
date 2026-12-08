@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -73,7 +74,7 @@ var simulateCommand = &cli.Command{
 	},
 	Commands: []*cli.Command{
 		simulateTextCommand, simulateAudioCommand, simulateListCommand, simulateViewCommand, simulateExportCommand,
-		simulateGetCommand, simulateCancelCommand,
+		simulateGetCommand, simulateCancelCommand, simulateScenarioCommand,
 	},
 	Flags: []cli.Flag{
 		&cli.IntFlag{
@@ -377,6 +378,114 @@ func writeGeneratedScenariosTemp(run *livekit.SimulationRun) (string, error) {
 	return f.Name(), nil
 }
 
+var simulateScenarioCommand = &cli.Command{
+	Name:            "scenario",
+	Usage:           "Work with simulation scenarios",
+	HideHelpCommand: true,
+	Action: func(ctx context.Context, cmd *cli.Command) error {
+		return cli.ShowSubcommandHelp(cmd)
+	},
+	Commands: []*cli.Command{
+		{
+			Name:      "generate",
+			Usage:     "Generate a scenario from a recorded session and print it as a scenarios file",
+			UsageText: "lk agent simulate scenario generate --from-session SESSION_ID > scenarios.yaml",
+			Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+				if userAuthEnabled(cmd) {
+					return nil, nil
+				}
+				return loadSimulateProject(ctx, cmd)
+			},
+			Action: generateScenarioCommand,
+			Flags: []cli.Flag{
+				&cli.StringFlag{
+					Name:     "from-session",
+					Usage:    "Session `ID` (RM_...) to derive the scenario from",
+					Required: true,
+				},
+				jsonFlagWithUsage("Output the scenario as JSON, as the API returns it. It has no IDs, so it isn't a scenarios file: use the YAML output for --scenarios."),
+			},
+		},
+	},
+}
+
+func generateScenarioCommand(ctx context.Context, cmd *cli.Command) error {
+	sessionID := strings.TrimSpace(cmd.String("from-session"))
+	if sessionID == "" {
+		return errors.New("--from-session requires a session ID, such as RM_xxxxxxxxxxxx")
+	}
+	var (
+		scenario *livekit.Scenario
+		generate func(ctx context.Context) error
+	)
+	if userAuthEnabled(cmd) {
+		client, projectID, err := simulationProjectID(ctx, cmd)
+		if err != nil {
+			return err
+		}
+		generate = func(ctx context.Context) error {
+			s, err := client.GenerateScenarioFromSession(ctx, projectID, sessionID)
+			if public.IsNotFound(err) && !public.IsProjectNotFound(err) {
+				return scenarioSessionNotFoundError("project "+projectID, sessionID)
+			}
+			if err != nil {
+				return cloudAPIError(err)
+			}
+			scenario = &livekit.Scenario{
+				Id:                util.Deref(s.Id),
+				Label:             util.Deref(s.Label),
+				Instructions:      util.Deref(s.Instructions),
+				AgentExpectations: util.Deref(s.AgentExpectations),
+				Tags:              util.Deref(s.Tags),
+				Userdata:          util.Deref(s.Userdata),
+			}
+			return nil
+		}
+	} else {
+		pc := simulateProjectConfig
+		client := newSimulationClient(pc)
+		generate = func(ctx context.Context) error {
+			resp, err := client.CreateScenarioFromSession(ctx, &livekit.Scenario_CreateFromSession_Request{
+				ProjectId: pc.ProjectId,
+				RoomId:    sessionID,
+			})
+			var twerr twirp.Error
+			if errors.As(err, &twerr) && twerr.Code() == twirp.NotFound {
+				return scenarioSessionNotFoundError("this project", sessionID)
+			}
+			if err != nil {
+				return fmt.Errorf("unable to generate scenario: %w", err)
+			}
+			if resp.GetScenario() == nil {
+				return errors.New("unexpected response from server: missing scenario")
+			}
+			scenario = resp.GetScenario()
+			return nil
+		}
+	}
+	if err := out.Await("Generating a scenario from session ["+util.Accented(sessionID)+"]", ctx, generate); err != nil {
+		return err
+	}
+	if cmd.Bool("json") {
+		return util.PrintJSONTo(out.ResultWriter(), scenario)
+	}
+	doc, err := scenarioGroupToYAML(&livekit.ScenarioGroup{Scenarios: []*livekit.Scenario{scenario}})
+	if err != nil {
+		return err
+	}
+	_, err = out.ResultWriter().Write(doc)
+	return err
+}
+
+// scenarioSessionNotFoundError explains a not-found answer about the session
+// to generating a scenario. The API answers a session without a recorded chat
+// history and an unknown session the same way, so the error names both. It
+// leaves out the API's own text: the Public API's names a simulation run, and
+// the API-key path's is a chain of internal services.
+func scenarioSessionNotFoundError(project, sessionID string) error {
+	return fmt.Errorf("no chat history for session %s in %s: it may not exist, not be recorded, or still be processing", sessionID, project)
+}
+
 // scenarioGroupToYAML renders a ScenarioGroup as a scenarios.yaml document, the
 // inverse of loadScenarioGroup.
 func scenarioGroupToYAML(group *livekit.ScenarioGroup) ([]byte, error) {
@@ -411,7 +520,7 @@ func scenarioGroupToYAML(group *livekit.ScenarioGroup) ([]byte, error) {
 // and JSON-encoded into the proto's string field.
 type scenariosFile struct {
 	ID        string         `yaml:"id"`
-	Name      string         `yaml:"name"`
+	Name      string         `yaml:"name,omitempty"`
 	Scenarios []yamlScenario `yaml:"scenarios"`
 }
 
@@ -420,8 +529,8 @@ type yamlScenario struct {
 	Label             string            `yaml:"label"`
 	Instructions      string            `yaml:"instructions"`
 	AgentExpectations string            `yaml:"agent_expectations"`
-	Tags              map[string]string `yaml:"tags"`
-	Userdata          map[string]any    `yaml:"userdata"`
+	Tags              map[string]string `yaml:"tags,omitempty"`
+	Userdata          map[string]any    `yaml:"userdata,omitempty"`
 }
 
 type simulateConfig struct {

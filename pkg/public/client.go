@@ -179,6 +179,17 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
 }
 
+// projectNotFound is the message of the API's NotFound for a project the
+// caller can't see, whichever RPC answers it.
+const projectNotFound = "project not found"
+
+// IsProjectNotFound reports whether err is the API's NotFound for the project,
+// not for what the call named inside it.
+func IsProjectNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound && apiErr.Message == projectNotFound
+}
+
 // responseError builds an APIError from a non-2xx response, preferring the
 // API's error envelope ({"code","message","details"}, or the
 // {"error":{"code","message"}} its auth and panic-recovery middleware answer

@@ -1,0 +1,69 @@
+# As a signed-in user, lk agent simulate scenario generate asks the Public API
+# for a scenario made from a recorded session. It prints the scenario on stdout
+# as a scenarios file that lk agent simulate --scenarios runs, with the ids the
+# file needs, and with --json as the API returned it.
+respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 200 '{"scenario":{"label":"Refund request","instructions":"Ask for a refund.","agentExpectations":"The agent offers a refund."}}'
+exec lk --user-auth agent simulate scenario generate --from-session RM_1
+stderr '^Generating a scenario from session \[RM_1\]$'
+stdout '^id: SCNG_\w+$'
+stdout '^    - id: SCN_\w+$'
+stdout '^      label: Refund request$'
+stdout '^      instructions: Ask for a refund\.$'
+stdout '^      agent_expectations: The agent offers a refund\.$'
+! stdout 'name:|tags:|userdata:'
+body POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession
+stdout '^\{"roomId":"RM_1"\}$'
+
+# What it prints is a file that a run accepts.
+exec lk --user-auth agent simulate scenario generate --from-session RM_1
+cp stdout scenarios.yaml
+mint st_1
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateSimulationRun 200 '{"simulationRunId":"SR_1"}'
+respond POST http://sim.test/twirp/livekit.AgentSimulation/GetSimulationRun 200 '{"run":{"id":"SR_1","status":"STATUS_COMPLETED"}}'
+exec lk --user-auth agent simulate text --scenarios scenarios.yaml --agent-name support --server-url http://sim.test
+stdout 'Loaded 1 scenarios from scenarios.yaml'
+
+exec lk --user-auth agent simulate scenario generate --from-session RM_1 --json
+stdout '^  "label": +"Refund request",?$'
+stdout '^  "instructions": +"Ask for a refund\.",?$'
+stdout '^  "agentExpectations": +"The agent offers a refund\.",?$'
+! stdout '"id"'
+
+# The session ID is checked before anything is sent.
+! exec lk --user-auth agent simulate scenario generate
+stderr 'Required flag "from-session" not set'
+! exec lk --user-auth agent simulate scenario generate --from-session ''
+! stdout .
+stderr '^--from-session requires a session ID, such as RM_xxxxxxxxxxxx$'
+
+# The API answers an unknown session and a session with no recording the same
+# way, so the error says both and names the session and the project.
+respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 404 '{"code":5,"message":"simulation run not found"}'
+! exec lk --user-auth agent simulate scenario generate --from-session RM_gone
+! stdout .
+stderr '^no chat history for session RM_gone in project p_1: it may not exist, not be recorded, or still be processing$'
+
+# A project the account can't see is the API's own error, not the session's.
+respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 404 '{"code":5,"message":"project not found"}'
+! exec lk --user-auth agent simulate scenario generate --from-session RM_1
+! stdout .
+stderr '^project not found$'
+
+# Any other refusal is the API's own.
+respond POST http://publicapi.test/v0/projects/p_1/scenarios:generateFromSession 429 '{"code":8,"message":"too many scenario requests for this project; try again in a minute"}'
+! exec lk --user-auth agent simulate scenario generate --from-session RM_1
+! stdout .
+stderr '^too many scenario requests for this project; try again in a minute$'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
