@@ -178,20 +178,35 @@ func TestDraftChange(t *testing.T) {
 }
 
 // TestPublishNeedsYes checks publish, which makes LiveKit judge sessions,
-// refuses to run unasked where it can't ask, and sends nothing.
+// refuses to run unasked where it can't ask, names --etag as well as --yes,
+// which requireEtagWithYes needs with it, and sends nothing.
 func TestPublishNeedsYes(t *testing.T) {
 	client, sent := evalAPI(t, map[string]route{
 		"GET /v0/projects/p1/evals/EVAL_1":                {200, `{"eval":{"evalId":"EVAL_1","name":"resolved","publishedRevision":2},"draft":{"draftEtag":"e1"}}`},
 		"POST /v0/projects/p1/evals/EVAL_1/draft:publish": {200, `{"eval":{"evalId":"EVAL_1"},"revision":{"revision":3}}`},
 	})
 	err := publishEvalDraft(context.Background(), client, "p1", "EVAL_1", evalPublish{}, false)
-	require.ErrorContains(t, err, "publishing EVAL_1 makes LiveKit score live sessions with it; re-run with --yes")
+	require.EqualError(t, err, "publishing EVAL_1 makes LiveKit score live sessions with it; "+
+		"re-run with --yes and --etag, the draftEtag of the draft you read, as `get --draft --json` prints it")
 	assert.NotContains(t, sent, "POST /v0/projects/p1/evals/EVAL_1/draft:publish")
 
 	_, stderr := captureOut(t)
 	require.NoError(t, publishEvalDraft(context.Background(), client, "p1", "EVAL_1", evalPublish{yes: true}, false))
 	assert.JSONEq(t, `{"draftEtag":"e1"}`, sent["POST /v0/projects/p1/evals/EVAL_1/draft:publish"])
 	assert.Contains(t, stderr.String(), "Published eval EVAL_1 as revision 3")
+}
+
+// TestDiscardNeedsYes checks discard refuses to run unasked where it can't
+// ask, names --etag as well as --yes, and sends nothing.
+func TestDiscardNeedsYes(t *testing.T) {
+	client, sent := evalAPI(t, map[string]route{
+		"GET /v0/projects/p1/evals/EVAL_1":          {200, `{"eval":{"evalId":"EVAL_1","name":"resolved","publishedRevision":2},"draft":{"draftEtag":"e1"}}`},
+		"DELETE /v0/projects/p1/evals/EVAL_1/draft": {200, `{}`},
+	})
+	err := discardEvalDraft(context.Background(), client, "p1", "EVAL_1", evalDiscard{}, false)
+	require.EqualError(t, err, "discarding the draft of EVAL_1 loses it; "+
+		"re-run with --yes and --etag, the draftEtag of the draft you read, as `get --draft --json` prints it")
+	assert.NotContains(t, sent, "DELETE /v0/projects/p1/evals/EVAL_1/draft")
 }
 
 func TestPublishStaleBase(t *testing.T) {
