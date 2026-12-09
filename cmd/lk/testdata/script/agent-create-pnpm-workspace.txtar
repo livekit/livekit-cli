@@ -1,0 +1,63 @@
+# Use the real build fixtures, with all server calls handled locally.
+env LIVEKIT_LEGACY_AUTH=1
+exec cp -R $WORKSPACE_FIXTURES/pnpm repo
+cd repo
+rm apps/agent/Dockerfile apps/agent/.dockerignore
+! exists apps/agent/livekit.toml
+
+# create must generate artifacts when none exist, check the root SDK lockfile,
+# upload the shared package and save configuration only in the member folder.
+capture-next-agent-upload ../create.tar.gz
+exec lk agent create --region us-east apps/agent
+stderr 'Created \[Dockerfile\]'
+stderr 'Created \[[.]dockerignore\]'
+stderr 'Created agent with ID \[CA_new\]'
+! stderr 'skipping|Error checking SDK'
+exists apps/agent/livekit.toml
+! exists livekit.toml
+exec tar -tzf ../create.tar.gz
+stdout '^Dockerfile$'
+stdout '^packages/shared/package.json$'
+! stdout 'node_modules|livekit[.]toml'
+exec tar -xOzf ../create.tar.gz Dockerfile
+cmp stdout apps/agent/Dockerfile
+
+# Run the README commands verbatim in a fresh copy of the fixture.
+cd ..
+exec cp -R $WORKSPACE_FIXTURES/pnpm readme-pnpm
+cd readme-pnpm
+rm apps/agent/Dockerfile apps/agent/.dockerignore
+exec lk agent dockerfile apps/agent
+capture-next-agent-upload ../readme-create.tar.gz
+exec lk agent create --region us-east apps/agent
+capture-next-agent-upload ../deploy.tar.gz
+exec lk agent deploy apps/agent
+! stderr 'skipping|Error checking SDK'
+exec tar -tzf ../deploy.tar.gz
+stdout '^packages/shared/package.json$'
+! stdout 'node_modules|livekit[.]toml'
+
+# The same documented commands work for uv.
+cd ..
+exec cp -R $WORKSPACE_FIXTURES/uv uv
+cd uv
+rm apps/agent/Dockerfile apps/agent/.dockerignore
+exec lk agent dockerfile apps/agent
+capture-next-agent-upload ../uv-create.tar.gz
+exec lk agent create --region us-east apps/agent
+capture-next-agent-upload ../uv-deploy.tar.gz
+exec lk agent deploy apps/agent
+! stderr 'skipping|Error checking SDK'
+exec tar -tzf ../uv-deploy.tar.gz
+stdout '^Dockerfile$'
+stdout '^packages/shared/pyproject.toml$'
+! stdout '[.]venv|livekit[.]toml'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone

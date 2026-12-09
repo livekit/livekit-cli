@@ -308,8 +308,14 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					DisableSliceFlagSeparator: true,
 				},
 				{
-					Name:   "create",
-					Usage:  "Create and deploy a new agent on LiveKit Cloud",
+					Name:  "create",
+					Usage: "Create and deploy a new agent from a folder or workspace member",
+					Description: `Create an agent on LiveKit Cloud and save livekit.toml in the agent folder.
+Source builds detect pnpm, npm, Yarn, and uv workspace members and upload the
+workspace root, including shared packages. Use --root DIR to override detection;
+DIR is relative to the current directory and must contain the agent folder.
+Missing Dockerfiles and ignore rules are generated for pnpm and uv workspaces.
+npm, Yarn, and custom layouts need a Dockerfile written for the root build context.`,
 					Action: createAgent,
 					Before: createAgentClient,
 					Flags: []cli.Flag{
@@ -333,8 +339,13 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					ArgsUsage:                 "[working-dir]",
 				},
 				{
-					Name:   "dockerfile",
-					Usage:  "Generate Dockerfile and .dockerignore for your project",
+					Name:  "dockerfile",
+					Usage: "Generate Dockerfile and .dockerignore for an agent folder or workspace member",
+					Description: `Write build artifacts in the agent folder. For pnpm and uv workspace members,
+the generated Dockerfile uses the workspace root as its build context and builds
+the selected member with its dependencies. Use --root DIR to override detection;
+DIR is relative to the current directory and must contain the agent folder.
+npm, Yarn, and custom layouts need a Dockerfile written for the root build context.`,
 					Before: createAgentClient,
 					Action: generateAgentDockerfile,
 					Flags: []cli.Flag{
@@ -359,8 +370,13 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					ArgsUsage: "[working-dir]",
 				},
 				{
-					Name:   "deploy",
-					Usage:  "Deploy a new version of the agent",
+					Name:  "deploy",
+					Usage: "Deploy a new version from an agent folder or workspace member",
+					Description: `Read livekit.toml from the agent folder and deploy a new version to LiveKit Cloud.
+Source builds detect pnpm, npm, Yarn, and uv workspace members, check the SDK
+against the root lockfile, and upload the workspace root with the agent Dockerfile.
+Use --root DIR to override detection; DIR is relative to the current directory
+and must contain the agent folder. Prebuilt image deployments skip workspace detection.`,
 					Before: createAgentClient,
 					Action: deployAgent,
 					Flags: []cli.Flag{

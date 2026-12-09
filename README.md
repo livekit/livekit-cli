@@ -28,6 +28,54 @@ workspaces when the agent directory matches a declared workspace member.
 The commands report the workspace root and the relative agent path.
 `livekit.toml` stays in the agent directory.
 
+For example, a pnpm workspace can keep the agent and a shared package together:
+
+```text
+my-repo/
+  package.json
+  pnpm-workspace.yaml       # packages: [apps/*, packages/*]
+  pnpm-lock.yaml
+  apps/agent/
+    package.json           # name: @repo/agent; depends on @repo/shared
+    src/
+    livekit.toml           # written by lk agent create
+  packages/shared/
+    package.json           # name: @repo/shared
+    src/
+```
+
+After signing in with `lk cloud auth` and selecting a project, run from the
+repository root with a committed, up-to-date workspace lockfile:
+
+```shell
+lk agent dockerfile apps/agent
+lk agent create --region us-east apps/agent
+lk agent deploy apps/agent
+```
+
+`create` also generates missing build artifacts, so the first command is optional.
+Commit `apps/agent/livekit.toml`, the generated `Dockerfile`, and `.dockerignore`
+for later deploys. Running `lk agent deploy` inside `apps/agent` uses the same
+workspace context. A uv workspace uses the same commands with its root
+`pyproject.toml` and `uv.lock`. The build fixtures in
+[`pkg/agentfs/testdata/docker-workspaces`](pkg/agentfs/testdata/docker-workspaces)
+contain pnpm and uv examples with a shared dependency.
+
+### Deploying a workspace from GitHub Actions
+
+Copy [`examples/agent-monorepo-deploy.yaml`](examples/agent-monorepo-deploy.yaml)
+to `.github/workflows/agent-deploy.yaml` in your agent repository. First create
+the agent locally and commit its `apps/agent/livekit.toml` and build artifacts.
+Set repository secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`
+for that LiveKit Cloud project, then run the workflow manually. It checks out the
+whole repository and runs `lk agent deploy apps/agent` from the root.
+`LIVEKIT_LEGACY_AUTH=1` selects API key authentication in CI. SDK validation uses
+the workspace lockfile, so no `--skip-sdk-check` flag is needed. The example
+works for pnpm and uv without installing either package manager on the runner;
+dependency installation happens in the cloud build.
+
+### Build context and overrides
+
 For a custom layout, pass `--root DIR` to either command. Relative roots are
 resolved from the shell's current directory, and the agent must be inside the
 root. For example, from a repository root:

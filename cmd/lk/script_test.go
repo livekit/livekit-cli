@@ -172,12 +172,18 @@ func TestAgentSDKScripts(t *testing.T) {
 type fakeCloudKey struct{}
 
 func setupScript(env *testscript.Env) error {
+	fixtures, err := filepath.Abs(filepath.Join("..", "..", "pkg", "agentfs", "testdata", "docker-workspaces"))
+	if err != nil {
+		return err
+	}
+	env.Setenv("WORKSPACE_FIXTURES", fixtures)
+
 	home := filepath.Join(env.WorkDir, "home")
 	env.Setenv("HOME", home)
 	env.Setenv("USERPROFILE", home) // the home directory on Windows
 	// lk warns about a config file anyone else can read, and txtar files are
 	// written 0644.
-	err := os.Chmod(filepath.Join(home, ".livekit", "cli-config.yaml"), 0o600)
+	err = os.Chmod(filepath.Join(home, ".livekit", "cli-config.yaml"), 0o600)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
