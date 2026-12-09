@@ -251,6 +251,11 @@ var (
 		Usage: "Pre-built image from an OCI tar `FILE` (e.g. ./image.tar). No Docker daemon required. lk agent deploy ignores --deployment with this flag.",
 	}
 
+	agentRootFlag = &cli.StringFlag{
+		Name:  "root",
+		Usage: "Override the detected workspace root with `DIR` (relative to the current directory). Source builds only; currently resolves the root without changing uploads.",
+	}
+
 	skipSDKCheckFlag = &cli.BoolFlag{
 		Name:     "skip-sdk-check",
 		Required: false,
@@ -315,6 +320,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						regionFlag,
 						ignoredDeploymentFlag,
 						skipSDKCheckFlag,
+						agentRootFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
 						attributeFlag,
@@ -368,6 +374,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						deploymentFlag,
 						ignoreEmptySecretsFlag,
 						skipSDKCheckFlag,
+						agentRootFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
 					},
@@ -792,6 +799,10 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		return renderAgentDone(cmd, agentID, "created")
 	}
 
+	if _, err := resolveAgentWorkspace(cmd); err != nil {
+		return err
+	}
+
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
 	if err != nil {
 		return noAgentError()
@@ -1012,6 +1023,10 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		// No deployment in the result: a prebuilt image doesn't go to the
 		// one --deployment names (see the flag's help).
 		return renderAgentDone(cmd, agentId, "deployed")
+	}
+
+	if _, err := resolveAgentWorkspace(cmd); err != nil {
+		return err
 	}
 
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
@@ -2374,4 +2389,17 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	return nil
+}
+
+// resolveAgentWorkspace leaves workingDir unchanged: livekit.toml and source
+// uploads still use the agent directory until workspace uploads are supported.
+func resolveAgentWorkspace(cmd *cli.Command) (*agentfs.Workspace, error) {
+	workspace, err := agentfs.ResolveWorkspace(workingDir, cmd.String("root"))
+	if err != nil {
+		return nil, err
+	}
+	if workspace != nil {
+		out.Statusf("Using workspace root [%s] for agent [%s]", util.Accented(workspace.Root), util.Accented(workspace.AgentRel))
+	}
+	return workspace, nil
 }

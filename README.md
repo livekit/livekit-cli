@@ -21,6 +21,27 @@ This package includes command line utilities that interacts with LiveKit. It all
 -   Start and manage Egresses
 -   Perform load testing, efficiently simulating real-world load
 
+## Agent workspace roots
+
+`lk agent create` and `lk agent deploy` detect pnpm, npm, Yarn, and uv
+workspaces when the agent directory matches a declared workspace member.
+The commands report the workspace root and the relative agent path.
+`livekit.toml` stays in the agent directory.
+
+For a custom layout, pass `--root DIR` to either command. Relative roots are
+resolved from the shell's current directory, and the agent must be inside the
+root. For example, from a repository root:
+
+```shell
+lk agent create --root . apps/agent
+lk agent deploy --root . apps/agent
+```
+
+Workspace resolution is the first step toward monorepo deployment support.
+Source uploads, SDK checks, and Dockerfile generation still use the agent
+directory in this version, so shared workspace packages are not yet included.
+The root option applies to source builds; prebuilt image deployments skip it.
+
 # Installation
 
 ## Mac
