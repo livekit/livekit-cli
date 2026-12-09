@@ -11,14 +11,9 @@ RUN npm install -g pnpm@10.34.4
 
 FROM base AS build
 WORKDIR /app
-# Copy dependency manifests first to cache installation across source changes.
-COPY ["pnpm-workspace.yaml", "pnpm-lock.yaml", "./"]
-COPY ["apps/agent/package.json","apps/agent/"]
-COPY ["apps/unrelated/package.json","apps/unrelated/"]
-COPY ["package.json","./"]
-COPY ["packages/shared/package.json","packages/shared/"]
-RUN pnpm install --frozen-lockfile --filter '@repo/agent...'
+# Patches, hooks, and workspace sources are frozen-install inputs too.
 COPY . .
+RUN pnpm install --frozen-lockfile --filter '@repo/agent...'
 # Build dependencies before the agent, then export a standalone production package.
 # Each built package needs a "build" script, such as "build": "tsc".
 RUN pnpm --filter '@repo/agent...' --recursive run build

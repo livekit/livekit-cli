@@ -17,7 +17,7 @@ exists pnpm/apps/agent/.dockerignore
 exec cat pnpm/apps/agent/Dockerfile
 stdout 'pnpm install --frozen-lockfile --filter .@repo/agent[.][.][.].'
 stdout 'pnpm deploy --filter .@repo/agent. --prod --legacy /out'
-stdout 'COPY \["packages/shared/package.json","packages/shared/"\]'
+stdout 'COPY [.] [.]\nRUN pnpm install --frozen-lockfile'
 exec cat pnpm/apps/agent/.dockerignore
 stdout '^[*][*]/node_modules$'
 

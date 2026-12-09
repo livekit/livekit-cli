@@ -28,7 +28,7 @@ import (
 // using Dockerfile.dockerignore, the agent's .dockerignore, then the root's.
 // The underlying files are never changed.
 func WorkspaceSource(workspace *Workspace) (fs.FS, error) {
-	source := &workspaceSource{FS: os.DirFS(workspace.Root), files: map[string]string{
+	source := &workspaceSource{FS: workspaceRootFS(workspace.Root), files: map[string]string{
 		"Dockerfile": path.Join(workspace.AgentRel, "Dockerfile"),
 	}}
 	info, err := fs.Stat(source.FS, source.files["Dockerfile"])
@@ -132,4 +132,14 @@ func (f *sourceFile) Stat() (fs.FileInfo, error) {
 		return nil, err
 	}
 	return sourceFileInfo{FileInfo: info, name: f.name}, nil
+}
+
+// OpenInRoot prevents symlinks (including overlay files) escaping the context.
+type workspaceRootFS string
+
+func (root workspaceRootFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	return os.OpenInRoot(string(root), name)
 }

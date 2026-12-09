@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -643,54 +644,80 @@ func checkPoetryLock(filePath, minVersion string) VersionCheckResult {
 	return VersionCheckResult{}
 }
 
-// checkUvLock resolves the SDK through the workspace member's dependency entry.
+// checkUvLock resolves the SDK through the selected member's dependency graph.
 func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return VersionCheckResult{Error: err}
 	}
+	type dependency struct {
+		Name    string            `toml:"name"`
+		Version string            `toml:"version"`
+		Source  map[string]string `toml:"source"`
+	}
 	var lock struct {
 		Packages []struct {
-			Name    string `toml:"name"`
-			Version string `toml:"version"`
-			Source  struct {
-				Editable string `toml:"editable"`
-				Virtual  string `toml:"virtual"`
-			} `toml:"source"`
-			Dependencies []struct {
-				Name    string `toml:"name"`
-				Version string `toml:"version"`
-			} `toml:"dependencies"`
+			Name         string            `toml:"name"`
+			Version      string            `toml:"version"`
+			Source       map[string]string `toml:"source"`
+			Dependencies []dependency      `toml:"dependencies"`
 		} `toml:"package"`
 	}
 	if err := toml.Unmarshal(content, &lock); err != nil {
 		return VersionCheckResult{Error: err}
 	}
-	resolved := ""
-	if agentRel != "." {
-		found := false
-		for _, member := range lock.Packages {
-			if member.Source.Editable != agentRel && member.Source.Virtual != agentRel {
-				continue
+	version := ""
+	visited := make(map[int]bool)
+	var visit func(int) error
+	visit = func(index int) error {
+		if visited[index] {
+			return nil
+		}
+		visited[index] = true
+		pkg := lock.Packages[index]
+		if pkg.Name == "livekit-agents" {
+			if version != "" && version != pkg.Version {
+				return fmt.Errorf("multiple livekit-agents versions in %s", filePath)
 			}
-			for _, dep := range member.Dependencies {
-				if dep.Name == "livekit-agents" {
-					found = true
-					resolved = dep.Version
+			version = pkg.Version
+			return nil
+		}
+		for _, dep := range pkg.Dependencies {
+			match := -1
+			for i, candidate := range lock.Packages {
+				if candidate.Name != dep.Name || (dep.Version != "" && candidate.Version != dep.Version) || (len(dep.Source) > 0 && !maps.Equal(dep.Source, candidate.Source)) {
+					continue
+				}
+				if match >= 0 {
+					return fmt.Errorf("ambiguous dependency %s in %s", dep.Name, filePath)
+				}
+				match = i
+			}
+			if match >= 0 {
+				if err := visit(match); err != nil {
+					return err
 				}
 			}
 		}
-		if !found {
-			return VersionCheckResult{}
+		return nil
+	}
+	found := false
+	for i, pkg := range lock.Packages {
+		if pkg.Source["editable"] == agentRel || pkg.Source["virtual"] == agentRel {
+			found = true
+			if err := visit(i); err != nil {
+				return VersionCheckResult{Error: err}
+			}
 		}
 	}
-	version := ""
-	for _, pkg := range lock.Packages {
-		if pkg.Name == "livekit-agents" && (resolved == "" || pkg.Version == resolved) {
-			if version != "" && version != pkg.Version {
-				return VersionCheckResult{Error: fmt.Errorf("multiple livekit-agents versions in %s", filePath)}
+	// Older standalone locks may not contain an entry for the project itself.
+	if !found && agentRel == "." {
+		for i, pkg := range lock.Packages {
+			if pkg.Name == "livekit-agents" {
+				if err := visit(i); err != nil {
+					return VersionCheckResult{Error: err}
+				}
 			}
-			version = pkg.Version
 		}
 	}
 	return lockedSDKVersion(filePath, version, minVersion, ProjectTypePythonUV)

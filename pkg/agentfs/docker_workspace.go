@@ -17,7 +17,6 @@ package agentfs
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,7 +44,6 @@ func generateWorkspaceDockerArtifacts(dir string, projectType ProjectType, skipP
 		ProgramMain string
 		PnpmVersion string
 		PnpmLegacy  bool
-		Manifests   [][]string
 	}{AgentDir: path.Join("/app", workspace.AgentRel), PnpmVersion: "10", PnpmLegacy: true}
 	switch {
 	case workspace.Kind == WorkspaceKindPnpm && projectType.IsNode():
@@ -62,14 +60,16 @@ func generateWorkspaceDockerArtifacts(dir string, projectType ProjectType, skipP
 		}
 		name = member.Name
 		manifest, err = os.ReadFile(filepath.Join(workspace.Root, "package.json"))
-		if err != nil {
+		if err != nil && !os.IsNotExist(err) {
 			return nil, nil, err
 		}
 		var root struct {
 			PackageManager string `json:"packageManager"`
 		}
-		if err := json.Unmarshal(manifest, &root); err != nil {
-			return nil, nil, err
+		if err == nil {
+			if err := json.Unmarshal(manifest, &root); err != nil {
+				return nil, nil, err
+			}
 		}
 		if root.PackageManager != "" {
 			version := regexp.MustCompile(`^pnpm@(\d+)\.\d+\.\d+(?:\+sha\d+\.[a-fA-F0-9]+)?$`).FindStringSubmatch(root.PackageManager)
@@ -82,39 +82,6 @@ func generateWorkspaceDockerArtifacts(dir string, projectType ProjectType, skipP
 			}
 			data.PnpmVersion = strings.Split(strings.TrimPrefix(root.PackageManager, "pnpm@"), "+")[0]
 			data.PnpmLegacy = major >= 10
-		}
-		_, members, excludes, err := workspaceManifest(workspace.Root)
-		if err != nil {
-			return nil, nil, err
-		}
-		// Preserve each manifest's path so frozen installs can resolve workspace links.
-		err = filepath.WalkDir(workspace.Root, func(file string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if entry.IsDir() {
-				switch entry.Name() {
-				case "node_modules", ".git", ".venv":
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if entry.Name() != "package.json" {
-				return nil
-			}
-			rel, err := filepath.Rel(workspace.Root, file)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			parent := path.Dir(rel)
-			if parent == "." || matchesWorkspaceMember(parent, members, excludes) {
-				data.Manifests = append(data.Manifests, []string{rel, parent + "/"})
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, nil, err
 		}
 	case workspace.Kind == WorkspaceKindUV && projectType.IsPython():
 		example = "python.uv-workspace"
@@ -143,6 +110,10 @@ func generateWorkspaceDockerArtifacts(dir string, projectType ProjectType, skipP
 		return nil, nil, err
 	}
 	ignore, err := embedfs.ReadFile("examples/" + example + ".dockerignore")
+	if err != nil {
+		return nil, nil, err
+	}
+	ignore, err = workspaceDockerIgnore(workspace, ignore)
 	if err != nil {
 		return nil, nil, err
 	}

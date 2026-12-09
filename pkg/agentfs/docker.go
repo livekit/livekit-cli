@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -64,7 +65,7 @@ func HasDockerIgnore(dir string) (bool, error) {
 
 func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspace *Workspace) error {
 	example := string(projectType)
-	if workspace != nil && workspace.AgentRel != "." {
+	if workspace != nil && (workspace.AgentRel != "." || workspace.Kind != WorkspaceKindExplicit) {
 		if projectType.IsNode() {
 			example = "node.pnpm-workspace"
 		} else if projectType.IsPython() {
@@ -72,6 +73,10 @@ func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspace *Work
 		}
 	}
 	dockerIgnoreContent, err := embedfs.ReadFile(path.Join("examples", example+".dockerignore"))
+	if err != nil {
+		return err
+	}
+	dockerIgnoreContent, err = workspaceDockerIgnore(workspace, dockerIgnoreContent)
 	if err != nil {
 		return err
 	}
@@ -107,7 +112,7 @@ func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap ma
 		return nil, nil, fmt.Errorf("unable to fetch client settings from server, please try again later")
 	}
 
-	if workspace != nil && workspace.AgentRel != "." {
+	if workspace != nil && (workspace.AgentRel != "." || workspace.Kind != WorkspaceKindExplicit) {
 		return generateWorkspaceDockerArtifacts(dir, projectType, skipPrompts, workspace)
 	}
 
@@ -250,4 +255,26 @@ func renderDockerfile(content []byte, data any) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// Preserve the effective upload exclusions when generating a member ignore file.
+func workspaceDockerIgnore(workspace *Workspace, defaults []byte) ([]byte, error) {
+	if workspace == nil {
+		return defaults, nil
+	}
+	for _, name := range []string{path.Join(workspace.AgentRel, "Dockerfile.dockerignore"), path.Join(workspace.AgentRel, ".dockerignore"), ".dockerignore"} {
+		content, err := fs.ReadFile(workspaceRootFS(workspace.Root), name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if bytes.HasPrefix(content, defaults) {
+			return content, nil
+		}
+		// User patterns come last so their negations retain precedence.
+		return append(append(defaults, '\n'), content...), nil
+	}
+	return defaults, nil
 }

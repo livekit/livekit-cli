@@ -54,8 +54,9 @@ func DetectWorkspace(agentDir string) (*Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
+	projectType, _ := DetectProjectType(os.DirFS(agent))
 	for root := agent; ; root = filepath.Dir(root) {
-		kind, members, excludes, err := workspaceManifest(root)
+		kind, members, excludes, err := workspaceManifest(root, projectType)
 		if err != nil {
 			return nil, err
 		}
@@ -95,7 +96,8 @@ func ResolveWorkspace(agentDir, root string) (*Workspace, error) {
 	if !filepath.IsLocal(rel) {
 		return nil, fmt.Errorf("agent directory %s is outside workspace root %s", agentDir, root)
 	}
-	kind, _, _, err := workspaceManifest(root)
+	projectType, _ := DetectProjectType(os.DirFS(agent))
+	kind, _, _, err := workspaceManifest(root, projectType)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +126,10 @@ func workspaceDir(dir string) (string, error) {
 	return resolved, nil
 }
 
-func workspaceManifest(root string) (WorkspaceKind, []string, []string, error) {
+func workspaceManifest(root string, projectType ProjectType) (WorkspaceKind, []string, []string, error) {
+	if projectType.IsPython() {
+		return uvWorkspaceManifest(root)
+	}
 	data, err := os.ReadFile(filepath.Join(root, "pnpm-workspace.yaml"))
 	if err == nil {
 		var doc struct {
@@ -168,7 +173,14 @@ func workspaceManifest(root string) (WorkspaceKind, []string, []string, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", nil, nil, err
 	}
-	data, err = os.ReadFile(filepath.Join(root, "pyproject.toml"))
+	if projectType.IsNode() {
+		return "", nil, nil, nil
+	}
+	return uvWorkspaceManifest(root)
+}
+
+func uvWorkspaceManifest(root string) (WorkspaceKind, []string, []string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "pyproject.toml"))
 	if err == nil {
 		var doc struct {
 			Tool struct {
@@ -212,6 +224,34 @@ func matchesWorkspaceMember(rel string, members, excludes []string) bool {
 // Match whole directory paths, with ** matching zero or more path components.
 // Unlike an ignore pattern, apps/* must not include apps/agent/nested.
 func matchWorkspaceGlob(pattern, name string) bool {
+	// Expand brace alternatives before splitting paths, including nested braces.
+	if start := strings.IndexByte(pattern, '{'); start >= 0 {
+		depth, optionStart := 0, start+1
+		var options []string
+		for i := start; i < len(pattern); i++ {
+			switch pattern[i] {
+			case '{':
+				depth++
+			case ',':
+				if depth == 1 {
+					options = append(options, pattern[optionStart:i])
+					optionStart = i + 1
+				}
+			case '}':
+				depth--
+				if depth == 0 {
+					options = append(options, pattern[optionStart:i])
+					for _, option := range options {
+						if matchWorkspaceGlob(pattern[:start]+option+pattern[i+1:], name) {
+							return true
+						}
+					}
+					return false
+				}
+			}
+		}
+		return false
+	}
 	pattern = strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/")
 	parts := strings.SplitN(pattern, "/", 2)
 	names := strings.SplitN(name, "/", 2)

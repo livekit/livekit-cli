@@ -1,3 +1,5 @@
 packages:
   - apps/*
   - packages/*
+patchedDependencies:
+  '@livekit/agents@1.11.1': patches/livekit-agents.patch
