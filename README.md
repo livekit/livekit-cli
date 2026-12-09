@@ -42,8 +42,19 @@ lockfile for pnpm, npm, Yarn, and uv workspaces. Resolved lockfile versions take
 precedence over version ranges in the manifest. `--skip-sdk-check` bypasses the
 minimum SDK version check when needed.
 
-Source uploads and Dockerfile generation still use the agent directory in this
-version, so shared workspace packages are not yet included.
+Source uploads include the workspace root, including shared packages. The agent's
+Dockerfile is served as `Dockerfile` at the archive root, replacing any root
+Dockerfile in the upload. Files on disk are unchanged. Write the Dockerfile's
+`COPY` paths relative to the workspace root; automatic workspace Dockerfile
+generation is not yet supported.
+
+Ignore rules use the agent's `Dockerfile.dockerignore`, then its `.dockerignore`,
+then the root's `.dockerignore`, choosing the first file that exists. Patterns
+are relative to the workspace root. Existing upload exclusions still apply,
+including `livekit.toml`, `.env*`, `node_modules`, and `.venv`. The root's
+`.gitignore` also applies. Workspace uploads warn before uploading when the
+compressed source archive exceeds 100 MiB. Check ignore rules if build artifacts
+make the archive too large.
 The root option applies to source builds; prebuilt image deployments skip it.
 
 # Installation

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"os"
@@ -253,7 +254,7 @@ var (
 
 	agentRootFlag = &cli.StringFlag{
 		Name:  "root",
-		Usage: "Override the detected workspace root with `DIR` (relative to the current directory). Source builds only; currently resolves the root without changing uploads.",
+		Usage: "Override the detected workspace root with `DIR` (relative to the current directory). Source builds upload this root as the build context.",
 	}
 
 	skipSDKCheckFlag = &cli.BoolFlag{
@@ -831,7 +832,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	regions := []string{region}
 
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
-	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
+	source, err := prepareAgentSource(workspace, excludeFiles)
+	if err != nil {
+		return err
+	}
+	resp, err := agentsClient.CreateAgent(buildContext, source, secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
 		// For a signed-in user, CreateAgent can fail after it created the agent.
 		// Save its ID then, as the --image path does once it registers the
@@ -1056,7 +1061,11 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
-	if err := agentsClient.DeployAgentV2(buildContext, agentId, os.DirFS(workingDir), secrets, attrs, agentDeployment, excludeFiles, os.Stderr); err != nil {
+	source, err := prepareAgentSource(workspace, excludeFiles)
+	if err != nil {
+		return err
+	}
+	if err := agentsClient.DeployAgentV2(buildContext, agentId, source, secrets, attrs, agentDeployment, excludeFiles, os.Stderr); err != nil {
 		if errors.Is(err, context.Canceled) {
 			// The client disconnected (Ctrl-C). Deploys are durable — the build runs to
 			// completion and deploys on the server regardless, so this is not a failure.
@@ -2392,8 +2401,7 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-// resolveAgentWorkspace leaves workingDir unchanged: livekit.toml and source
-// uploads still use the agent directory until workspace uploads are supported.
+// resolveAgentWorkspace leaves workingDir unchanged so livekit.toml stays in the agent directory.
 func resolveAgentWorkspace(cmd *cli.Command) (*agentfs.Workspace, error) {
 	workspace, err := agentfs.ResolveWorkspace(workingDir, cmd.String("root"))
 	if err != nil {
@@ -2403,4 +2411,44 @@ func resolveAgentWorkspace(cmd *cli.Command) (*agentfs.Workspace, error) {
 		out.Statusf("Using workspace root [%s] for agent [%s]", util.Accented(workspace.Root), util.Accented(workspace.AgentRel))
 	}
 	return workspace, nil
+}
+
+// prepareAgentSource prepares the same build context for API key and user auth uploads.
+func prepareAgentSource(workspace *agentfs.Workspace, excludeFiles []string) (fs.FS, error) {
+	if workspace == nil {
+		return os.DirFS(workingDir), nil
+	}
+	source, err := agentfs.WorkspaceSource(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("prepare workspace source: %w", err)
+	}
+	if workspace.AgentRel != "." {
+		if _, err := os.Stat(filepath.Join(workspace.Root, "Dockerfile")); err == nil {
+			out.Status("Replacing workspace root Dockerfile in upload with agent Dockerfile")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	// Count the compressed archive without retaining another copy in memory.
+	// Stop once it exceeds the threshold; the uploader will produce the archive.
+	counter := &archiveSizeWriter{remaining: 100 * 1024 * 1024}
+	if err := cloudagents.CreateSourceTarball(source, excludeFiles, counter); err != nil {
+		if !errors.Is(err, errLargeAgentArchive) {
+			return nil, err
+		}
+		out.Warnf("Workspace source archive exceeds 100 MiB; check .dockerignore for node_modules, .venv, and other build artifacts")
+	}
+	return source, nil
+}
+
+var errLargeAgentArchive = errors.New("agent source archive exceeds size threshold")
+
+type archiveSizeWriter struct{ remaining int64 }
+
+func (w *archiveSizeWriter) Write(p []byte) (int, error) {
+	w.remaining -= int64(len(p))
+	if w.remaining < 0 {
+		return 0, errLargeAgentArchive
+	}
+	return len(p), nil
 }
