@@ -55,25 +55,38 @@ var (
 					ArgsUsage: "ROOM_NAME",
 					Before:    createRoomClient,
 					Action:    createRoom,
+					MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{{
+						Flags: [][]cli.Flag{
+							{
+								&cli.StringFlag{
+									Name:      "egress-file",
+									Usage:     "RoomEgress `JSON` file, for v1 and v2 egress fields (see examples/room-egress-v2.json)",
+									TakesFile: true,
+								},
+							},
+							{
+								&cli.StringFlag{
+									Name:      "room-egress-file",
+									Usage:     "RoomCompositeRequest `JSON` file (see examples/room-composite-file.json)",
+									TakesFile: true,
+								},
+								&cli.StringFlag{
+									Name:      "participant-egress-file",
+									Usage:     "AutoParticipantEgress `JSON` file (see examples/auto-participant-egress.json)",
+									TakesFile: true,
+								},
+								&cli.StringFlag{
+									Name:      "track-egress-file",
+									Usage:     "AutoTrackEgress `JSON` file (see examples/auto-track-egress.json)",
+									TakesFile: true,
+								},
+							},
+						},
+					}},
 					Flags: []cli.Flag{
 						&cli.StringFlag{
 							Name:   "name",
 							Hidden: true,
-						},
-						&cli.StringFlag{
-							Name:      "room-egress-file",
-							Usage:     "RoomCompositeRequest `JSON` file (see examples/room-composite-file.json)",
-							TakesFile: true,
-						},
-						&cli.StringFlag{
-							Name:      "participant-egress-file",
-							Usage:     "ParticipantEgress `JSON` file (see examples/auto-participant-egress.json)",
-							TakesFile: true,
-						},
-						&cli.StringFlag{
-							Name:      "track-egress-file",
-							Usage:     "AutoTrackEgress `JSON` file (see examples/auto-track-egress.json)",
-							TakesFile: true,
 						},
 						&cli.StringFlag{
 							Name:      "agents-file",
@@ -403,6 +416,18 @@ func createRoom(ctx context.Context, cmd *cli.Command) error {
 
 	req := &livekit.CreateRoomRequest{
 		Name: name,
+	}
+
+	if egressFile := cmd.String("egress-file"); egressFile != "" {
+		egress := &livekit.RoomEgress{}
+		b, err := os.ReadFile(egressFile)
+		if err != nil {
+			return err
+		}
+		if err = protojson.Unmarshal(b, egress); err != nil {
+			return err
+		}
+		req.Egress = egress
 	}
 
 	if roomEgressFile := cmd.String("room-egress-file"); roomEgressFile != "" {
