@@ -21,112 +21,22 @@ This package includes command line utilities that interacts with LiveKit. It all
 -   Start and manage Egresses
 -   Perform load testing, efficiently simulating real-world load
 
-## Agent workspace roots
+## Agents in monorepos
 
-`lk agent create` and `lk agent deploy` detect pnpm, npm, Yarn, and uv
-workspaces when the agent directory matches a declared workspace member.
-The commands report the workspace root and the relative agent path.
-`livekit.toml` stays in the agent directory.
-
-For example, a pnpm workspace can keep the agent and a shared package together:
-
-```text
-my-repo/
-  package.json
-  pnpm-workspace.yaml       # packages: [apps/*, packages/*]
-  pnpm-lock.yaml
-  apps/agent/
-    package.json           # name: @repo/agent; depends on @repo/shared
-    src/
-    livekit.toml           # written by lk agent create
-  packages/shared/
-    package.json           # name: @repo/shared
-    src/
-```
-
-After signing in with `lk cloud auth` and selecting a project, run from the
-repository root with a committed, up-to-date workspace lockfile:
+SDK checks automatically detect pnpm, npm, Yarn, and uv workspace members and use
+workspace lockfiles. Build contexts stay in the agent folder unless you pass
+`--root DIR`, relative to the current directory. From the repository root:
 
 ```shell
-lk agent dockerfile apps/agent
-lk agent create --region us-east apps/agent
-lk agent deploy apps/agent
-```
-
-`create` also generates missing build artifacts, so the first command is optional.
-Commit `apps/agent/livekit.toml`, the generated `Dockerfile`, and `.dockerignore`
-for later deploys. Running `lk agent deploy` inside `apps/agent` uses the same
-workspace context. A uv workspace uses the same commands with its root
-`pyproject.toml` and `uv.lock`. The build fixtures in
-[`pkg/agentfs/testdata/docker-workspaces`](pkg/agentfs/testdata/docker-workspaces)
-contain pnpm and uv examples with a shared dependency.
-
-### Deploying a workspace from GitHub Actions
-
-Copy [`examples/agent-monorepo-deploy.yaml`](examples/agent-monorepo-deploy.yaml)
-to `.github/workflows/agent-deploy.yaml` in your agent repository. First create
-the agent locally and commit its `apps/agent/livekit.toml` and build artifacts.
-Set repository secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`
-for that LiveKit Cloud project, then run the workflow manually. It checks out the
-whole repository and runs `lk agent deploy apps/agent` from the root.
-`LIVEKIT_LEGACY_AUTH=1` selects API key authentication in CI. SDK validation uses
-the workspace lockfile, so no `--skip-sdk-check` flag is needed. The example
-works for pnpm and uv without installing either package manager on the runner;
-dependency installation happens in the cloud build.
-
-### Build context and overrides
-
-For a custom layout, pass `--root DIR` to either command. Relative roots are
-resolved from the shell's current directory, and the agent must be inside the
-root. For example, from a repository root:
-
-```shell
-lk agent create --root . apps/agent
+lk agent dockerfile --root . apps/agent
+lk agent create --root . --region us-east apps/agent
 lk agent deploy --root . apps/agent
 ```
 
-SDK checks read the agent's manifest and resolve its dependency from the root
-lockfile for pnpm, npm, Yarn, and uv workspaces. Resolved lockfile versions take
-precedence over version ranges in the manifest. `--skip-sdk-check` bypasses the
-minimum SDK version check when needed.
-
-Source uploads include the workspace root, including shared packages. The agent's
-Dockerfile is served as `Dockerfile` at the archive root, replacing any root
-Dockerfile in the upload. Files on disk are unchanged. Write the Dockerfile's
-`COPY` paths relative to the workspace root.
-
-For pnpm and uv members, `lk agent dockerfile apps/agent` generates a Dockerfile
-and `.dockerignore` in the agent folder. `lk agent create` generates them when
-missing. Both use the detected workspace root; `dockerfile` also accepts `--root`.
-The member must declare its package name in `package.json` or `pyproject.toml`.
-Node builds install the selected package and its dependencies from the frozen
-lockfile, build them in dependency order, and export a production package with
-`pnpm deploy`. The root's `packageManager` selects pnpm 9 or later (default: 10).
-uv builds sync only the selected member and its dependencies, then run its
-entrypoint from the agent folder without syncing again. Entrypoint selection
-only considers files inside that folder. npm, Yarn, and custom workspace layouts
-still require a Dockerfile written for the root build context.
-
-To test a generated Dockerfile locally, run from the workspace root:
-
-```shell
-lk agent dockerfile apps/agent
-docker build -f apps/agent/Dockerfile .
-```
-
-The generated ignore rules exclude dependencies and build outputs at every depth.
-If you add Docker-specific ignore rules for a local build, place them next to the
-Dockerfile as `Dockerfile.dockerignore`; Docker uses the root `.dockerignore`
-otherwise. Preserve Python package README and license files needed by build backends.
-
-Ignore rules use the agent's `Dockerfile.dockerignore`, then its `.dockerignore`,
-then the root's `.dockerignore`, choosing the first file that exists. Patterns
-are relative to the workspace root. Existing upload exclusions still apply,
-including `livekit.toml`, `.env*`, `node_modules`, and `.venv`. The root's
-`.gitignore` also applies. Workspace uploads warn before uploading when the
-compressed source archive exceeds 100 MiB. Check ignore rules if build artifacts
-make the archive too large.
-The root option applies to source builds; prebuilt image deployments skip it.
+pnpm and uv Dockerfiles build the selected member with its dependencies; npm and
+Yarn need a custom Dockerfile. `livekit.toml` stays in the agent folder.
+Use `--skip-sdk-check` to bypass SDK validation when needed. See the
+[CI example](examples/agent-monorepo-deploy.yaml) and [deployment docs](https://docs.livekit.io/agents/ops/deployment/).
 
 # Installation
 

@@ -1,7 +1,7 @@
 # Upload the workspace from a member folder, using its Dockerfile and ignore rules.
 cd repo/apps/agent
 capture-next-agent-upload ../../../deploy.tar.gz
-exec lk --legacy-auth agent deploy --no-default-attributes
+exec lk --legacy-auth agent deploy --root ../.. --no-default-attributes
 stderr '^Using workspace root \[.*repo\] for agent \[apps/agent\]$'
 stderr 'Replacing workspace root Dockerfile in upload with agent Dockerfile'
 exec tar -tzf ../../../deploy.tar.gz

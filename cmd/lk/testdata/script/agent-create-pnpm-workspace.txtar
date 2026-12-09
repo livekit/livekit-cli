@@ -1,4 +1,4 @@
-# Use the real build fixtures, with all server calls handled locally.
+# Use the minimal workspace fixtures, with all server calls handled locally.
 env LIVEKIT_LEGACY_AUTH=1
 exec cp -R $WORKSPACE_FIXTURES/pnpm repo
 cd repo
@@ -8,7 +8,7 @@ rm apps/agent/Dockerfile apps/agent/.dockerignore
 # create must generate artifacts when none exist, check the root SDK lockfile,
 # upload the shared package and save configuration only in the member folder.
 capture-next-agent-upload ../create.tar.gz
-exec lk agent create --region us-east apps/agent
+exec lk agent create --root . --region us-east apps/agent
 stderr 'Created \[Dockerfile\]'
 stderr 'Created \[[.]dockerignore\]'
 stderr 'Created agent with ID \[CA_new\]'
@@ -27,11 +27,11 @@ cd ..
 exec cp -R $WORKSPACE_FIXTURES/pnpm readme-pnpm
 cd readme-pnpm
 rm apps/agent/Dockerfile apps/agent/.dockerignore
-exec lk agent dockerfile apps/agent
+exec lk agent dockerfile --root . apps/agent
 capture-next-agent-upload ../readme-create.tar.gz
-exec lk agent create --region us-east apps/agent
+exec lk agent create --root . --region us-east apps/agent
 capture-next-agent-upload ../deploy.tar.gz
-exec lk agent deploy apps/agent
+exec lk agent deploy --root . apps/agent
 ! stderr 'skipping|Error checking SDK'
 exec tar -tzf ../deploy.tar.gz
 stdout '^packages/shared/package.json$'
@@ -42,11 +42,11 @@ cd ..
 exec cp -R $WORKSPACE_FIXTURES/uv uv
 cd uv
 rm apps/agent/Dockerfile apps/agent/.dockerignore
-exec lk agent dockerfile apps/agent
+exec lk agent dockerfile --root . apps/agent
 capture-next-agent-upload ../uv-create.tar.gz
-exec lk agent create --region us-east apps/agent
+exec lk agent create --root . --region us-east apps/agent
 capture-next-agent-upload ../uv-deploy.tar.gz
-exec lk agent deploy apps/agent
+exec lk agent deploy --root . apps/agent
 ! stderr 'skipping|Error checking SDK'
 exec tar -tzf ../uv-deploy.tar.gz
 stdout '^Dockerfile$'

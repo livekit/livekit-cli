@@ -8,7 +8,7 @@ respond POST http://uploads.test/bucket 204
 respond POST http://agents.test/build 200
 
 exec lk --legacy-auth agent create --region us-east --no-default-attributes repo/apps/agent
-stderr 'Using workspace root'
+! stderr 'Using workspace root'
 ! stderr 'skipping'
 exec lk --legacy-auth agent deploy --no-default-attributes repo/apps/agent
 ! stderr 'skipping'

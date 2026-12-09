@@ -1,5 +1,5 @@
 # Copy to .github/workflows/agent-deploy.yaml in your agent repository.
-# Create the agent first and commit apps/agent/livekit.toml and build artifacts.
+# Create with --root . first and commit apps/agent/livekit.toml and build artifacts.
 name: Deploy LiveKit agent
 
 on:
@@ -27,4 +27,4 @@ jobs:
           LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
           LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
-        run: lk agent deploy apps/agent
+        run: lk agent deploy --root . apps/agent

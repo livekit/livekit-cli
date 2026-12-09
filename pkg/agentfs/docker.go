@@ -62,11 +62,7 @@ func HasDockerIgnore(dir string) (bool, error) {
 	return false, nil
 }
 
-func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspaces ...*Workspace) error {
-	workspace, err := dockerWorkspace(dir, workspaces)
-	if err != nil {
-		return err
-	}
+func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspace *Workspace) error {
 	example := string(projectType)
 	if workspace != nil && workspace.AgentRel != "." {
 		if projectType.IsNode() {
@@ -85,8 +81,8 @@ func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspaces ...*
 	return nil
 }
 
-func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspace ...*Workspace) error {
-	dockerfileContent, dockerIgnoreContent, err := GenerateDockerArtifacts(dir, projectType, settingsMap, skipPrompts, workspace...)
+func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspace *Workspace) error {
+	dockerfileContent, dockerIgnoreContent, err := GenerateDockerArtifacts(dir, projectType, settingsMap, skipPrompts, workspace)
 	if err != nil {
 		return err
 	}
@@ -104,17 +100,13 @@ func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[strin
 
 // GenerateDockerArtifacts returns the Dockerfile and .dockerignore contents for the
 // provided project type without writing them to disk. The Dockerfile content may be
-// templated/validated (e.g., Python entrypoint). An optional resolved workspace
-// overrides detection; pass nil explicitly to generate for a standalone project.
-func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspaces ...*Workspace) ([]byte, []byte, error) {
+// templated/validated (e.g., Python entrypoint). A nil workspace generates
+// artifacts for a standalone project; callers resolve workspace context explicitly.
+func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspace *Workspace) ([]byte, []byte, error) {
 	if len(settingsMap) == 0 {
 		return nil, nil, fmt.Errorf("unable to fetch client settings from server, please try again later")
 	}
 
-	workspace, err := dockerWorkspace(dir, workspaces)
-	if err != nil {
-		return nil, nil, err
-	}
 	if workspace != nil && workspace.AgentRel != "." {
 		return generateWorkspaceDockerArtifacts(dir, projectType, skipPrompts, workspace)
 	}

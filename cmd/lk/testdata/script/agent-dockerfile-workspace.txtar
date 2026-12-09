@@ -1,8 +1,15 @@
 env LK_AGENTS_URL=http://agents.test
 respond POST http://agents.test/twirp/livekit.CloudAgent/GetClientSettings 200 '{"params":[{"name":"available_regions","value":"us-east"}]}'
 
-# Generate artifacts in the member folder while using the workspace as context.
+# Without --root, generate for the member folder even inside a workspace.
 exec lk --legacy-auth agent dockerfile pnpm/apps/agent
+! stderr 'Using workspace root'
+exec cat pnpm/apps/agent/Dockerfile
+stdout '^COPY package.json pnpm-lock.yaml [.]/$'
+! stdout 'packages/shared|pnpm deploy'
+
+# Opt in to workspace artifacts, written in the member folder.
+exec lk --legacy-auth agent dockerfile --overwrite --root pnpm pnpm/apps/agent
 stderr 'Using workspace root \[.*pnpm\] for agent \[apps/agent\]'
 exists pnpm/apps/agent/Dockerfile
 exists pnpm/apps/agent/.dockerignore
@@ -16,14 +23,14 @@ stdout '^[*][*]/node_modules$'
 
 # Existing artifacts are preserved without --overwrite.
 cp custom pnpm/apps/agent/Dockerfile
-exec lk --legacy-auth agent dockerfile pnpm/apps/agent
+exec lk --legacy-auth agent dockerfile --root pnpm pnpm/apps/agent
 cmp pnpm/apps/agent/Dockerfile custom
 exec lk --legacy-auth agent dockerfile --overwrite --root pnpm pnpm/apps/agent
 exec cat pnpm/apps/agent/Dockerfile
 stdout 'pnpm install --frozen-lockfile'
 
 # uv members do not need a local uv.lock or [tool.uv] section.
-exec lk --legacy-auth agent dockerfile uv/apps/agent
+exec lk --legacy-auth agent dockerfile --root uv uv/apps/agent
 exec cat uv/apps/agent/Dockerfile
 stdout 'uv sync --frozen --no-dev --package .voice-agent.'
 stdout '^WORKDIR "/app/apps/agent"$'

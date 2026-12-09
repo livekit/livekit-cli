@@ -28,14 +28,6 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// An explicitly resolved workspace takes precedence over automatic detection.
-func dockerWorkspace(dir string, workspaces []*Workspace) (*Workspace, error) {
-	if len(workspaces) != 0 {
-		return workspaces[0], nil
-	}
-	return DetectWorkspace(dir)
-}
-
 func dockerJSON(value any) (string, error) {
 	data, err := json.Marshal(value)
 	return string(data), err

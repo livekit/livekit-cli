@@ -1,36 +1,18 @@
-# Workspace Docker build fixtures
+# Workspace generation and upload fixtures
 
-These pnpm and uv workspaces exercise generated Dockerfiles with a real LiveKit
-Agents SDK and a local shared dependency. Each agent prints `shared workspace
-value` after importing the shared package. The pnpm workspace also contains an
-unrelated package whose build fails, so a successful build proves it was skipped.
-The uv workspace includes an unrelated dependency (`humanize`) that must not be
-installed in the agent environment.
+These pnpm and uv members import a shared package. Their generated Dockerfiles
+and `.dockerignore` files are golden files checked by `go test ./pkg/agentfs/...`.
+The CLI script tests also use them to verify generation and source uploads.
 
-The agent Dockerfiles and `.dockerignore` files are golden files checked by
-`go test ./pkg/agentfs/...`. No Docker daemon or package manager is needed for
-that test. To regenerate them, run the built CLI against a configured LiveKit
-project from this directory:
+Lockfiles contain only the entries needed for SDK checks. They omit transitive
+packages and artifact hashes, so they cannot be used for frozen Docker builds.
+Full dependency resolution and Docker build smoke tests are a separate follow-up.
+No Docker daemon or package manager is needed for these tests.
 
-```shell
-lk agent dockerfile --overwrite pnpm/apps/agent
-lk agent dockerfile --overwrite uv/apps/agent
-```
-
-To build and exercise the images locally, run from this directory with Docker:
+To regenerate the golden files with a built CLI and configured LiveKit project,
+run from this directory:
 
 ```shell
-cd pnpm
-docker build -f apps/agent/Dockerfile -t lk-workspace-pnpm-test .
-docker run --rm lk-workspace-pnpm-test
-cd ../uv
-docker build -f apps/agent/Dockerfile -t lk-workspace-uv-test .
-docker run --rm lk-workspace-uv-test
-# The unrelated member's dependency must be absent.
-docker run --rm lk-workspace-uv-test /app/.venv/bin/python -c "import importlib.util; assert importlib.util.find_spec('humanize') is None"
+lk agent dockerfile --overwrite --root pnpm pnpm/apps/agent
+lk agent dockerfile --overwrite --root uv uv/apps/agent
 ```
-
-Both default commands should print `shared workspace value` and exit successfully.
-These smoke agents check packaging and imports; they do not connect to LiveKit.
-The root `.dockerignore` files mirror the generated member rules for local Docker
-builds. Cloud uploads apply the member's ignore file at the archive root.

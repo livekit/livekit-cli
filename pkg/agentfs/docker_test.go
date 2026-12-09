@@ -58,7 +58,7 @@ func TestGeneratedEntrypointIsRelativeToTheAgentDirectory(t *testing.T) {
 
 	t.Chdir(root)
 	for _, dir := range []string{filepath.Join("apps", "agent"), agentDir, "./apps/agent/"} {
-		dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, settings, true)
+		dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, settings, true, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", dir, err)
 		}
@@ -67,7 +67,7 @@ func TestGeneratedEntrypointIsRelativeToTheAgentDirectory(t *testing.T) {
 		}
 	}
 	t.Chdir(agentDir)
-	dockerfile, _, err := GenerateDockerArtifacts(".", ProjectTypePythonUV, settings, true)
+	dockerfile, _, err := GenerateDockerArtifacts(".", ProjectTypePythonUV, settings, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// The golden files also serve as build fixtures. See testdata/docker-workspaces/README.md.
+// The golden files use minimal lockfiles for generation and upload tests. See testdata/docker-workspaces/README.md.
 func TestWorkspaceDockerArtifacts(t *testing.T) {
 	for _, tc := range []struct {
 		kind        string
@@ -100,7 +100,11 @@ func TestWorkspaceDockerArtifacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := filepath.Join(root, "apps", "agent")
-			dockerfile, ignore, err := GenerateDockerArtifacts(dir, tc.projectType, map[string]string{"any": "setting"}, true)
+			workspace, err := DetectWorkspace(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dockerfile, ignore, err := GenerateDockerArtifacts(dir, tc.projectType, map[string]string{"any": "setting"}, true, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,10 +120,6 @@ func TestWorkspaceDockerArtifacts(t *testing.T) {
 			// Creating the ignore separately must not replace workspace patterns with
 			// single-folder patterns when create requires both artifacts.
 			temp := t.TempDir()
-			workspace, err := DetectWorkspace(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
 			if err := CreateDockerIgnoreFile(temp, tc.projectType, workspace); err != nil {
 				t.Fatal(err)
 			}
@@ -192,7 +192,11 @@ func TestWorkspaceEntrypointAndTemplateQuoting(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, map[string]string{"any": "setting"}, true)
+	workspace, err := DetectWorkspace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, map[string]string{"any": "setting"}, true, workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +242,11 @@ func TestPnpmWorkspacePackageManager(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, _, err := GenerateDockerArtifacts(dir, ProjectTypeNode, map[string]string{"any": "setting"}, true)
+			workspace, err := DetectWorkspace(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, err := GenerateDockerArtifacts(dir, ProjectTypeNode, map[string]string{"any": "setting"}, true, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
