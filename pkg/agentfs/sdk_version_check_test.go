@@ -186,7 +186,7 @@ source = { registry = "https://pypi.org/simple" }`,
 			}
 
 			// Run the test
-			err := CheckSDKVersion(tempDir, tt.projectType, settingsMap)
+			err := CheckSDKVersion(tempDir, tt.projectType, settingsMap, nil)
 
 			if tt.expectError {
 				if err == nil {
@@ -233,7 +233,7 @@ source = { registry = "https://pypi.org/simple" }`,
 		}
 	}
 
-	if err := CheckSDKVersion(tempDir, ProjectTypePythonUV, settingsMap); err != nil {
+	if err := CheckSDKVersion(tempDir, ProjectTypePythonUV, settingsMap, nil); err != nil {
 		t.Errorf("Expected no error (uv.lock resolves 1.6.7 >= 1.6.0), got: %v", err)
 	}
 }
@@ -356,7 +356,7 @@ func TestDetectProjectFiles(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.projectType), func(t *testing.T) {
-			files := detectProjectFiles(tempDir, tt.projectType)
+			files := detectProjectFiles(tempDir, tt.projectType, nil)
 			if len(files) != tt.expected {
 				t.Errorf("Expected %d files but got %d: %v", tt.expected, len(files), files)
 			}
@@ -521,6 +521,101 @@ func TestParsePythonPackageVersion(t *testing.T) {
 			}
 			if output != tt.expectedOutput {
 				t.Errorf("Expected output=%q, got %q", tt.expectedOutput, output)
+			}
+		})
+	}
+}
+
+func TestCheckSDKVersionWorkspace(t *testing.T) {
+	for _, kind := range []string{"pnpm", "npm", "yarn", "uv"} {
+		t.Run(kind, func(t *testing.T) {
+			root, err := filepath.Abs(filepath.Join("testdata", "sdk-workspaces", kind))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(root, "apps", "agent")
+			workspace, err := DetectWorkspace(dir)
+			if err != nil || workspace == nil {
+				t.Fatalf("DetectWorkspace: %v, %v", workspace, err)
+			}
+			projectType := ProjectTypeNode
+			if kind == "uv" {
+				projectType = ProjectTypePythonUV
+			}
+			// The member declares a loose floor of 1.0.0, but the lock resolves
+			// 1.6.7. A sibling resolves 0.9.0 and must not affect this check.
+			for _, minVersion := range []string{"1.6.0", "1.7.0"} {
+				settings := map[string]string{
+					"python-min-sdk-version": minVersion,
+					"node-min-sdk-version":   minVersion,
+				}
+				err := CheckSDKVersion(dir, projectType, settings, workspace)
+				if minVersion == "1.6.0" && err != nil {
+					t.Fatalf("expected resolved 1.6.7 to pass: %v", err)
+				}
+				if minVersion == "1.7.0" && (err == nil || !contains(err.Error(), "version 1.6.7 is too old")) {
+					t.Fatalf("expected resolved 1.6.7 to fail: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestWorkspaceLockfileParsers(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		file     string
+		content  string
+		agentRel string
+		version  string
+	}{
+		{"pnpm v6", "pnpm-lock.yaml", "lockfileVersion: '6.0'\nimporters:\n  apps/agent:\n    dependencies:\n      '@livekit/agents':\n        specifier: ^1.0.0\n        version: 1.6.7(peer@1.0.0)\n", "apps/agent", "1.6.7"},
+		{"pnpm single folder", "pnpm-lock.yaml", "lockfileVersion: '6.0'\ndependencies:\n  '@livekit/agents':\n    specifier: ^1.0.0\n    version: 1.6.7(peer@1.0.0)\n", ".", "1.6.7"},
+		{"pnpm scalar", "pnpm-lock.yaml", "lockfileVersion: 5.4\ndependencies:\n  '@livekit/agents': 1.6.7\n", ".", "1.6.7"},
+		{"pnpm root importer", "pnpm-lock.yaml", "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      '@livekit/agents':\n        version: 1.6.7\n", ".", "1.6.7"},
+		{"pnpm sibling only", "pnpm-lock.yaml", "importers:\n  apps/other:\n    dependencies:\n      '@livekit/agents':\n        version: 1.6.7\n", "apps/agent", ""},
+		{"npm v2 hoisted", "package-lock.json", `{"lockfileVersion":2,"packages":{"apps/agent":{"dependencies":{"@livekit/agents":"^1.0.0"}},"node_modules/@livekit/agents":{"version":"1.6.7"}}}`, "apps/agent", "1.6.7"},
+		{"npm v3 single folder", "package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/@livekit/agents":{"version":"1.6.7"}}}`, ".", "1.6.7"},
+		{"npm sibling only", "package-lock.json", `{"lockfileVersion":3,"packages":{"apps/other":{"dependencies":{"@livekit/agents":"^1.0.0"}},"node_modules/@livekit/agents":{"version":"1.6.7"}}}`, "apps/agent", ""},
+		{"yarn classic", "yarn.lock", "\"@livekit/agents@^1.0.0\":\n  version \"1.6.7\"\n  resolved \"https://registry.yarnpkg.com/@livekit/agents\"\n", ".", "1.6.7"},
+		{"yarn classic grouped", "yarn.lock", "\"@livekit/agents@^0.9.0\":\n  version \"0.9.0\"\n\n\"@livekit/agents@^1.0.0\", \"@livekit/agents@^1.6.0\":\n  version \"1.6.7\"\n", "apps/agent", "1.6.7"},
+		{"yarn berry single folder", "yarn.lock", "\"@livekit/agents@npm:^1.0.0\":\n  version: 1.6.7\n", ".", "1.6.7"},
+		{"yarn sibling only", "yarn.lock", "\"@livekit/agents@npm:^0.9.0\":\n  version: 0.9.0\n", "apps/agent", ""},
+		{"uv editable member", "uv.lock", "[[package]]\nname = \"agent\"\nsource = { editable = \"apps/agent\" }\ndependencies = [{ name = \"livekit-agents\" }]\n\n[[package]]\nname = \"livekit-agents\"\nversion = \"1.6.7\"\n", "apps/agent", "1.6.7"},
+		{"uv sibling only", "uv.lock", "[[package]]\nname = \"other\"\nsource = { virtual = \"apps/other\" }\ndependencies = [{ name = \"livekit-agents\" }]\n\n[[package]]\nname = \"livekit-agents\"\nversion = \"1.6.7\"\n", "apps/agent", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, tt.file)
+			if err := os.WriteFile(file, []byte(tt.content), 0644); err != nil {
+				t.Fatal(err)
+			}
+			memberDir := filepath.Join(dir, "apps", "agent")
+			if err := os.MkdirAll(memberDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(memberDir, "package.json"), []byte(`{"dependencies":{"@livekit/agents":"^1.0.0"}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			result := checkLockFile(file, ProjectTypeNode, "1.6.0", "1.6.0", &Workspace{Root: dir, AgentRel: tt.agentRel})
+			if result.Error != nil || result.Version != tt.version {
+				t.Fatalf("expected version %q, got %+v", tt.version, result)
+			}
+		})
+	}
+}
+
+func TestWorkspaceLockfileParseErrors(t *testing.T) {
+	for _, file := range []string{"package-lock.json", "pnpm-lock.yaml", "uv.lock"} {
+		t.Run(file, func(t *testing.T) {
+			dir := t.TempDir()
+			lockfile := filepath.Join(dir, file)
+			if err := os.WriteFile(lockfile, []byte("{"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			result := checkLockFile(lockfile, ProjectTypeNode, "1.0.0", "1.0.0", &Workspace{Root: dir, AgentRel: "apps/agent"})
+			if result.Error == nil {
+				t.Fatal("expected malformed lockfile error")
 			}
 		})
 	}

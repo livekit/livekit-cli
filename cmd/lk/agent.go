@@ -257,9 +257,8 @@ var (
 	}
 
 	skipSDKCheckFlag = &cli.BoolFlag{
-		Name:     "skip-sdk-check",
-		Required: false,
-		Hidden:   true,
+		Name:  "skip-sdk-check",
+		Usage: "Skip the minimum agent SDK version check",
 	}
 
 	AgentCommands = []*cli.Command{
@@ -799,7 +798,8 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		return renderAgentDone(cmd, agentID, "created")
 	}
 
-	if _, err := resolveAgentWorkspace(cmd); err != nil {
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
 		return err
 	}
 
@@ -813,7 +813,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap); err != nil {
+	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap, workspace); err != nil {
 		if cmd.Bool("skip-sdk-check") {
 			out.Warnf("Error checking SDK version: %v, skipping...", err)
 		} else {
@@ -1025,7 +1025,8 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		return renderAgentDone(cmd, agentId, "deployed")
 	}
 
-	if _, err := resolveAgentWorkspace(cmd); err != nil {
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
 		return err
 	}
 
@@ -1040,7 +1041,7 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap); err != nil {
+	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap, workspace); err != nil {
 		if cmd.Bool("skip-sdk-check") {
 			out.Warnf("Error checking SDK version: %v, skipping...", err)
 		} else {

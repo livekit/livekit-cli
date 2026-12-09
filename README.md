@@ -37,9 +37,13 @@ lk agent create --root . apps/agent
 lk agent deploy --root . apps/agent
 ```
 
-Workspace resolution is the first step toward monorepo deployment support.
-Source uploads, SDK checks, and Dockerfile generation still use the agent
-directory in this version, so shared workspace packages are not yet included.
+SDK checks read the agent's manifest and resolve its dependency from the root
+lockfile for pnpm, npm, Yarn, and uv workspaces. Resolved lockfile versions take
+precedence over version ranges in the manifest. `--skip-sdk-check` bypasses the
+minimum SDK version check when needed.
+
+Source uploads and Dockerfile generation still use the agent directory in this
+version, so shared workspace packages are not yet included.
 The root option applies to source builds; prebuilt image deployments skip it.
 
 # Installation

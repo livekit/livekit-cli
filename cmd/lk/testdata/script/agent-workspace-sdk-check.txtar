@@ -1,0 +1,134 @@
+# Source create and deploy use the member's SDK version in the workspace lock.
+env LK_AGENTS_URL=http://agents.test
+respond POST http://agents.test/twirp/livekit.CloudAgent/GetClientSettings 200 '{"params":[{"name":"available_regions","value":"us-east"},{"name":"node-min-sdk-version","value":"1.6.0"},{"name":"python-min-sdk-version","value":"1.6.0"}]}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/CreateAgent 200 '{"agentId":"CA_new","presignedPostRequest":{"url":"http://uploads.test/bucket","values":{"key":"CA_new/source.tar.gz"}}}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/DeployAgentV2 200 '{"success":true,"presignedReq":{"url":"http://uploads.test/bucket","values":{"key":"CA_new/source.tar.gz"}}}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 '{"agents":[{"agentId":"CA_new","agentName":"support"}]}'
+respond POST http://uploads.test/bucket 204
+respond POST http://agents.test/build 200
+
+exec lk --legacy-auth agent create --region us-east --no-default-attributes repo/apps/agent
+stderr 'Using workspace root'
+! stderr 'skipping'
+exec lk --legacy-auth agent deploy --no-default-attributes repo/apps/agent
+! stderr 'skipping'
+exec lk --legacy-auth agent deploy --no-default-attributes python/apps/agent
+! stderr 'skipping'
+
+# The override is visible in both help and generated reference docs.
+exec lk agent create --help
+stdout '--skip-sdk-check'
+exec lk agent deploy --help
+stdout '--skip-sdk-check'
+exec lk generate-docs agent create
+stdout '--skip-sdk-check.*Skip the minimum agent SDK version check'
+exec lk generate-docs agent deploy
+stdout '--skip-sdk-check.*Skip the minimum agent SDK version check'
+
+-- repo/pnpm-workspace.yaml --
+packages:
+  - apps/*
+-- repo/apps/agent/package.json --
+{"name":"agent","dependencies":{"@livekit/agents":"^1.0.0"}}
+-- repo/apps/agent/Dockerfile --
+FROM node
+-- repo/apps/agent/.dockerignore --
+node_modules
+-- repo/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+importers:
+  .: {}
+  apps/other:
+    dependencies:
+      '@livekit/agents':
+        specifier: ^0.9.0
+        version: 0.9.0
+  apps/agent:
+    dependencies:
+      '@livekit/agents':
+        specifier: ^1.0.0
+        version: 1.6.7(@livekit/rtc-node@0.13.0)
+packages:
+  '@livekit/agents@0.9.0': {}
+  '@livekit/agents@1.6.7':
+    peerDependencies:
+      '@livekit/rtc-node': ^0.13.0
+snapshots:
+  '@livekit/agents@0.9.0': {}
+  '@livekit/agents@1.6.7(@livekit/rtc-node@0.13.0)': {}
+-- python/pyproject.toml --
+[tool.uv.workspace]
+members = ["apps/*"]
+-- python/apps/agent/pyproject.toml --
+[project]
+name = "agent"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["livekit-agents>=1.0"]
+-- python/apps/agent/Dockerfile --
+FROM python:3.11
+-- python/apps/agent/.dockerignore --
+.venv
+-- python/apps/agent/livekit.toml --
+[project]
+subdomain = "one"
+[agent]
+id = "CA_new"
+-- python/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[manifest]
+members = ["agent", "other"]
+
+[[package]]
+name = "agent"
+version = "0.1.0"
+source = { virtual = "apps/agent" }
+dependencies = [
+    { name = "livekit-agents", version = "1.6.7", source = { registry = "https://pypi.org/simple" } },
+]
+
+[package.metadata]
+requires-dist = [{ name = "livekit-agents", specifier = ">=1.0" }]
+
+[[package]]
+name = "livekit-agents"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "livekit-agents"
+version = "1.6.7"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "other"
+version = "0.1.0"
+source = { editable = "apps/other" }
+dependencies = [
+    { name = "livekit-agents", version = "0.9.0", source = { registry = "https://pypi.org/simple" } },
+]
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test

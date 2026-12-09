@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 	"github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
 )
 
 // PackageInfo represents information about a package found in a project
@@ -30,8 +32,9 @@ type VersionCheckResult struct {
 	Error      error
 }
 
-// CheckSDKVersion performs a comprehensive check for livekit-agents packages
-func CheckSDKVersion(dir string, projectType ProjectType, settingsMap map[string]string) error {
+// CheckSDKVersion checks the agent manifest and lockfiles for livekit-agents.
+// A non-nil workspace also checks root lockfiles for the agent member.
+func CheckSDKVersion(dir string, projectType ProjectType, settingsMap map[string]string, workspace *Workspace) error {
 	pythonMinSDKVersion := settingsMap["python-min-sdk-version"]
 	nodeMinSDKVersion := settingsMap["node-min-sdk-version"]
 
@@ -40,7 +43,7 @@ func CheckSDKVersion(dir string, projectType ProjectType, settingsMap map[string
 	}
 
 	// Detect all possible project files
-	projectFiles := detectProjectFiles(dir, projectType)
+	projectFiles := detectProjectFiles(dir, projectType, workspace)
 	if len(projectFiles) == 0 {
 		return fmt.Errorf("unable to locate project files, please use a supported Python or Node.js project structure")
 	}
@@ -48,7 +51,7 @@ func CheckSDKVersion(dir string, projectType ProjectType, settingsMap map[string
 	// Check for packages in all detected files
 	var results []VersionCheckResult
 	for _, file := range projectFiles {
-		result := checkPackageInFile(file, projectType, pythonMinSDKVersion, nodeMinSDKVersion)
+		result := checkPackageInFile(file, projectType, pythonMinSDKVersion, nodeMinSDKVersion, workspace)
 		if result.Error == nil && result.Name != "" {
 			results = append(results, result)
 		}
@@ -69,7 +72,7 @@ func CheckSDKVersion(dir string, projectType ProjectType, settingsMap map[string
 }
 
 // detectProjectFiles finds all relevant project files for the given project type
-func detectProjectFiles(dir string, projectType ProjectType) []string {
+func detectProjectFiles(dir string, projectType ProjectType, workspace *Workspace) []string {
 	var files []string
 
 	switch projectType {
@@ -105,11 +108,26 @@ func detectProjectFiles(dir string, projectType ProjectType) []string {
 		}
 	}
 
+	if workspace != nil && filepath.Clean(dir) != filepath.Clean(workspace.Root) {
+		var lockfiles []string
+		switch projectType {
+		case ProjectTypeNode:
+			lockfiles = []string{"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
+		case ProjectTypePythonPip, ProjectTypePythonUV:
+			lockfiles = []string{"uv.lock"}
+		}
+		for _, filename := range lockfiles {
+			if path := filepath.Join(workspace.Root, filename); fileExists(path) {
+				files = append(files, path)
+			}
+		}
+	}
+
 	return files
 }
 
 // checkPackageInFile checks for the target package in a specific file
-func checkPackageInFile(filePath string, projectType ProjectType, pythonMinVersion, nodeMinVersion string) VersionCheckResult {
+func checkPackageInFile(filePath string, projectType ProjectType, pythonMinVersion, nodeMinVersion string, workspace *Workspace) VersionCheckResult {
 	fileName := filepath.Base(filePath)
 
 	switch {
@@ -126,7 +144,7 @@ func checkPackageInFile(filePath string, projectType ProjectType, pythonMinVersi
 	case fileName == "package.json":
 		return checkPackageJSON(filePath, nodeMinVersion)
 	case strings.Contains(fileName, "lock"):
-		return checkLockFile(filePath, projectType, pythonMinVersion, nodeMinVersion)
+		return checkLockFile(filePath, projectType, pythonMinVersion, nodeMinVersion, workspace)
 	}
 
 	return VersionCheckResult{Error: fmt.Errorf("unsupported file type: %s", fileName)}
@@ -427,20 +445,24 @@ func checkPackageJSON(filePath, minVersion string) VersionCheckResult {
 }
 
 // checkLockFile checks for packages in lock files
-func checkLockFile(filePath string, projectType ProjectType, pythonMinVersion, nodeMinVersion string) VersionCheckResult {
+func checkLockFile(filePath string, projectType ProjectType, pythonMinVersion, nodeMinVersion string, workspace *Workspace) VersionCheckResult {
 	fileName := filepath.Base(filePath)
+	agentRel := "."
+	if workspace != nil && filepath.Clean(filepath.Dir(filePath)) == filepath.Clean(workspace.Root) {
+		agentRel = workspace.AgentRel
+	}
 
 	switch {
 	case strings.Contains(fileName, "package-lock.json"):
-		return checkPackageLockJSON(filePath, nodeMinVersion)
+		return checkPackageLockJSON(filePath, nodeMinVersion, agentRel)
 	case strings.Contains(fileName, "yarn.lock"):
-		return checkYarnLock(filePath, nodeMinVersion)
+		return checkYarnLock(filePath, nodeMinVersion, agentRel)
 	case strings.Contains(fileName, "pnpm-lock.yaml"):
-		return checkPnpmLock(filePath, nodeMinVersion)
+		return checkPnpmLock(filePath, nodeMinVersion, agentRel)
 	case strings.Contains(fileName, "poetry.lock"):
 		return checkPoetryLock(filePath, pythonMinVersion)
 	case strings.Contains(fileName, "uv.lock"):
-		return checkUvLock(filePath, pythonMinVersion)
+		return checkUvLock(filePath, pythonMinVersion, agentRel)
 	case strings.Contains(fileName, "Pipfile.lock"):
 		return checkPipfileLock(filePath, pythonMinVersion)
 	}
@@ -448,100 +470,146 @@ func checkLockFile(filePath string, projectType ProjectType, pythonMinVersion, n
 	return VersionCheckResult{}
 }
 
-// checkPackageLockJSON checks for @livekit/agents in package-lock.json
-func checkPackageLockJSON(filePath, minVersion string) VersionCheckResult {
-	file, err := os.Open(filePath)
-	if err != nil {
-		return VersionCheckResult{Error: err}
+// lockedSDKVersion records the resolved version from a lockfile.
+func lockedSDKVersion(filePath, version, minVersion string, projectType ProjectType) VersionCheckResult {
+	if version == "" {
+		return VersionCheckResult{}
 	}
-	defer file.Close()
-
-	var lockJSON struct {
-		Dependencies map[string]struct {
-			Version string `json:"version"`
-		} `json:"dependencies"`
+	ecosystem := "pypi"
+	if projectType == ProjectTypeNode {
+		ecosystem = "npm"
 	}
-
-	if err := json.NewDecoder(file).Decode(&lockJSON); err != nil {
-		return VersionCheckResult{Error: err}
+	satisfied, err := IsVersionSatisfied(version, minVersion)
+	return VersionCheckResult{
+		PackageInfo: PackageInfo{
+			Name:        getTargetPackageName(projectType),
+			Version:     version,
+			FoundInFile: filePath,
+			ProjectType: projectType,
+			Ecosystem:   ecosystem,
+		},
+		MinVersion: minVersion,
+		Satisfied:  satisfied,
+		Error:      err,
 	}
-
-	if dep, ok := lockJSON.Dependencies["@livekit/agents"]; ok {
-		satisfied, err := IsVersionSatisfied(dep.Version, minVersion)
-		return VersionCheckResult{
-			PackageInfo: PackageInfo{
-				Name:        "@livekit/agents",
-				Version:     dep.Version,
-				FoundInFile: filePath,
-				ProjectType: ProjectTypeNode,
-				Ecosystem:   "npm",
-			},
-			MinVersion: minVersion,
-			Satisfied:  satisfied,
-			Error:      err,
-		}
-	}
-
-	return VersionCheckResult{}
 }
 
-// checkYarnLock checks for @livekit/agents in yarn.lock
-func checkYarnLock(filePath, minVersion string) VersionCheckResult {
+// checkPackageLockJSON supports npm lockfile v1 dependencies and v2/v3 packages.
+func checkPackageLockJSON(filePath, minVersion, agentRel string) VersionCheckResult {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return VersionCheckResult{Error: err}
 	}
-
-	// Yarn lock format: "@livekit/agents@^1.0.0":
-	pattern := regexp.MustCompile(`(?m)^"@livekit/agents@[^"]*":\s*\n\s*version\s+"([^"]+)"`)
-	matches := pattern.FindStringSubmatch(string(content))
-	if matches != nil {
-		version := matches[1]
-		satisfied, err := IsVersionSatisfied(version, minVersion)
-		return VersionCheckResult{
-			PackageInfo: PackageInfo{
-				Name:        "@livekit/agents",
-				Version:     version,
-				FoundInFile: filePath,
-				ProjectType: ProjectTypeNode,
-				Ecosystem:   "npm",
-			},
-			MinVersion: minVersion,
-			Satisfied:  satisfied,
-			Error:      err,
+	var lock struct {
+		Dependencies map[string]struct{ Version string }
+		Packages     map[string]struct {
+			Version              string
+			Dependencies         map[string]string
+			DevDependencies      map[string]string
+			OptionalDependencies map[string]string
+			PeerDependencies     map[string]string
 		}
 	}
-
+	if err := json.Unmarshal(content, &lock); err != nil {
+		return VersionCheckResult{Error: err}
+	}
+	if agentRel != "." {
+		member := lock.Packages[agentRel]
+		if member.Dependencies["@livekit/agents"] == "" && member.DevDependencies["@livekit/agents"] == "" &&
+			member.OptionalDependencies["@livekit/agents"] == "" && member.PeerDependencies["@livekit/agents"] == "" {
+			return VersionCheckResult{}
+		}
+	}
+	// Node resolves a member's nested installation before hoisted dependencies.
+	for dir := agentRel; ; dir = path.Dir(dir) {
+		if pkg, ok := lock.Packages[path.Join(dir, "node_modules/@livekit/agents")]; ok {
+			return lockedSDKVersion(filePath, pkg.Version, minVersion, ProjectTypeNode)
+		}
+		if dir == "." {
+			break
+		}
+	}
+	if agentRel == "." {
+		return lockedSDKVersion(filePath, lock.Dependencies["@livekit/agents"].Version, minVersion, ProjectTypeNode)
+	}
 	return VersionCheckResult{}
 }
 
-// checkPnpmLock checks for @livekit/agents in pnpm-lock.yaml
-func checkPnpmLock(filePath, minVersion string) VersionCheckResult {
+// checkYarnLock supports Classic and Berry lockfiles, including grouped selectors.
+func checkYarnLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return VersionCheckResult{Error: err}
 	}
-
-	// Look for @livekit/agents in the lock file
-	pattern := regexp.MustCompile(`(?m)^\s*"@livekit/agents@[^"]*":\s*\n\s*version:\s*([^\n]+)`)
-	matches := pattern.FindStringSubmatch(string(content))
-	if matches != nil {
-		version := strings.TrimSpace(matches[1])
-		satisfied, err := IsVersionSatisfied(version, minVersion)
-		return VersionCheckResult{
-			PackageInfo: PackageInfo{
-				Name:        "@livekit/agents",
-				Version:     version,
-				FoundInFile: filePath,
-				ProjectType: ProjectTypeNode,
-				Ecosystem:   "npm",
-			},
-			MinVersion: minVersion,
-			Satisfied:  satisfied,
-			Error:      err,
+	selector := ""
+	if agentRel != "." {
+		member := checkPackageJSON(filepath.Join(filepath.Dir(filePath), filepath.FromSlash(agentRel), "package.json"), minVersion)
+		if member.Name == "" {
+			return VersionCheckResult{}
+		}
+		selector = member.Version
+	}
+	// Classic uses `version "..."`; Berry uses `version: ...`.
+	blocks := regexp.MustCompile(`(?m)^([^ \t#\n][^\n]*):\r?\n((?:[ \t]+[^\n]*\r?\n|\r?\n)*)`)
+	versionPattern := regexp.MustCompile(`(?m)^\s+version(?::\s*|\s+)["']?([^"'\s]+)`)
+	for _, block := range blocks.FindAllStringSubmatch(string(content)+"\n", -1) {
+		for _, key := range strings.Split(strings.Trim(block[1], "\""), ", ") {
+			key = strings.Trim(key, "\"")
+			if !strings.HasPrefix(key, "@livekit/agents@") {
+				continue
+			}
+			rangeSpec := strings.TrimPrefix(key, "@livekit/agents@")
+			if selector != "" && rangeSpec != selector && rangeSpec != "npm:"+selector {
+				continue
+			}
+			if version := versionPattern.FindStringSubmatch(block[2]); version != nil {
+				return lockedSDKVersion(filePath, version[1], minVersion, ProjectTypeNode)
+			}
 		}
 	}
+	return VersionCheckResult{}
+}
 
+// checkPnpmLock reads the member importer, rather than an arbitrary package entry.
+func checkPnpmLock(filePath, minVersion, agentRel string) VersionCheckResult {
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return VersionCheckResult{Error: err}
+	}
+	type importer struct {
+		Dependencies         map[string]yaml.Node `yaml:"dependencies"`
+		DevDependencies      map[string]yaml.Node `yaml:"devDependencies"`
+		OptionalDependencies map[string]yaml.Node `yaml:"optionalDependencies"`
+	}
+	var lock struct {
+		importer  `yaml:",inline"`
+		Importers map[string]importer `yaml:"importers"`
+	}
+	if err := yaml.Unmarshal(content, &lock); err != nil {
+		return VersionCheckResult{Error: err}
+	}
+	member := lock.importer
+	if lock.Importers != nil || agentRel != "." {
+		member = lock.Importers[agentRel]
+	}
+	for _, deps := range []map[string]yaml.Node{member.Dependencies, member.DevDependencies, member.OptionalDependencies} {
+		dep, ok := deps["@livekit/agents"]
+		if !ok {
+			continue
+		}
+		version := dep.Value // Older pnpm lockfiles store a scalar version.
+		if dep.Kind == yaml.MappingNode {
+			var resolved struct {
+				Version string `yaml:"version"`
+			}
+			if err := dep.Decode(&resolved); err != nil {
+				return VersionCheckResult{Error: err}
+			}
+			version = resolved.Version
+		}
+		version, _, _ = strings.Cut(version, "(") // pnpm v6/v9 peer dependency suffixes
+		return lockedSDKVersion(filePath, version, minVersion, ProjectTypeNode)
+	}
 	return VersionCheckResult{}
 }
 
@@ -575,36 +643,57 @@ func checkPoetryLock(filePath, minVersion string) VersionCheckResult {
 	return VersionCheckResult{}
 }
 
-// checkUvLock checks for livekit-agents in uv.lock
-func checkUvLock(filePath, minVersion string) VersionCheckResult {
+// checkUvLock resolves the SDK through the workspace member's dependency entry.
+func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return VersionCheckResult{Error: err}
 	}
-
-	// Look for the [[package]] block with livekit-agents. uv.lock shares
-	// poetry.lock's TOML layout (name then version on separate lines), so the
-	// resolved version lives in the block, not on a `livekit-agents = "..."` line.
-	pattern := regexp.MustCompile(`(?s)\[\[package\]\]\s*\nname\s*=\s*"livekit-agents"\s*\nversion\s*=\s*"([^"]+)"`)
-	matches := pattern.FindStringSubmatch(string(content))
-	if matches != nil {
-		version := matches[1]
-		satisfied, err := IsVersionSatisfied(version, minVersion)
-		return VersionCheckResult{
-			PackageInfo: PackageInfo{
-				Name:        "livekit-agents",
-				Version:     version,
-				FoundInFile: filePath,
-				ProjectType: ProjectTypePythonUV,
-				Ecosystem:   "pypi",
-			},
-			MinVersion: minVersion,
-			Satisfied:  satisfied,
-			Error:      err,
+	var lock struct {
+		Packages []struct {
+			Name    string `toml:"name"`
+			Version string `toml:"version"`
+			Source  struct {
+				Editable string `toml:"editable"`
+				Virtual  string `toml:"virtual"`
+			} `toml:"source"`
+			Dependencies []struct {
+				Name    string `toml:"name"`
+				Version string `toml:"version"`
+			} `toml:"dependencies"`
+		} `toml:"package"`
+	}
+	if err := toml.Unmarshal(content, &lock); err != nil {
+		return VersionCheckResult{Error: err}
+	}
+	resolved := ""
+	if agentRel != "." {
+		found := false
+		for _, member := range lock.Packages {
+			if member.Source.Editable != agentRel && member.Source.Virtual != agentRel {
+				continue
+			}
+			for _, dep := range member.Dependencies {
+				if dep.Name == "livekit-agents" {
+					found = true
+					resolved = dep.Version
+				}
+			}
+		}
+		if !found {
+			return VersionCheckResult{}
 		}
 	}
-
-	return VersionCheckResult{}
+	version := ""
+	for _, pkg := range lock.Packages {
+		if pkg.Name == "livekit-agents" && (resolved == "" || pkg.Version == resolved) {
+			if version != "" && version != pkg.Version {
+				return VersionCheckResult{Error: fmt.Errorf("multiple livekit-agents versions in %s", filePath)}
+			}
+			version = pkg.Version
+		}
+	}
+	return lockedSDKVersion(filePath, version, minVersion, ProjectTypePythonUV)
 }
 
 // checkPipfileLock checks for livekit-agents in Pipfile.lock
