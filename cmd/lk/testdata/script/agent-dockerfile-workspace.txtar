@@ -1,0 +1,64 @@
+env LK_AGENTS_URL=http://agents.test
+respond POST http://agents.test/twirp/livekit.CloudAgent/GetClientSettings 200 '{"params":[{"name":"available_regions","value":"us-east"}]}'
+
+# Generate artifacts in the member folder while using the workspace as context.
+exec lk --legacy-auth agent dockerfile pnpm/apps/agent
+stderr 'Using workspace root \[.*pnpm\] for agent \[apps/agent\]'
+exists pnpm/apps/agent/Dockerfile
+exists pnpm/apps/agent/.dockerignore
+! exists pnpm/Dockerfile
+exec cat pnpm/apps/agent/Dockerfile
+stdout 'pnpm install --frozen-lockfile --filter .@repo/agent[.][.][.].'
+stdout 'pnpm deploy --filter .@repo/agent. --prod --legacy /out'
+stdout 'COPY \["packages/shared/package.json","packages/shared/"\]'
+exec cat pnpm/apps/agent/.dockerignore
+stdout '^[*][*]/node_modules$'
+
+# Existing artifacts are preserved without --overwrite.
+cp custom pnpm/apps/agent/Dockerfile
+exec lk --legacy-auth agent dockerfile pnpm/apps/agent
+cmp pnpm/apps/agent/Dockerfile custom
+exec lk --legacy-auth agent dockerfile --overwrite --root pnpm pnpm/apps/agent
+exec cat pnpm/apps/agent/Dockerfile
+stdout 'pnpm install --frozen-lockfile'
+
+# uv members do not need a local uv.lock or [tool.uv] section.
+exec lk --legacy-auth agent dockerfile uv/apps/agent
+exec cat uv/apps/agent/Dockerfile
+stdout 'uv sync --frozen --no-dev --package .voice-agent.'
+stdout '^WORKDIR "/app/apps/agent"$'
+stdout '"src/worker.py", "start"\]'
+! stdout '"agent.py", "start"\]'
+exec cat uv/apps/agent/.dockerignore
+stdout '^[*][*]/[.]venv$'
+
+-- pnpm/package.json --
+{"private":true}
+-- pnpm/pnpm-workspace.yaml --
+packages: [apps/*, packages/*]
+-- pnpm/apps/agent/package.json --
+{"name":"@repo/agent"}
+-- pnpm/packages/shared/package.json --
+{"name":"@repo/shared"}
+-- uv/pyproject.toml --
+[tool.uv.workspace]
+members = ["apps/*", "packages/*"]
+-- uv/apps/agent/pyproject.toml --
+[project]
+name = "voice-agent"
+-- uv/apps/agent/src/worker.py --
+print("hello")
+-- uv/packages/shared/agent.py --
+# A sibling entrypoint must never be selected.
+-- uv/agent.py --
+# A root entrypoint must never be selected.
+-- custom --
+FROM custom-image
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone

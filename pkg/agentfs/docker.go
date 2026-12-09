@@ -62,8 +62,20 @@ func HasDockerIgnore(dir string) (bool, error) {
 	return false, nil
 }
 
-func CreateDockerIgnoreFile(dir string, projectType ProjectType) error {
-	dockerIgnoreContent, err := embedfs.ReadFile(path.Join("examples", string(projectType)+".dockerignore"))
+func CreateDockerIgnoreFile(dir string, projectType ProjectType, workspaces ...*Workspace) error {
+	workspace, err := dockerWorkspace(dir, workspaces)
+	if err != nil {
+		return err
+	}
+	example := string(projectType)
+	if workspace != nil && workspace.AgentRel != "." {
+		if projectType.IsNode() {
+			example = "node.pnpm-workspace"
+		} else if projectType.IsPython() {
+			example = "python.uv-workspace"
+		}
+	}
+	dockerIgnoreContent, err := embedfs.ReadFile(path.Join("examples", example+".dockerignore"))
 	if err != nil {
 		return err
 	}
@@ -73,8 +85,8 @@ func CreateDockerIgnoreFile(dir string, projectType ProjectType) error {
 	return nil
 }
 
-func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool) error {
-	dockerfileContent, dockerIgnoreContent, err := GenerateDockerArtifacts(dir, projectType, settingsMap, skipPrompts)
+func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspace ...*Workspace) error {
+	dockerfileContent, dockerIgnoreContent, err := GenerateDockerArtifacts(dir, projectType, settingsMap, skipPrompts, workspace...)
 	if err != nil {
 		return err
 	}
@@ -92,10 +104,19 @@ func CreateDockerfile(dir string, projectType ProjectType, settingsMap map[strin
 
 // GenerateDockerArtifacts returns the Dockerfile and .dockerignore contents for the
 // provided project type without writing them to disk. The Dockerfile content may be
-// templated/validated (e.g., Python entrypoint).
-func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool) ([]byte, []byte, error) {
+// templated/validated (e.g., Python entrypoint). An optional resolved workspace
+// overrides detection; pass nil explicitly to generate for a standalone project.
+func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap map[string]string, skipPrompts bool, workspaces ...*Workspace) ([]byte, []byte, error) {
 	if len(settingsMap) == 0 {
 		return nil, nil, fmt.Errorf("unable to fetch client settings from server, please try again later")
+	}
+
+	workspace, err := dockerWorkspace(dir, workspaces)
+	if err != nil {
+		return nil, nil, err
+	}
+	if workspace != nil && workspace.AgentRel != "." {
+		return generateWorkspaceDockerArtifacts(dir, projectType, skipPrompts, workspace)
 	}
 
 	// NOTE: embed.FS uses unix-style path separators on all platforms, so cannot use filepath.Join here.
@@ -121,15 +142,23 @@ func GenerateDockerArtifacts(dir string, projectType ProjectType, settingsMap ma
 }
 
 func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreContent []byte, projectType ProjectType, skipPrompts bool) ([]byte, error) {
+	entrypoint, err := findEntrypoint(dir, dockerignoreContent, projectType, skipPrompts)
+	if err != nil {
+		return nil, err
+	}
+	return renderDockerfile(dockerfileContent, map[string]string{"ProgramMain": entrypoint})
+}
+
+func findEntrypoint(dir string, dockerignoreContent []byte, projectType ProjectType, skipPrompts bool) (string, error) {
 	// Build matcher from the Dockerignore content so we don't consider ignored files
 	reader := bytes.NewReader(dockerignoreContent)
 	patterns, err := ignorefile.ReadAll(reader)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	matcher, err := patternmatcher.New(patterns)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	var fileList []string
@@ -161,7 +190,7 @@ func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreConten
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("error walking directory %s: %w", dir, err)
+		return "", fmt.Errorf("error walking directory %s: %w", dir, err)
 	}
 
 	// Prioritize common entrypoint filenames at the top of the list
@@ -206,18 +235,27 @@ func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreConten
 			),
 		)
 		if err := form.Run(); err != nil {
-			return nil, err
+			return "", err
 		}
 		newEntrypoint = selected
 	}
 
 	util.Statusf("Using entrypoint file [%s]", util.Accented(newEntrypoint))
 
-	tpl := template.Must(template.New("Dockerfile").Parse(string(dockerfileContent)))
-	buf := &bytes.Buffer{}
-	tpl.Execute(buf, map[string]string{
-		"ProgramMain": newEntrypoint,
-	})
+	return newEntrypoint, nil
+}
 
+func renderDockerfile(content []byte, data any) ([]byte, error) {
+	tpl, err := template.New("Dockerfile").Funcs(template.FuncMap{
+		"json":  dockerJSON,
+		"shell": shellQuote,
+	}).Parse(string(content))
+	if err != nil {
+		return nil, err
+	}
+	buf := &bytes.Buffer{}
+	if err := tpl.Execute(buf, data); err != nil {
+		return nil, err
+	}
 	return buf.Bytes(), nil
 }

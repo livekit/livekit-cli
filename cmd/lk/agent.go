@@ -338,6 +338,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Before: createAgentClient,
 					Action: generateAgentDockerfile,
 					Flags: []cli.Flag{
+						agentRootFlag,
 						&cli.BoolFlag{
 							Name:     "overwrite",
 							Usage:    "Overwrite existing Dockerfile and .dockerignore files.",
@@ -810,7 +811,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 	out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
 
-	if err := requireDockerfile(ctx, cmd, workingDir, projectType, settingsMap); err != nil {
+	if err := requireDockerfile(ctx, cmd, workingDir, projectType, settingsMap, workspace); err != nil {
 		return err
 	}
 
@@ -2146,7 +2147,7 @@ func requireSecrets(_ context.Context, cmd *cli.Command, required, lazy bool) ([
 	return secretsSlice, nil
 }
 
-func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string, projectType agentfs.ProjectType, settingsMap map[string]string) error {
+func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string, projectType agentfs.ProjectType, settingsMap map[string]string, workspace *agentfs.Workspace) error {
 	dockerfileExists, err := agentfs.HasDockerfile(workingDir)
 	if err != nil {
 		return err
@@ -2163,7 +2164,7 @@ func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string,
 			"Creating Dockerfile...",
 			ctx,
 			func(ctx context.Context) error {
-				return agentfs.CreateDockerfile(workingDir, projectType, settingsMap, SkipPrompts(cmd))
+				return agentfs.CreateDockerfile(workingDir, projectType, settingsMap, SkipPrompts(cmd), workspace)
 			},
 		); err != nil {
 			return err
@@ -2175,7 +2176,7 @@ func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string,
 
 	if !dockerIgnoreExists {
 		out.Status("Creating .dockerignore...")
-		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType); err != nil {
+		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType, workspace); err != nil {
 			return err
 		}
 		out.Statusf("Created [%s]", util.Accented(".dockerignore"))
@@ -2350,6 +2351,10 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
+		return err
+	}
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
 	if err != nil {
 		return noAgentError()
@@ -2378,7 +2383,7 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	// Generate contents without writing
-	dockerfileContent, dockerignoreContent, err := agentfs.GenerateDockerArtifacts(workingDir, projectType, settingsMap, SkipPrompts(cmd))
+	dockerfileContent, dockerignoreContent, err := agentfs.GenerateDockerArtifacts(workingDir, projectType, settingsMap, SkipPrompts(cmd), workspace)
 	if err != nil {
 		return err
 	}

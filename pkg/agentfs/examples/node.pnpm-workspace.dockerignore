@@ -1,0 +1,11 @@
+# Patterns apply at every depth in the workspace build context.
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.env
+**/.env.*
+**/*.log
+**/.DS_Store
+**/livekit.toml
+.git

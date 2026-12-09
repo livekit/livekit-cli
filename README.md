@@ -45,8 +45,31 @@ minimum SDK version check when needed.
 Source uploads include the workspace root, including shared packages. The agent's
 Dockerfile is served as `Dockerfile` at the archive root, replacing any root
 Dockerfile in the upload. Files on disk are unchanged. Write the Dockerfile's
-`COPY` paths relative to the workspace root; automatic workspace Dockerfile
-generation is not yet supported.
+`COPY` paths relative to the workspace root.
+
+For pnpm and uv members, `lk agent dockerfile apps/agent` generates a Dockerfile
+and `.dockerignore` in the agent folder. `lk agent create` generates them when
+missing. Both use the detected workspace root; `dockerfile` also accepts `--root`.
+The member must declare its package name in `package.json` or `pyproject.toml`.
+Node builds install the selected package and its dependencies from the frozen
+lockfile, build them in dependency order, and export a production package with
+`pnpm deploy`. The root's `packageManager` selects pnpm 9 or later (default: 10).
+uv builds sync only the selected member and its dependencies, then run its
+entrypoint from the agent folder without syncing again. Entrypoint selection
+only considers files inside that folder. npm, Yarn, and custom workspace layouts
+still require a Dockerfile written for the root build context.
+
+To test a generated Dockerfile locally, run from the workspace root:
+
+```shell
+lk agent dockerfile apps/agent
+docker build -f apps/agent/Dockerfile .
+```
+
+The generated ignore rules exclude dependencies and build outputs at every depth.
+If you add Docker-specific ignore rules for a local build, place them next to the
+Dockerfile as `Dockerfile.dockerignore`; Docker uses the root `.dockerignore`
+otherwise. Preserve Python package README and license files needed by build backends.
 
 Ignore rules use the agent's `Dockerfile.dockerignore`, then its `.dockerignore`,
 then the root's `.dockerignore`, choosing the first file that exists. Patterns
