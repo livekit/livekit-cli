@@ -669,16 +669,23 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 		return VersionCheckResult{Error: err}
 	}
 	version := ""
+	var lowestVersion *semver.Version
 	visited := make(map[int]bool)
 	selectedExtras := make(map[int]map[string]bool)
 	var visit func(int, []string) error
 	visit = func(index int, extras []string) error {
 		pkg := lock.Packages[index]
 		if pkg.Name == "livekit-agents" {
-			if version != "" && version != pkg.Version {
-				return fmt.Errorf("multiple livekit-agents versions in %s", filePath)
+			parsed, err := semver.NewVersion(normalizeVersion(pkg.Version))
+			if err != nil {
+				return fmt.Errorf("invalid version format: %s", pkg.Version)
 			}
-			version = pkg.Version
+			// Universal locks can resolve different SDK versions per platform.
+			// Check the lowest reachable version so every branch meets the minimum.
+			if lowestVersion == nil || parsed.LessThan(lowestVersion) {
+				lowestVersion = parsed
+				version = pkg.Version
+			}
 			return nil
 		}
 		var dependencies []dependency

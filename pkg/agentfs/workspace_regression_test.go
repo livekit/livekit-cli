@@ -268,3 +268,51 @@ version = "0.1.0"
 		})
 	}
 }
+
+func TestUvLockPlatformSpecificExtras(t *testing.T) {
+	for _, extraVersion := range []string{"1.6.6", "1.7.0", "1.5.0"} {
+		t.Run(extraVersion, func(t *testing.T) {
+			root := writeWorkspaceFiles(t, map[string]string{
+				"apps/agent/pyproject.toml": "[project]\nname = \"agent\"\nversion = \"0.1.0\"\ndependencies = [\"wrapper[voice]\"]\n",
+				"uv.lock": `
+[[package]]
+name = "agent"
+source = { editable = "apps/agent" }
+dependencies = [{name = "wrapper", extra = ["voice"]}]
+[[package]]
+name = "wrapper"
+dependencies = [{name = "livekit-agents", version = "1.6.7", marker = "sys_platform == 'linux'"}]
+[package.optional-dependencies]
+voice = [{name = "livekit-agents", version = "` + extraVersion + `", marker = "sys_platform != 'linux'"}]
+unused = [{name = "livekit-agents", version = "0.1.0"}]
+[[package]]
+name = "livekit-agents"
+version = "1.6.7"
+[[package]]
+name = "livekit-agents"
+version = "` + extraVersion + `"
+[[package]]
+name = "livekit-agents"
+version = "0.1.0"
+`,
+			})
+			result := checkUvLock(filepath.Join(root, "uv.lock"), "1.6.0", "apps/agent")
+			require.NoError(t, result.Error)
+			expectedVersion := "1.6.7"
+			if extraVersion != "1.7.0" {
+				expectedVersion = extraVersion
+			}
+			require.Equal(t, expectedVersion, result.Version)
+			require.Equal(t, extraVersion != "1.5.0", result.Satisfied)
+			err := CheckSDKVersion(filepath.Join(root, "apps/agent"), ProjectTypePythonUV, map[string]string{
+				"python-min-sdk-version": "1.6.0",
+				"node-min-sdk-version":   "1.6.0",
+			}, &Workspace{Root: root, AgentRel: "apps/agent"})
+			if extraVersion == "1.5.0" {
+				require.ErrorContains(t, err, "version 1.5.0 is too old")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
