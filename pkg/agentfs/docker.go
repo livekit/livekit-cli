@@ -147,6 +147,10 @@ func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreConten
 }
 
 func findEntrypoint(dir string, dockerignoreContent []byte, projectType ProjectType, skipPrompts bool) (string, error) {
+	return findEntrypointInContext(dir, dockerignoreContent, projectType, skipPrompts, ".")
+}
+
+func findEntrypointInContext(dir string, dockerignoreContent []byte, projectType ProjectType, skipPrompts bool, agentRel string) (string, error) {
 	// Build matcher from the Dockerignore content so we don't consider ignored files
 	reader := bytes.NewReader(dockerignoreContent)
 	patterns, err := ignorefile.ReadAll(reader)
@@ -159,20 +163,18 @@ func findEntrypoint(dir string, dockerignoreContent []byte, projectType ProjectT
 	}
 
 	var fileList []string
-	if err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	if err := filepath.WalkDir(dir, func(filename string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		// The container's working directory is dir, and the patterns of the
-		// .dockerignore are relative to it, so the path is too: one that
-		// kept dir, as in "apps/agent/src/agent.py" for a run from the
-		// repository root, names no file in the image.
-		path, err = filepath.Rel(dir, path)
+		// Commands use paths relative to the member working directory;
+		// ignore patterns use paths relative to the build context root.
+		relativePath, err := filepath.Rel(dir, filename)
 		if err != nil {
 			return err
 		}
-		path = filepath.ToSlash(path)
-		if ignored, err := matcher.MatchesOrParentMatches(path); ignored {
+		relativePath = filepath.ToSlash(relativePath)
+		if ignored, err := matcher.MatchesOrParentMatches(path.Join(agentRel, relativePath)); ignored {
 			return nil
 		} else if err != nil {
 			return err
@@ -183,7 +185,7 @@ func findEntrypoint(dir string, dockerignoreContent []byte, projectType ProjectT
 			if strings.HasPrefix(d.Name(), "__") && d.Name() != "__main__.py" {
 				return nil
 			}
-			fileList = append(fileList, path)
+			fileList = append(fileList, relativePath)
 		}
 		return nil
 	}); err != nil {

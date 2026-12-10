@@ -39,6 +39,24 @@ stdout '"src/worker.py", "start"\]'
 exec cat uv/apps/agent/.dockerignore
 stdout '^[*][*]/[.]venv$'
 
+# A custom Dockerfile permits ignore-only generation at npm and Yarn roots.
+exec lk --legacy-auth agent dockerfile --root npm npm
+cmp npm/Dockerfile custom
+exists npm/.dockerignore
+exec lk --legacy-auth agent dockerfile --root yarn yarn
+cmp yarn/Dockerfile custom
+exists yarn/.dockerignore
+
+-- npm/package.json --
+{"name":"npm-agent","workspaces":["packages/*"]}
+-- npm/Dockerfile --
+FROM custom-image
+-- yarn/package.json --
+{"name":"yarn-agent","workspaces":["packages/*"],"packageManager":"yarn@4.0.0"}
+-- yarn/yarn.lock --
+# yarn lockfile
+-- yarn/Dockerfile --
+FROM custom-image
 -- pnpm/package.json --
 {"private":true}
 -- pnpm/pnpm-workspace.yaml --

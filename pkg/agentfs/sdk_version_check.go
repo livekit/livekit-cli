@@ -652,15 +652,17 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	}
 	type dependency struct {
 		Name    string            `toml:"name"`
+		Extra   []string          `toml:"extra"`
 		Version string            `toml:"version"`
 		Source  map[string]string `toml:"source"`
 	}
 	var lock struct {
 		Packages []struct {
-			Name         string            `toml:"name"`
-			Version      string            `toml:"version"`
-			Source       map[string]string `toml:"source"`
-			Dependencies []dependency      `toml:"dependencies"`
+			Name                 string                  `toml:"name"`
+			Version              string                  `toml:"version"`
+			Source               map[string]string       `toml:"source"`
+			Dependencies         []dependency            `toml:"dependencies"`
+			OptionalDependencies map[string][]dependency `toml:"optional-dependencies"`
 		} `toml:"package"`
 	}
 	if err := toml.Unmarshal(content, &lock); err != nil {
@@ -668,12 +670,9 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	}
 	version := ""
 	visited := make(map[int]bool)
-	var visit func(int) error
-	visit = func(index int) error {
-		if visited[index] {
-			return nil
-		}
-		visited[index] = true
+	selectedExtras := make(map[int]map[string]bool)
+	var visit func(int, []string) error
+	visit = func(index int, extras []string) error {
 		pkg := lock.Packages[index]
 		if pkg.Name == "livekit-agents" {
 			if version != "" && version != pkg.Version {
@@ -682,7 +681,21 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 			version = pkg.Version
 			return nil
 		}
-		for _, dep := range pkg.Dependencies {
+		var dependencies []dependency
+		if !visited[index] {
+			visited[index] = true
+			dependencies = append(dependencies, pkg.Dependencies...)
+		}
+		if selectedExtras[index] == nil {
+			selectedExtras[index] = make(map[string]bool)
+		}
+		for _, extra := range extras {
+			if !selectedExtras[index][extra] {
+				selectedExtras[index][extra] = true
+				dependencies = append(dependencies, pkg.OptionalDependencies[extra]...)
+			}
+		}
+		for _, dep := range dependencies {
 			match := -1
 			for i, candidate := range lock.Packages {
 				if candidate.Name != dep.Name || (dep.Version != "" && candidate.Version != dep.Version) || (len(dep.Source) > 0 && !maps.Equal(dep.Source, candidate.Source)) {
@@ -694,7 +707,7 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 				match = i
 			}
 			if match >= 0 {
-				if err := visit(match); err != nil {
+				if err := visit(match, dep.Extra); err != nil {
 					return err
 				}
 			}
@@ -705,7 +718,7 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	for i, pkg := range lock.Packages {
 		if pkg.Source["editable"] == agentRel || pkg.Source["virtual"] == agentRel {
 			found = true
-			if err := visit(i); err != nil {
+			if err := visit(i, nil); err != nil {
 				return VersionCheckResult{Error: err}
 			}
 		}
@@ -714,7 +727,7 @@ func checkUvLock(filePath, minVersion, agentRel string) VersionCheckResult {
 	if !found && agentRel == "." {
 		for i, pkg := range lock.Packages {
 			if pkg.Name == "livekit-agents" {
-				if err := visit(i); err != nil {
+				if err := visit(i, nil); err != nil {
 					return VersionCheckResult{Error: err}
 				}
 			}

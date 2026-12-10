@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 )
 
@@ -138,10 +139,23 @@ func (f *sourceFile) Stat() (fs.FileInfo, error) {
 type workspaceRootFS string
 
 func (root workspaceRootFS) Open(name string) (fs.File, error) {
-	if !fs.ValidPath(name) {
+	local, err := filepath.Localize(name)
+	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
-	file, err := os.OpenInRoot(string(root), name)
+	file, err := os.OpenInRoot(string(root), local)
+	if err != nil {
+		// OpenInRoot rejects absolute symlinks, even within the context. Resolve
+		// them to a local path, then confine the actual open against further escapes.
+		resolvedRoot, rootErr := filepath.EvalSymlinks(string(root))
+		resolved, resolveErr := filepath.EvalSymlinks(filepath.Join(string(root), local))
+		if rootErr == nil && resolveErr == nil {
+			relative, relErr := filepath.Rel(resolvedRoot, resolved)
+			if relErr == nil && filepath.IsLocal(relative) {
+				file, err = os.OpenInRoot(resolvedRoot, relative)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

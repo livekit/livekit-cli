@@ -119,7 +119,7 @@ func generateWorkspaceDockerArtifacts(dir string, projectType ProjectType, skipP
 	}
 	if projectType.IsPython() {
 		// Selection is scoped to the member, even though the Docker build uses the root.
-		data.ProgramMain, err = findEntrypoint(dir, ignore, ProjectTypePythonUV, skipPrompts)
+		data.ProgramMain, err = findEntrypointInContext(dir, ignore, ProjectTypePythonUV, skipPrompts, workspace.AgentRel)
 		if err != nil {
 			return nil, nil, err
 		}

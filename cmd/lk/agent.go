@@ -2407,6 +2407,14 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
+	if !writeDockerfile {
+		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType, workspace); err != nil {
+			return err
+		}
+		out.Statusf("Wrote new %s", util.Accented(".dockerignore"))
+		return nil
+	}
+
 	// Generate contents without writing
 	dockerfileContent, dockerignoreContent, err := agentfs.GenerateDockerArtifacts(workingDir, projectType, settingsMap, SkipPrompts(cmd), workspace)
 	if err != nil {

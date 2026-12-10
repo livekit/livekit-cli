@@ -17,6 +17,7 @@ package agentfs
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -182,12 +183,88 @@ func TestWorkspaceBraceGlobs(t *testing.T) {
 }
 
 func TestWorkspaceSourceAllowsInternalSymlinks(t *testing.T) {
-	root := writeWorkspaceFiles(t, map[string]string{"shared/Dockerfile": "FROM node"})
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "apps/agent"), 0755))
-	require.NoError(t, os.Symlink("../../shared/Dockerfile", filepath.Join(root, "apps/agent/Dockerfile")))
-	source, err := WorkspaceSource(&Workspace{Root: root, AgentRel: "apps/agent"})
+	for _, absolute := range []bool{false, true} {
+		for _, name := range []string{"Dockerfile", ".dockerignore", "Dockerfile.dockerignore"} {
+			t.Run(fmt.Sprintf("%s/absolute=%t", name, absolute), func(t *testing.T) {
+				root := writeWorkspaceFiles(t, map[string]string{"shared/" + name: "shared contents", "apps/agent/Dockerfile": "FROM node"})
+				target := "../../shared/" + name
+				if absolute {
+					target = filepath.Join(root, "shared", name)
+				}
+				link := filepath.Join(root, "apps/agent", name)
+				require.NoError(t, os.RemoveAll(link))
+				require.NoError(t, os.Symlink(target, link))
+				source, err := WorkspaceSource(&Workspace{Root: root, AgentRel: "apps/agent"})
+				require.NoError(t, err)
+				overlay := name
+				if name == "Dockerfile.dockerignore" {
+					overlay = ".dockerignore"
+				}
+				contents, err := fs.ReadFile(source, overlay)
+				require.NoError(t, err)
+				require.Equal(t, "shared contents", string(contents))
+			})
+		}
+	}
+}
+
+func TestWorkspaceEntrypointUsesRootIgnorePaths(t *testing.T) {
+	root := writeWorkspaceFiles(t, map[string]string{
+		"pyproject.toml":            "[tool.uv.workspace]\nmembers = ['apps/*']",
+		"apps/agent/pyproject.toml": "[project]\nname = 'agent'",
+		"apps/agent/main.py":        "print('excluded')",
+		"apps/agent/src/worker.py":  "print('included')",
+		".dockerignore":             "apps/agent/main.py\n",
+	})
+	dir := filepath.Join(root, "apps/agent")
+	ws, err := ResolveWorkspace(dir, root)
 	require.NoError(t, err)
-	contents, err := fs.ReadFile(source, "Dockerfile")
+	docker, _, err := GenerateDockerArtifacts(dir, ProjectTypePythonUV, map[string]string{"any": "value"}, true, ws)
 	require.NoError(t, err)
-	require.Equal(t, "FROM node", string(contents))
+	require.Contains(t, string(docker), `"src/worker.py", "start"`)
+	require.NotContains(t, string(docker), `"main.py", "start"`)
+}
+
+func TestUvLockSelectedExtras(t *testing.T) {
+	for _, extra := range []string{"", "voice"} {
+		t.Run("extra="+extra, func(t *testing.T) {
+			selection := ""
+			if extra != "" {
+				selection = `, extra = ["` + extra + `"]`
+			}
+			root := writeWorkspaceFiles(t, map[string]string{"uv.lock": `
+[[package]]
+name = "agent"
+source = { editable = "apps/agent" }
+dependencies = [{name = "common"}, {name = "wrapper"}]
+[[package]]
+name = "wrapper"
+dependencies = [{name = "common"` + selection + `}]
+[[package]]
+name = "common"
+[package.optional-dependencies]
+voice = [{name = "bridge", extra = ["sdk"]}]
+unused = [{name = "livekit-agents", version = "0.1.0"}]
+[[package]]
+name = "bridge"
+dependencies = [{name = "common", extra = ["voice"]}]
+[package.optional-dependencies]
+sdk = [{name = "livekit-agents", version = "1.6.7"}]
+[[package]]
+name = "livekit-agents"
+version = "1.6.7"
+[[package]]
+name = "livekit-agents"
+version = "0.1.0"
+`})
+			result := checkUvLock(filepath.Join(root, "uv.lock"), "1.6.0", "apps/agent")
+			require.NoError(t, result.Error)
+			if extra == "voice" {
+				require.Equal(t, "1.6.7", result.Version)
+				require.True(t, result.Satisfied)
+			} else {
+				require.Empty(t, result.Version)
+			}
+		})
+	}
 }
