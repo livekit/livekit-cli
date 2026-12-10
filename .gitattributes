@@ -19,3 +19,9 @@ cmd/lk/testdata/vrt/*.txt text eol=lf
 # The same holds for the testscript scripts: their expected stdout and stderr
 # are compared byte for byte against lk's LF output.
 cmd/lk/testdata/script/*.txtar text eol=lf
+
+# Workspace Docker templates and goldens must agree across native builds and
+# Linux cross-builds running against a Windows checkout.
+pkg/agentfs/examples/*-workspace.* text eol=lf
+pkg/agentfs/testdata/docker-workspaces/**/Dockerfile text eol=lf
+pkg/agentfs/testdata/docker-workspaces/**/.dockerignore text eol=lf

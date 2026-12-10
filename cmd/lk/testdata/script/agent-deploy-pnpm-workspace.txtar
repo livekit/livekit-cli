@@ -1,0 +1,70 @@
+# Upload the workspace from a member folder, using its Dockerfile and ignore rules.
+cd repo/apps/agent
+capture-next-agent-upload ../../../deploy.tar.gz
+exec lk --legacy-auth agent deploy --root ../.. --no-default-attributes
+stderr '^Using workspace root \[.*repo\] for agent \[apps/agent\]$'
+stderr 'Replacing workspace root Dockerfile in upload with agent Dockerfile'
+exec tar -tzf ../../../deploy.tar.gz
+stdout '^Dockerfile$'
+stdout '^packages/shared/value.txt$'
+! stdout 'node_modules|[.]venv|livekit[.]toml|root-only.txt'
+# Agent-specific ignore rules override the root and the agent .dockerignore.
+stdout '^keep.txt$'
+exec tar -xOzf ../../../deploy.tar.gz Dockerfile
+cmp stdout Dockerfile
+! exists ../../livekit.toml
+
+-- repo/pnpm-workspace.yaml --
+packages: [apps/*, packages/*]
+-- repo/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+importers:
+  apps/agent:
+    dependencies:
+      '@livekit/agents':
+        specifier: ^1.0.0
+        version: 1.0.5
+-- repo/apps/agent/package.json --
+{"name":"agent","dependencies":{"@livekit/agents":"^1.0.0"}}
+-- repo/packages/shared/package.json --
+{"name":"shared"}
+-- repo/Dockerfile --
+FROM wrong-root-image
+-- repo/.dockerignore --
+packages/shared
+keep.txt
+-- repo/apps/agent/Dockerfile --
+FROM scratch
+COPY packages/shared /shared
+-- repo/apps/agent/Dockerfile.dockerignore --
+**/node_modules
+**/.venv
+root-only.txt
+-- repo/apps/agent/.dockerignore --
+packages/shared
+keep.txt
+-- repo/apps/agent/livekit.toml --
+[project]
+subdomain = "one"
+[agent]
+id = "CA_new"
+-- repo/packages/shared/value.txt --
+shared workspace value
+-- repo/node_modules/pkg/index.js --
+ignored
+-- repo/apps/agent/node_modules/pkg/index.js --
+ignored
+-- repo/apps/agent/.venv/lib/pkg.py --
+ignored
+-- repo/root-only.txt --
+ignored
+-- repo/keep.txt --
+included
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone

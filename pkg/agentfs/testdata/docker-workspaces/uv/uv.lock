@@ -1,0 +1,18 @@
+version = 1
+requires-python = ">=3.13"
+
+[[package]]
+name = "livekit-agents"
+version = "1.9.1"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "workspace-agent"
+version = "0.1.0"
+source = { virtual = "apps/agent" }
+dependencies = [{ name = "livekit-agents" }, { name = "workspace-shared" }]
+
+[[package]]
+name = "workspace-shared"
+version = "0.1.0"
+source = { editable = "packages/shared" }

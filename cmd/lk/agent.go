@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"os"
@@ -251,10 +252,14 @@ var (
 		Usage: "Pre-built image from an OCI tar `FILE` (e.g. ./image.tar). No Docker daemon required. lk agent deploy ignores --deployment with this flag.",
 	}
 
+	agentRootFlag = &cli.StringFlag{
+		Name:  "root",
+		Usage: "Use `DIR` as the source build context (relative to the current directory). Defaults to the agent folder.",
+	}
+
 	skipSDKCheckFlag = &cli.BoolFlag{
-		Name:     "skip-sdk-check",
-		Required: false,
-		Hidden:   true,
+		Name:  "skip-sdk-check",
+		Usage: "Skip the minimum agent SDK version check",
 	}
 
 	AgentCommands = []*cli.Command{
@@ -303,8 +308,14 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					DisableSliceFlagSeparator: true,
 				},
 				{
-					Name:   "create",
-					Usage:  "Create and deploy a new agent on LiveKit Cloud",
+					Name:  "create",
+					Usage: "Create and deploy a new agent from a folder or workspace member",
+					Description: `Create an agent on LiveKit Cloud and save livekit.toml in the agent folder.
+SDK checks automatically detect pnpm, npm, Yarn, and uv workspace lockfiles.
+Source builds upload only the agent folder by default. Pass --root DIR to include
+shared packages; DIR is relative to the current directory and must contain the
+agent folder. With --root, missing build artifacts are generated for pnpm and uv.
+npm, Yarn, and custom layouts need a Dockerfile written for the root build context.`,
 					Action: createAgent,
 					Before: createAgentClient,
 					Flags: []cli.Flag{
@@ -315,6 +326,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						regionFlag,
 						ignoredDeploymentFlag,
 						skipSDKCheckFlag,
+						agentRootFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
 						attributeFlag,
@@ -327,11 +339,17 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					ArgsUsage:                 "[working-dir]",
 				},
 				{
-					Name:   "dockerfile",
-					Usage:  "Generate Dockerfile and .dockerignore for your project",
+					Name:  "dockerfile",
+					Usage: "Generate Dockerfile and .dockerignore for an agent folder or workspace member",
+					Description: `Write build artifacts in the agent folder, using that folder as the build context
+by default. Pass --root DIR for pnpm or uv workspace builds of the selected member
+and its dependencies. DIR is relative to the current directory and must contain
+the agent folder. Use the same --root on create and deploy.
+npm, Yarn, and custom layouts need a Dockerfile written for the root build context.`,
 					Before: createAgentClient,
 					Action: generateAgentDockerfile,
 					Flags: []cli.Flag{
+						agentRootFlag,
 						&cli.BoolFlag{
 							Name:     "overwrite",
 							Usage:    "Overwrite existing Dockerfile and .dockerignore files.",
@@ -352,8 +370,14 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					ArgsUsage: "[working-dir]",
 				},
 				{
-					Name:   "deploy",
-					Usage:  "Deploy a new version of the agent",
+					Name:  "deploy",
+					Usage: "Deploy a new version from an agent folder or workspace member",
+					Description: `Read livekit.toml from the agent folder and deploy a new version to LiveKit Cloud.
+SDK checks automatically detect pnpm, npm, Yarn, and uv workspace lockfiles.
+Source builds upload only the agent folder by default. Pass --root DIR to upload
+a root build context with the agent Dockerfile; its COPY paths must match that
+root. DIR is relative to the current directory and must contain the agent folder.
+Prebuilt image deployments skip workspace detection.`,
 					Before: createAgentClient,
 					Action: deployAgent,
 					Flags: []cli.Flag{
@@ -368,6 +392,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						deploymentFlag,
 						ignoreEmptySecretsFlag,
 						skipSDKCheckFlag,
+						agentRootFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
 					},
@@ -792,17 +817,26 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		return renderAgentDone(cmd, agentID, "created")
 	}
 
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
+		return err
+	}
+
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
 	if err != nil {
 		return noAgentError()
 	}
 	out.Statusf("Detected agent language [%s]", util.Accented(string(projectType)))
 
-	if err := requireDockerfile(ctx, cmd, workingDir, projectType, settingsMap); err != nil {
+	if err := requireDockerfile(ctx, cmd, workingDir, projectType, settingsMap, workspace); err != nil {
 		return err
 	}
 
-	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap); err != nil {
+	sdkWorkspace, err := agentfs.ResolveWorkspace(workingDir, cmd.String("root"))
+	if err != nil {
+		return err
+	}
+	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap, sdkWorkspace); err != nil {
 		if cmd.Bool("skip-sdk-check") {
 			out.Warnf("Error checking SDK version: %v, skipping...", err)
 		} else {
@@ -820,7 +854,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	regions := []string{region}
 
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
-	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
+	source, err := prepareAgentSource(workspace)
+	if err != nil {
+		return err
+	}
+	resp, err := agentsClient.CreateAgent(buildContext, source, secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
 		// For a signed-in user, CreateAgent can fail after it created the agent.
 		// Save its ID then, as the --image path does once it registers the
@@ -1014,6 +1052,11 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		return renderAgentDone(cmd, agentId, "deployed")
 	}
 
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
+		return err
+	}
+
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
 	if err != nil {
 		return noAgentError()
@@ -1025,7 +1068,11 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap); err != nil {
+	sdkWorkspace, err := agentfs.ResolveWorkspace(workingDir, cmd.String("root"))
+	if err != nil {
+		return err
+	}
+	if err := agentfs.CheckSDKVersion(workingDir, projectType, settingsMap, sdkWorkspace); err != nil {
 		if cmd.Bool("skip-sdk-check") {
 			out.Warnf("Error checking SDK version: %v, skipping...", err)
 		} else {
@@ -1040,7 +1087,11 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
-	if err := agentsClient.DeployAgentV2(buildContext, agentId, os.DirFS(workingDir), secrets, attrs, agentDeployment, excludeFiles, os.Stderr); err != nil {
+	source, err := prepareAgentSource(workspace)
+	if err != nil {
+		return err
+	}
+	if err := agentsClient.DeployAgentV2(buildContext, agentId, source, secrets, attrs, agentDeployment, excludeFiles, os.Stderr); err != nil {
 		if errors.Is(err, context.Canceled) {
 			// The client disconnected (Ctrl-C). Deploys are durable — the build runs to
 			// completion and deploys on the server regardless, so this is not a failure.
@@ -2121,7 +2172,7 @@ func requireSecrets(_ context.Context, cmd *cli.Command, required, lazy bool) ([
 	return secretsSlice, nil
 }
 
-func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string, projectType agentfs.ProjectType, settingsMap map[string]string) error {
+func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string, projectType agentfs.ProjectType, settingsMap map[string]string, workspace *agentfs.Workspace) error {
 	dockerfileExists, err := agentfs.HasDockerfile(workingDir)
 	if err != nil {
 		return err
@@ -2138,7 +2189,7 @@ func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string,
 			"Creating Dockerfile...",
 			ctx,
 			func(ctx context.Context) error {
-				return agentfs.CreateDockerfile(workingDir, projectType, settingsMap, SkipPrompts(cmd))
+				return agentfs.CreateDockerfile(workingDir, projectType, settingsMap, SkipPrompts(cmd), workspace)
 			},
 		); err != nil {
 			return err
@@ -2150,7 +2201,7 @@ func requireDockerfile(ctx context.Context, cmd *cli.Command, workingDir string,
 
 	if !dockerIgnoreExists {
 		out.Status("Creating .dockerignore...")
-		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType); err != nil {
+		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType, workspace); err != nil {
 			return err
 		}
 		out.Statusf("Created [%s]", util.Accented(".dockerignore"))
@@ -2325,6 +2376,10 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	workspace, err := resolveAgentWorkspace(cmd)
+	if err != nil {
+		return err
+	}
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
 	if err != nil {
 		return noAgentError()
@@ -2352,8 +2407,16 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
+	if !writeDockerfile {
+		if err := agentfs.CreateDockerIgnoreFile(workingDir, projectType, workspace); err != nil {
+			return err
+		}
+		out.Statusf("Wrote new %s", util.Accented(".dockerignore"))
+		return nil
+	}
+
 	// Generate contents without writing
-	dockerfileContent, dockerignoreContent, err := agentfs.GenerateDockerArtifacts(workingDir, projectType, settingsMap, SkipPrompts(cmd))
+	dockerfileContent, dockerignoreContent, err := agentfs.GenerateDockerArtifacts(workingDir, projectType, settingsMap, SkipPrompts(cmd), workspace)
 	if err != nil {
 		return err
 	}
@@ -2374,4 +2437,38 @@ func generateAgentDockerfile(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	return nil
+}
+
+// resolveAgentWorkspace leaves workingDir unchanged so livekit.toml stays in the agent directory.
+func resolveAgentWorkspace(cmd *cli.Command) (*agentfs.Workspace, error) {
+	if cmd.String("root") == "" {
+		return nil, nil
+	}
+	workspace, err := agentfs.ResolveWorkspace(workingDir, cmd.String("root"))
+	if err != nil {
+		return nil, err
+	}
+	if workspace != nil {
+		out.Statusf("Using workspace root [%s] for agent [%s]", util.Accented(workspace.Root), util.Accented(workspace.AgentRel))
+	}
+	return workspace, nil
+}
+
+// prepareAgentSource prepares the same build context for API key and user auth uploads.
+func prepareAgentSource(workspace *agentfs.Workspace) (fs.FS, error) {
+	if workspace == nil {
+		return os.DirFS(workingDir), nil
+	}
+	source, err := agentfs.WorkspaceSource(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("prepare workspace source: %w", err)
+	}
+	if workspace.AgentRel != "." {
+		if _, err := os.Stat(filepath.Join(workspace.Root, "Dockerfile")); err == nil {
+			out.Status("Replacing workspace root Dockerfile in upload with agent Dockerfile")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return source, nil
 }
