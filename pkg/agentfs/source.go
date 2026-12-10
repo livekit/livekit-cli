@@ -141,5 +141,38 @@ func (root workspaceRootFS) Open(name string) (fs.File, error) {
 	if !fs.ValidPath(name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
-	return os.OpenInRoot(string(root), name)
+	file, err := os.OpenInRoot(string(root), name)
+	if err != nil {
+		return nil, err
+	}
+	return &workspaceRootFile{File: file, root: root, name: name}, nil
+}
+
+type workspaceRootFile struct {
+	*os.File
+	root workspaceRootFS
+	name string
+}
+
+func (f *workspaceRootFile) ReadDir(n int) ([]fs.DirEntry, error) {
+	entries, err := f.File.ReadDir(n)
+	for i, entry := range entries {
+		if entry.IsDir() {
+			entries[i] = workspaceDirectoryEntry{DirEntry: entry, root: f.root, name: path.Join(f.name, entry.Name())}
+		}
+	}
+	return entries, err
+}
+
+type workspaceDirectoryEntry struct {
+	fs.DirEntry
+	root workspaceRootFS
+	name string
+}
+
+func (e workspaceDirectoryEntry) Info() (fs.FileInfo, error) {
+	// Windows directory listings can cache stale sizes and modification times.
+	// Use the same confined, handle-based stat as Open().Stat() so both views
+	// of a directory agree. Leave symlink entries' metadata unchanged.
+	return fs.Stat(e.root, e.name)
 }

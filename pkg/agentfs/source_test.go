@@ -24,11 +24,36 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
 )
+
+func TestWorkspaceDirectoryEntryInfo(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "nested")
+	require.NoError(t, os.Mkdir(dir, 0755))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	// Model Windows returning cached directory metadata from ReadDir.
+	entry := workspaceDirectoryEntry{
+		DirEntry: fs.FileInfoToDirEntry(info),
+		root:     workspaceRootFS(root),
+		name:     "nested",
+	}
+	modified := info.ModTime().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(dir, modified, modified))
+	got, err := entry.Info()
+	require.NoError(t, err)
+	want, err := fs.Stat(workspaceRootFS(root), "nested")
+	require.NoError(t, err)
+	require.NotEqual(t, info.ModTime(), want.ModTime())
+	require.Equal(t, want.ModTime(), got.ModTime())
+	require.Equal(t, want.Size(), got.Size())
+	require.Equal(t, want.Mode(), got.Mode())
+}
 
 func TestWorkspaceSource(t *testing.T) {
 	for _, tt := range []struct {
