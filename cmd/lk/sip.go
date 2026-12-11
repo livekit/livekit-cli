@@ -430,6 +430,7 @@ var (
 						},
 					},
 				},
+				sipCallCommand,
 			},
 		},
 	}
