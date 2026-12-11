@@ -39,7 +39,7 @@ var sipCallCommand = &cli.Command{
 			Usage:     "Get or download the PCAP of a SIP call",
 			UsageText: "lk sip call pcap SIP_CALL_ID [-o FILE|DIR]",
 			Description: "Prints a URL, valid for 15 minutes, that downloads the PCAP of a SIP call: a packet capture of the call's " +
-				"SIP signaling and audio packets, which Wireshark and tcpdump read. The URL needs no credentials, so treat it as a secret. " +
+				"SIP signaling and of the headers of its audio packets, without the audio, which Wireshark and tcpdump read. The URL needs no credentials, so treat it as a secret. " +
 				"--json prints the API's response instead.\n\n" +
 				"-o also downloads the PCAP and prints where it saved it: to a file, replaced if it exists, " +
 				"or into a directory, as SIP_CALL_ID.pcap, numbered (SIP_CALL_ID-1.pcap, ...) rather than replacing a file already there. " +
