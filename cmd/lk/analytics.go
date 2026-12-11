@@ -651,7 +651,7 @@ type sessionRecordingOptions struct {
 	public.RecordingURLOptions
 	// Output is where -o downloads the recording to: a file, replaced if it
 	// exists, or a directory to save under the default name in, which never
-	// replaces a file; see recordingDestination. Empty downloads nothing.
+	// replaces a file; see downloadDestination. Empty downloads nothing.
 	Output string
 }
 
@@ -697,11 +697,11 @@ func fetchSessionRecording(ctx context.Context, client *public.Client, projectID
 		return render.RecordingURL(out, asJSON, *res)
 	}
 
-	path, replace, err := recordingDestination(sessionID, opts)
+	path, replace, err := downloadDestination(opts.Output, defaultRecordingFile(sessionID, opts.Recording))
 	if err != nil {
 		return err
 	}
-	path, n, err := saveRecording(ctx, *res.Url, path, replace)
+	path, n, err := saveDownload(ctx, *res.Url, path, replace, public.DownloadRecording)
 	if err != nil {
 		return err
 	}
@@ -711,12 +711,6 @@ func fetchSessionRecording(ctx context.Context, client *public.Client, projectID
 		File:      path,
 		Bytes:     n,
 	})
-}
-
-// recordingDestination is where a download saves, and whether it replaces a
-// file already there; see downloadDestination.
-func recordingDestination(sessionID string, opts sessionRecordingOptions) (path string, replace bool, err error) {
-	return downloadDestination(opts.Output, defaultRecordingFile(sessionID, opts.Recording))
 }
 
 // downloadDestination is where a download that -o output asks for saves, and
@@ -748,11 +742,6 @@ func defaultRecordingFile(sessionID, recording string) string {
 	}
 	name := strings.NewReplacer("/", "_", `\`, "_").Replace(sessionID)
 	return name + "-" + recording + ext
-}
-
-// saveRecording downloads a signed recording URL to path; see saveDownload.
-func saveRecording(ctx context.Context, signedURL, path string, replace bool) (string, int64, error) {
-	return saveDownload(ctx, signedURL, path, replace, public.DownloadRecording)
 }
 
 // saveDownload downloads a signed URL to path with download, and returns the
@@ -796,8 +785,8 @@ func saveDownload(ctx context.Context, signedURL, path string, replace bool,
 	return path, n, nil
 }
 
-// maxRecordingNameTries bounds how many numbered names claimFreeName tries.
-const maxRecordingNameTries = 1000
+// maxDownloadNameTries bounds how many numbered names claimFreeName tries.
+const maxDownloadNameTries = 1000
 
 // claimFreeName creates an empty file at path, or else at the first of
 // path-1.ext, path-2.ext and so on that doesn't exist, and returns its name.
@@ -805,7 +794,7 @@ const maxRecordingNameTries = 1000
 func claimFreeName(path string) (string, error) {
 	ext := filepath.Ext(path)
 	stem := strings.TrimSuffix(path, ext)
-	for i := 0; i < maxRecordingNameTries; i++ {
+	for i := 0; i < maxDownloadNameTries; i++ {
 		name := path
 		if i > 0 {
 			name = fmt.Sprintf("%s-%d%s", stem, i, ext)
@@ -818,7 +807,7 @@ func claimFreeName(path string) (string, error) {
 			return "", err
 		}
 	}
-	return "", fmt.Errorf("%s and %d numbered names after it already exist; pass -o FILE to save elsewhere", path, maxRecordingNameTries-1)
+	return "", fmt.Errorf("%s and %d numbered names after it already exist; pass -o FILE to save elsewhere", path, maxDownloadNameTries-1)
 }
 
 // sessionRecordingError explains why a session has nothing to download, and
