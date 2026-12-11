@@ -253,8 +253,7 @@ func TestDownloadRecordingRefused(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, err := DownloadRecording(context.Background(), srv.URL+"/rec", &buf)
-	require.ErrorContains(t, err, "HTTP 403")
-	require.ErrorContains(t, err, "Request has expired")
+	require.EqualError(t, err, "download recording: unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again")
 	assert.Empty(t, buf.String())
 }
 
@@ -299,8 +298,9 @@ func TestDownloadRecordingSendsNoCredentials(t *testing.T) {
 
 // TestDownloadRecordingErrorsHideSignature checks a failed download's error
 // names where it went wrong without the signed URL's path or query string, whether the
-// store couldn't be reached, before or after a redirect, or echoed the
-// signature in its error page.
+// store couldn't be reached, before or after a redirect, redirected to a
+// Location that doesn't parse, or repeated the signature or the path in its
+// error page.
 func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 	const sig = "0123456789abcdef0123456789abcdef"
 	unreachable := httptest.NewServer(http.NotFoundHandler())
@@ -316,6 +316,29 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 		_, _ = w.Write([]byte(`<Error><Code>SignatureDoesNotMatch</Code><SignatureProvided>` + sig + `</SignatureProvided></Error>`))
 	}))
 	t.Cleanup(echo.Close)
+	// net/http quotes a Location that doesn't parse in the cause of its error.
+	badLocation := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/rec/"+sig+"/%zz?X-Amz-Signature="+sig)
+		w.WriteHeader(http.StatusFound)
+	}))
+	t.Cleanup(badLocation.Close)
+	// A second signed URL, whose store repeats that URL's own signature.
+	const secondSig = "fedcba9876543210fedcba9876543210"
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<Error>SignatureDoesNotMatch " + r.URL.String() + "</Error>"))
+	}))
+	t.Cleanup(second.Close)
+	toSecond := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, second.URL+"/rec/"+secondSig+"?X-Amz-Signature="+secondSig, http.StatusFound)
+	}))
+	t.Cleanup(toSecond.Close)
+	echoEncoded := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<Error>" + r.URL.Path + "?" + r.URL.RawQuery + "</Error>"))
+	}))
+	t.Cleanup(echoEncoded.Close)
+	const refused = "unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again"
 
 	tests := []struct {
 		name    string
@@ -323,8 +346,11 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 		wantErr string
 	}{
 		{name: "unreachable", url: unreachableURL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
+		{name: "a Location that doesn't parse", url: badLocation.URL + "/rec?X-Amz-Signature=" + sig, wantErr: badLocation.URL + `": the request failed`},
+		{name: "another signed URL's signature echoed", url: toSecond.URL + "/rec?X-Amz-Signature=" + sig, wantErr: refused},
+		{name: "path and encoded signature echoed", url: echoEncoded.URL + "/rec/" + sig + "?X-Amz-Signature=" + sig + "%2F" + sig, wantErr: refused},
 		{name: "unreachable after a redirect", url: redirect.URL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
-		{name: "signature echoed", url: echo.URL + "/rec?X-Amz-Signature=" + sig, wantErr: "SignatureDoesNotMatch"},
+		{name: "signature echoed", url: echo.URL + "/rec?X-Amz-Signature=" + sig, wantErr: refused},
 		{name: "malformed", url: "http://[::1/rec?X-Amz-Signature=" + sig, wantErr: "download recording"},
 	}
 	for _, tt := range tests {
@@ -333,6 +359,7 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 			assert.NotContains(t, err.Error(), sig)
+			assert.NotContains(t, err.Error(), secondSig)
 			assert.NotContains(t, err.Error(), "X-Amz-Signature")
 			assert.NotContains(t, err.Error(), "/rec", "a signed URL's path can hold its secret too")
 		})

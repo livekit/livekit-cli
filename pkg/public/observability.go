@@ -19,10 +19,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -445,7 +447,8 @@ var signedURLClient = &http.Client{
 // GetSessionRecordingURL into w and returns the bytes written. The URL carries
 // its own authorization, so the request sends no credentials: never the user's
 // session token, and no cookie, even across a redirect. Its errors never hold
-// the URL's path or query string, where the signature is. Chat history is stored
+// the URL's path or query string, where the signature is, and never quote the
+// store's answer, which can repeat either. Chat history is stored
 // gzip-encoded; a gzip body is decompressed whether or not the HTTP transport
 // already did it, so w always gets the plain file.
 func DownloadRecording(ctx context.Context, signedURL string, w io.Writer) (int64, error) {
@@ -456,12 +459,7 @@ func DownloadRecording(ctx context.Context, signedURL string, w io.Writer) (int6
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		msg := redactSignature(strings.TrimSpace(string(snippet)), signedURL)
-		if msg == "" {
-			msg = http.StatusText(resp.StatusCode)
-		}
-		return 0, fmt.Errorf("download recording: unexpected response (HTTP %d): %s", resp.StatusCode, msg)
+		return 0, signedURLStatusError("recording", resp.StatusCode)
 	}
 
 	br := bufio.NewReader(resp.Body)
@@ -498,9 +496,31 @@ func getSignedURL(ctx context.Context, what, signedURL string) (*http.Response, 
 	return resp, nil
 }
 
+// signedURLStatusError is the error for a signed URL that answered status and
+// not 200. It names the status and never quotes the answer's body: a store
+// can repeat the URL it was asked for there, or name another signed URL, and
+// either holds a secret.
+func signedURLStatusError(what string, status int) error {
+	switch status {
+	case http.StatusForbidden, http.StatusNotFound:
+		// A store answers an expired URL like one it never issued.
+		return fmt.Errorf("download %s: unexpected response (HTTP %d): %s; the URL may have expired, so run the command again",
+			what, status, http.StatusText(status))
+	default:
+		return fmt.Errorf("download %s: unexpected response (HTTP %d): %s", what, status, http.StatusText(status))
+	}
+}
+
+// errSignedURLRequest stands in for the cause of a failed request to a signed
+// URL when the cause's text could hold a URL.
+var errSignedURLRequest = errors.New("the request failed")
+
 // hostOnlyURLError cuts the URL that a *url.Error names down to its scheme
 // and host, so a secret in the path or the query string can't reach a
-// terminal or a log through an error message. Other errors pass through.
+// terminal or a log through an error message. It keeps the cause only when
+// urlFreeCause knows its text holds no URL: net/http quotes a redirect's
+// whole Location in the cause when the Location doesn't parse. Other errors
+// pass through.
 func hostOnlyURLError(err error) error {
 	var uerr *url.Error
 	if errors.As(err, &uerr) {
@@ -509,24 +529,34 @@ func hostOnlyURLError(err error) error {
 			host = u.Scheme + "://" + u.Host
 		}
 		uerr.URL = host
+		if !urlFreeCause(uerr.Err) {
+			uerr.Err = errSignedURLRequest
+		}
 	}
 	return err
 }
 
-// redactSignature hides the long query values of signedURL, such as its
-// signature and credential, wherever they appear in msg: an object store's
-// error page can echo the signature it was given.
-func redactSignature(msg, signedURL string) string {
-	u, err := url.Parse(signedURL)
-	if err != nil {
-		return msg
+// urlFreeCause reports whether err is a kind of request failure whose text
+// names at most a host: a canceled or timed out request, a connection or DNS
+// failure, a certificate the client doesn't trust, or a connection that
+// closed early.
+func urlFreeCause(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
 	}
-	for _, values := range u.Query() {
-		for _, v := range values {
-			if len(v) >= 16 {
-				msg = strings.ReplaceAll(msg, v, "[redacted]")
-			}
-		}
+	var (
+		opErr   *net.OpError
+		dnsErr  *net.DNSError
+		certErr *tls.CertificateVerificationError
+		nested  *url.Error
+		netErr  net.Error
+	)
+	switch {
+	case errors.As(err, &nested):
+		return false
+	case errors.As(err, &opErr), errors.As(err, &dnsErr), errors.As(err, &certErr):
+		return true
 	}
-	return msg
+	return errors.As(err, &netErr) && netErr.Timeout()
 }

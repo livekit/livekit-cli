@@ -920,7 +920,7 @@ func TestFetchSessionRecordingDownloadFails(t *testing.T) {
 
 	opts := sessionRecordingOptions{RecordingURLOptions: public.RecordingURLOptions{Recording: "audio"}, Output: "RM_1-audio.ogg"}
 	err = fetchSessionRecording(context.Background(), client, "p1", "RM_1", opts, false)
-	require.ErrorContains(t, err, "Request has expired")
+	require.EqualError(t, err, "download recording: unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again")
 
 	got, err := os.ReadFile("RM_1-audio.ogg")
 	require.NoError(t, err)
@@ -932,7 +932,7 @@ func TestFetchSessionRecordingDownloadFails(t *testing.T) {
 	// Under the default name, the numbered name it claimed is let go.
 	opts.Output = "."
 	err = fetchSessionRecording(context.Background(), client, "p1", "RM_1", opts, false)
-	require.ErrorContains(t, err, "Request has expired")
+	require.EqualError(t, err, "download recording: unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again")
 	entries, err = os.ReadDir(".")
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)

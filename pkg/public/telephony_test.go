@@ -391,6 +391,12 @@ func TestDownloadSIPCallPcapErrorsHideURL(t *testing.T) {
 		http.Redirect(w, r, unreachableURL+"/p/"+secret+"/o/SCL_1.pcap", http.StatusFound)
 	}))
 	t.Cleanup(redirect.Close)
+	// net/http quotes a Location that doesn't parse in the cause of its error.
+	badLocation := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/p/"+secret+"/o/%zz")
+		w.WriteHeader(http.StatusFound)
+	}))
+	t.Cleanup(badLocation.Close)
 	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
@@ -403,6 +409,7 @@ func TestDownloadSIPCallPcapErrorsHideURL(t *testing.T) {
 	}{
 		{name: "unreachable", url: unreachableURL + "/p/" + secret + "/o/SCL_1.pcap?sig=" + secret, wantErr: unreachableURL},
 		{name: "unreachable after a redirect", url: redirect.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: unreachableURL},
+		{name: "a Location that doesn't parse", url: badLocation.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: badLocation.URL + `": the request failed`},
 		{name: "refused, with the path echoed", url: echo.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 404): Not Found; the URL may have expired, so run the command again"},
 		{name: "another status", url: busy.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 503): Service Unavailable"},
 		{name: "malformed", url: "http://[::1/p/" + secret, wantErr: "[redacted]"},

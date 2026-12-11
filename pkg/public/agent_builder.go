@@ -240,16 +240,12 @@ func DownloadAgentBuilderAgentCode(ctx context.Context, signedURL string) (zip [
 		return nil, "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", signedURLStatusError("agent code", resp.StatusCode)
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAgentBuilderAgentCode+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("download agent code: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		err := responseError(resp.StatusCode, body)
-		if apiErr, ok := err.(*APIError); ok {
-			apiErr.Message = redactSignature(apiErr.Message, signedURL)
-		}
-		return nil, "", err
 	}
 	if len(body) > maxAgentBuilderAgentCode {
 		return nil, "", fmt.Errorf("download agent code: the zip is larger than %d MiB", maxAgentBuilderAgentCode>>20)

@@ -429,14 +429,8 @@ func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int6
 	}
 	defer resp.Body.Close()
 
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusForbidden, http.StatusNotFound:
-		// The store answers an expired URL like one it never issued.
-		return 0, fmt.Errorf("download PCAP: unexpected response (HTTP %d): %s; the URL may have expired, so run the command again",
-			resp.StatusCode, http.StatusText(resp.StatusCode))
-	default:
-		return 0, fmt.Errorf("download PCAP: unexpected response (HTTP %d): %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+	if resp.StatusCode != http.StatusOK {
+		return 0, signedURLStatusError("PCAP", resp.StatusCode)
 	}
 	n, err := io.Copy(w, resp.Body)
 	if err != nil {
