@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -713,19 +714,25 @@ func fetchSessionRecording(ctx context.Context, client *public.Client, projectID
 }
 
 // recordingDestination is where a download saves, and whether it replaces a
-// file already there. A file -o names is replaced, as asked; the default
-// name, in a directory -o names, never is: saveRecording numbers it instead.
+// file already there; see downloadDestination.
 func recordingDestination(sessionID string, opts sessionRecordingOptions) (path string, replace bool, err error) {
-	name := defaultRecordingFile(sessionID, opts.Recording)
-	if strings.HasSuffix(opts.Output, string(filepath.Separator)) || strings.HasSuffix(opts.Output, "/") {
-		return filepath.Join(opts.Output, name), false, nil
+	return downloadDestination(opts.Output, defaultRecordingFile(sessionID, opts.Recording))
+}
+
+// downloadDestination is where a download that -o output asks for saves, and
+// whether it replaces a file already there. A file -o names is replaced, as
+// asked; the default name, in a directory -o names, never is: saveDownload
+// numbers it instead.
+func downloadDestination(output, name string) (path string, replace bool, err error) {
+	if strings.HasSuffix(output, string(filepath.Separator)) || strings.HasSuffix(output, "/") {
+		return filepath.Join(output, name), false, nil
 	}
-	info, err := os.Stat(opts.Output)
+	info, err := os.Stat(output)
 	switch {
 	case err == nil && info.IsDir():
-		return filepath.Join(opts.Output, name), false, nil
+		return filepath.Join(output, name), false, nil
 	case err == nil || errors.Is(err, os.ErrNotExist):
-		return opts.Output, true, nil
+		return output, true, nil
 	default:
 		return "", false, err
 	}
@@ -743,15 +750,22 @@ func defaultRecordingFile(sessionID, recording string) string {
 	return name + "-" + recording + ext
 }
 
-// saveRecording downloads a signed recording URL to path and returns the path
-// it saved to. Unless replace is set it never replaces a file: when path is
-// taken it saves to the first free path-1.ext, path-2.ext and so on, claiming
-// the name before downloading so a concurrent run can't take it too. It
-// writes a hidden temporary file beside the destination (readable only by the
-// user, like the recording it holds) and renames it into place once the
+// saveRecording downloads a signed recording URL to path; see saveDownload.
+func saveRecording(ctx context.Context, signedURL, path string, replace bool) (string, int64, error) {
+	return saveDownload(ctx, signedURL, path, replace, public.DownloadRecording)
+}
+
+// saveDownload downloads a signed URL to path with download, and returns the
+// path it saved to. Unless replace is set it never replaces a file: when path
+// is taken it saves to the first free path-1.ext, path-2.ext and so on,
+// claiming the name before downloading so a concurrent run can't take it too.
+// It writes a hidden temporary file beside the destination (readable only by
+// the user, like the data it holds) and renames it into place once the
 // download completes, so a failed download leaves no partial file, no claimed
 // name, and an existing file intact.
-func saveRecording(ctx context.Context, signedURL, path string, replace bool) (string, int64, error) {
+func saveDownload(ctx context.Context, signedURL, path string, replace bool,
+	download func(ctx context.Context, signedURL string, w io.Writer) (int64, error),
+) (string, int64, error) {
 	if !replace {
 		var err error
 		if path, err = claimFreeName(path); err != nil {
@@ -765,7 +779,7 @@ func saveRecording(ctx context.Context, signedURL, path string, replace bool) (s
 		}
 		return "", 0, err
 	}
-	n, err := public.DownloadRecording(ctx, signedURL, tmp)
+	n, err := download(ctx, signedURL, tmp)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
