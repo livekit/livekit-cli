@@ -1,4 +1,4 @@
-// Copyright 2023-2024 LiveKit, Inc.
+// Copyright 2026 LiveKit, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -36,6 +36,7 @@ func TestSIPCallPcapCommand(t *testing.T) {
 	require.NotNil(t, sipCmd)
 	callCmd := findCommandByName(sipCmd.Commands, "call")
 	require.NotNil(t, callCmd)
+	assert.Equal(t, true, callCmd.Metadata[userAuthOnlyKey])
 	pcapCmd := findCommandByName(callCmd.Commands, "pcap")
 	require.NotNil(t, pcapCmd, "'sip call pcap' command must exist")
 	require.NotNil(t, pcapCmd.Action)
@@ -145,7 +146,7 @@ func TestFetchSIPCallPcap(t *testing.T) {
 		wantFile string
 	}{
 		{name: "into -o ., under the default name", output: ".", wantFile: "SCL_1.pcap"},
-		{name: "to -o", output: "out/call.pcap", wantFile: "out/call.pcap"},
+		{name: "to -o", output: filepath.Join("out", "call.pcap"), wantFile: filepath.Join("out", "call.pcap")},
 		{name: "into a directory -o names, under the default name", output: "out", wantFile: filepath.Join("out", "SCL_1.pcap")},
 		{name: "into -o ending in a separator, as a directory", output: "out/", wantFile: filepath.Join("out", "SCL_1.pcap")},
 	}
@@ -234,13 +235,36 @@ func TestFetchSIPCallPcapNotAdmin(t *testing.T) {
 	assert.NotContains(t, err.Error(), "API key")
 }
 
+// TestFetchSIPCallPcapOtherNotFound checks a 404 that isn't the API's "PCAP
+// not found", as a server without the RPC answers, isn't explained as a call
+// with no PCAP.
+func TestFetchSIPCallPcapOtherNotFound(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":5,"message":"not found"}`))
+	}))
+	t.Cleanup(api.Close)
+	client, err := public.New(api.URL, "sekret")
+	require.NoError(t, err)
+	captureOut(t)
+
+	err = fetchSIPCallPcap(context.Background(), client, "p1", "SCL_1", sipCallPcapOptions{}, false)
+	require.ErrorContains(t, err, "not found")
+	assert.NotContains(t, err.Error(), "has no PCAP")
+}
+
 // TestFetchSIPCallPcapDownloadFails checks a refused download leaves an
-// existing file intact and no partial or claimed file behind, and that its
-// error doesn't hold the URL's path, where the secret is.
+// existing file intact and no partial or claimed file behind, says the URL
+// may have expired, and doesn't hold the URL's path, where the secret is,
+// even when the store's answer repeats it.
 func TestFetchSIPCallPcapDownloadFails(t *testing.T) {
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.WriteFile("SCL_1.pcap", []byte("earlier"), 0o600))
-	store := httptest.NewServer(http.NotFoundHandler())
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"NotAuthorizedOrNotFound","path":"` + r.URL.Path + `"}`))
+	}))
 	t.Cleanup(store.Close)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -253,7 +277,7 @@ func TestFetchSIPCallPcapDownloadFails(t *testing.T) {
 
 	for _, output := range []string{"SCL_1.pcap", "."} {
 		err = fetchSIPCallPcap(context.Background(), client, "p1", "SCL_1", sipCallPcapOptions{Output: output}, false)
-		require.ErrorContains(t, err, "download PCAP: unexpected response (HTTP 404)")
+		require.ErrorContains(t, err, "download PCAP: unexpected response (HTTP 404): Not Found; the URL may have expired, so run the command again")
 		assert.NotContains(t, err.Error(), "sekret-token")
 
 		got, rerr := os.ReadFile("SCL_1.pcap")

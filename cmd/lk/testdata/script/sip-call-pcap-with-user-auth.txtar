@@ -1,0 +1,85 @@
+# sip call pcap asks the Public API for a short-lived URL to a SIP call's
+# PCAP and prints it. The URL is the credential, with its secret in its path,
+# so the download that -o adds carries no session token.
+respond GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url 200 '{"url":"http://store.test/p/tok/o/p_1/SCL_1.pcap","expiresAt":"2026-12-11T12:15:00Z"}'
+respond GET http://store.test/p/tok/o/p_1/SCL_1.pcap 200 'pcap bytes'
+exec lk sip call pcap SCL_1
+cmp stdout want-url
+stderr '^The URL expires '
+! exists SCL_1.pcap
+
+exec lk sip call pcap SCL_1 -o .
+cmp stdout want-url
+stderr '^Saved the PCAP of SIP call SCL_1 to SCL_1.pcap '
+grep '^pcap bytes$' SCL_1.pcap
+
+# The default name is numbered rather than replacing a file.
+exec lk sip call pcap SCL_1 -o .
+stderr '^Saved the PCAP of SIP call SCL_1 to SCL_1-1.pcap '
+
+exec lk sip call pcap SCL_1 --json
+stdout '"expiresAt": *"2026-12-11T12:15:00Z"'
+! stderr 'expires'
+
+# A call with no PCAP says what that can mean, and names the project.
+respond GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_none/pcap-url 404 '{"code":5,"message":"PCAP not found"}'
+! exec lk sip call pcap SCL_none -o .
+! stdout .
+stderr '^SIP call SCL_none has no PCAP \(PCAP not found\): .* or there is no such call in project p_1$'
+! exists SCL_none.pcap
+
+# Another 404, as from a Public API without the RPC, is not a call with no PCAP.
+respond GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url 404 '{"code":5,"message":"not found"}'
+! exec lk sip call pcap SCL_1
+! stderr 'has no PCAP'
+stderr 'not found'
+
+# Reading a PCAP requires being a project admin, which an API key can't fix.
+respond GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url 403 '{"code":7,"message":"this needs ADMIN on the project"}'
+! exec lk sip call pcap SCL_1
+stderr '^this needs ADMIN on the project — reading a SIP call''s PCAP requires being a project admin$'
+
+# A URL that no longer works fails without printing its path.
+respond GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url 200 '{"url":"http://store.test/p/tok/o/p_1/SCL_1.pcap","expiresAt":"2026-12-11T12:15:00Z"}'
+respond GET http://store.test/p/tok/o/p_1/SCL_1.pcap 404 '{"code":"NotAuthorizedOrNotFound"}'
+! exec lk sip call pcap SCL_1 -o again.pcap
+stderr '^download PCAP: unexpected response \(HTTP 404\): Not Found; the URL may have expired, so run the command again$'
+! stderr '/p/tok'
+! exists again.pcap
+
+# With an API key the command refuses before it asks anything.
+env LIVEKIT_LEGACY_AUTH=1
+! exec lk sip call pcap SCL_1
+stderr '^this command isn''t available with an API key; unset LIVEKIT_LEGACY_AUTH, or pass --user-auth$'
+env LIVEKIT_LEGACY_AUTH=
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-url --
+http://store.test/p/tok/o/p_1/SCL_1.pcap
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://store.test/p/tok/o/p_1/SCL_1.pcap
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://store.test/p/tok/o/p_1/SCL_1.pcap
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_none/pcap-url bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/sip/calls/SCL_1/pcap-url bearer=st_1 project=p_1
+GET http://store.test/p/tok/o/p_1/SCL_1.pcap

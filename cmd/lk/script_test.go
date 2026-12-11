@@ -621,6 +621,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodDelete, regexp.MustCompile(`^/v0/projects/[^/]+/sip/dispatch-rules/[^/]+$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1DispatchRulesDeleteResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/sip/participants$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1SIPParticipantsCreateResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/sip/participants:transfer$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1SIPParticipantsTransferResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/sip/calls/[^/]+/pcap-url$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers:search$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersSearchResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersListResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/phone-numbers$`), func() any { return new(oapi.LivekitPublicapiTelephonyV1PhoneNumbersPurchaseResponse) }},

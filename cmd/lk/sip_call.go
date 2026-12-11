@@ -1,4 +1,4 @@
-// Copyright 2023-2024 LiveKit, Inc.
+// Copyright 2026 LiveKit, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -24,26 +24,27 @@ import (
 
 	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/livekit-cli/v3/pkg/public/render"
-	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // sipCallCommand is `lk sip call`: what the Public API serves about one SIP
-// call. It has no API-key equivalent.
+// call. Its commands run only as a signed-in user: there is no API-key
+// implementation (see userAuthOnly).
 var sipCallCommand = &cli.Command{
-	Name:  "call",
-	Usage: "Read a SIP call's diagnostics",
+	Name:     "call",
+	Usage:    "Read a SIP call's diagnostics",
+	Metadata: userAuthOnly,
 	Commands: []*cli.Command{
 		{
 			Name:      "pcap",
 			Usage:     "Get or download the PCAP of a SIP call",
 			UsageText: "lk sip call pcap SIP_CALL_ID [-o FILE|DIR]",
-			Description: "Prints a URL, valid for 15 minutes, that downloads the PCAP of a SIP call: a packet capture of the call, " +
-				"which Wireshark and tcpdump read. The URL needs no credentials, so treat it as a secret. " +
+			Description: "Prints a URL, valid for 15 minutes, that downloads the PCAP of a SIP call: a packet capture of the call's " +
+				"SIP signaling and audio packets, which Wireshark and tcpdump read. The URL needs no credentials, so treat it as a secret. " +
 				"--json prints the API's response instead.\n\n" +
 				"-o also downloads the PCAP and prints where it saved it: to a file, replaced if it exists, " +
 				"or into a directory, as SIP_CALL_ID.pcap, numbered (SIP_CALL_ID-1.pcap, ...) rather than replacing a file already there. " +
 				"Use -o . for the working directory.\n\n" +
-				"SIP_CALL_ID is the call's SCL_... ID, the sipCallId of its SIP participant. " +
+				"SIP_CALL_ID is the call's SCL_... ID, which lk sip participant create prints as SIPCallID. " +
 				"LiveKit uploads the PCAP a few minutes after the call ends and deletes it 60 days later. " +
 				"It keeps none for a call that must be secure, as in a PCI project. Reading a PCAP requires being a project admin.",
 			ArgsUsage: "SIP_CALL_ID",
@@ -90,9 +91,6 @@ func fetchSIPCallPcap(ctx context.Context, client *public.Client, projectID, sip
 	if err != nil {
 		return sipCallPcapError(err, projectID, sipCallID)
 	}
-	if util.Deref(res.Url) == "" {
-		return errors.New("unexpected response from server: missing url")
-	}
 	if opts.Output == "" {
 		return render.SIPCallPcapURL(out, asJSON, *res)
 	}
@@ -117,9 +115,10 @@ func defaultSIPCallPcapFile(sipCallID string) string {
 // sipCallPcapError explains why a SIP call has no PCAP to download, and
 // otherwise annotates the error like the other Public API reads.
 func sipCallPcapError(err error, projectID, sipCallID string) error {
-	if public.IsNotFound(err) {
+	if public.IsSIPCallPcapNotFound(err) {
 		// The API answers an unknown call, or a mistyped --project, the same
-		// way, so say so too and name the project.
+		// way, so say so too and name the project. Another 404, as from a
+		// server without the RPC, isn't a call with no PCAP.
 		return fmt.Errorf("SIP call %s has no PCAP (%w): it hasn't been uploaded yet (that takes a few minutes after the call ends), "+
 			"it was deleted (60 days after the call), or the call keeps none (a call that must be secure, "+
 			"or one that ended before any SIP signaling); or there is no such call in project %s", sipCallID, err, projectID)
