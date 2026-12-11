@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -382,6 +383,61 @@ const (
 	sipStatusType        = "livekit.SIPStatus"
 	sipTransferErrorType = "livekit.SIPTransferError"
 )
+
+// GetSIPCallPcapURL returns a short-lived URL that downloads the PCAP of a
+// SIP call, a packet capture of the call, with when it expires (see
+// DownloadSIPCallPcap). LiveKit uploads the PCAP a few minutes after the call
+// ends and deletes it 60 days later, and keeps none for a call that must be
+// secure. A call with no PCAP, like an unknown call, is the NotFound that
+// IsSIPCallPcapNotFound recognizes.
+func (c *Client) GetSIPCallPcapURL(ctx context.Context, projectID, sipCallID string) (*oapi.LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse, error) {
+	resp, err := c.gen.TelephonyServiceGetSIPCallPcapURLWithResponse(ctx, projectID, sipCallID, &oapi.TelephonyServiceGetSIPCallPcapURLParams{})
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200.Url == nil || *resp.JSON200.Url == "" {
+		return nil, errors.New("unexpected response from server: missing url")
+	}
+	return resp.JSON200, nil
+}
+
+// sipCallPcapNotFound is the message of the API's NotFound for a SIP call
+// with no PCAP, or one it doesn't know.
+const sipCallPcapNotFound = "PCAP not found"
+
+// IsSIPCallPcapNotFound reports whether err is the API's NotFound for a SIP
+// call's PCAP, not another 404, such as the one a server without the RPC
+// answers.
+func IsSIPCallPcapNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound && apiErr.Message == sipCallPcapNotFound
+}
+
+// DownloadSIPCallPcap copies the PCAP at a URL from GetSIPCallPcapURL into w
+// and returns the bytes written. The URL is its own authorization, so the
+// request sends no credentials: never the user's session token, and no
+// cookie. The secret can be in the URL's path as well as its query string, so
+// an error names only the URL's host, and never quotes the response body,
+// which can repeat the path.
+func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int64, error) {
+	resp, err := getSignedURL(ctx, "PCAP", pcapURL)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 0, signedURLStatusError("PCAP", resp.StatusCode)
+	}
+	n, err := io.Copy(w, resp.Body)
+	if err != nil {
+		return n, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
+	}
+	return n, nil
+}
 
 // withSIPStatus wraps err with the SIP status in its details, when it has
 // one.

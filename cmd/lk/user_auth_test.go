@@ -466,7 +466,7 @@ func TestAnnounceUserNamesIgnoredEnvCredentials(t *testing.T) {
 // hidden: it is the default.
 func TestUserAuthCommandsListed(t *testing.T) {
 	root := &cli.Command{Flags: globalFlags}
-	for _, cmds := range [][]*cli.Command{ProjectCommands, WorkspaceCommands, UserCommands, CloudCommands, AgentCommands, AnalyticsCommands} {
+	for _, cmds := range [][]*cli.Command{ProjectCommands, WorkspaceCommands, UserCommands, CloudCommands, AgentCommands, AnalyticsCommands, SIPCommands} {
 		root.Commands = append(root.Commands, cmds...)
 	}
 	names := func(cmds []*cli.Command) []string {

@@ -8483,6 +8483,17 @@ type LivekitPublicapiTelephonyV1PhoneNumbersUpdateResponse struct {
 	PhoneNumber *LivekitPhoneNumber `json:"phoneNumber,omitempty"`
 }
 
+// LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse defines model for livekit.publicapi.telephony.v1.SIPCalls.GetPcapURL.Response.
+type LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse struct {
+	// ExpiresAt The time that the URL stops working: the time of the request plus
+	//  the granted expiry, after the 15-minute clamp.
+	ExpiresAt *GoogleProtobufTimestamp `json:"expiresAt,omitempty"`
+
+	// Url A signed URL that downloads the PCAP file. The URL needs no
+	//  credentials and is valid until `expiresAt`.
+	Url *string `json:"url,omitempty"`
+}
+
 // LivekitPublicapiTelephonyV1SIPParticipantsCreateResponse defines model for livekit.publicapi.telephony.v1.SIPParticipants.Create.Response.
 type LivekitPublicapiTelephonyV1SIPParticipantsCreateResponse struct {
 	Participant *LivekitSIPParticipantInfo `json:"participant,omitempty"`
@@ -10006,8 +10017,6 @@ type SimulationServiceCreateSimulationRunJSONBody struct {
 	Concurrency *int32 `json:"concurrency,omitempty"`
 
 	// Deployment The named deployment of `agentName` to dispatch to. When empty,
-	//  dispatches to the production deployment. A run that generates its
-	//  scenarios (one with no `scenarioGroup`) ignores `deployment` and
 	//  dispatches to the production deployment.
 	Deployment *string `json:"deployment,omitempty"`
 
@@ -10098,6 +10107,14 @@ type SimulationServiceCountSimulationRunsParams struct {
 
 	// Mode A conversation mode. Counts only the runs in this mode.
 	Mode *LivekitSimulationMode `form:"mode,omitempty" json:"mode,omitempty"`
+}
+
+// TelephonyServiceGetSIPCallPcapURLParams defines parameters for TelephonyServiceGetSIPCallPcapURL.
+type TelephonyServiceGetSIPCallPcapURLParams struct {
+	// ExpirySeconds The time that the URL stays valid, in seconds. Defaults to 900 (15
+	//  minutes) when unset or 0. The API clamps a larger value to 900, with
+	//  no error. `expiresAt` gives the expiry that the API granted.
+	ExpirySeconds *int `form:"expirySeconds,omitempty" json:"expirySeconds,omitempty"`
 }
 
 // TelephonyServiceListDispatchRulesParams defines parameters for TelephonyServiceListDispatchRules.
@@ -16816,6 +16833,21 @@ type ClientInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/simulation-runs:counts (the `SimulationServiceCountSimulationRuns` operationId).
 	SimulationServiceCountSimulationRuns(ctx context.Context, projectId string, params *SimulationServiceCountSimulationRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// TelephonyServiceGetSIPCallPcapURL GetSIPCallPcapURL
+	//
+	// Returns a short-lived signed URL to download the PCAP of a SIP call: a
+	//  packet capture of its SIP signaling. LiveKit uploads the PCAP after the
+	//  call ends, which can take a few minutes. Not every call has one: LiveKit
+	//  keeps no PCAP of a call that must be secure, as in a PCI project, or of a
+	//  call that ends before any SIP signaling. A call that is unknown, that has
+	//  no PCAP, or whose PCAP has not arrived yet returns `NotFound`. When a
+	//  PCAP that you expect is missing, read again a few minutes later. LiveKit
+	//  deletes a PCAP 60 days after the call. A URL that you ask for at about
+	//  that time may no longer download the file.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/sip/calls/{sipCallId}/pcap-url (the `TelephonyServiceGetSIPCallPcapURL` operationId).
+	TelephonyServiceGetSIPCallPcapURL(ctx context.Context, projectId string, sipCallId string, params *TelephonyServiceGetSIPCallPcapURLParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// TelephonyServiceListDispatchRules ListDispatchRules
 	//
 	// Lists the dispatch rules of the project, in ID order. The list is always
@@ -20890,6 +20922,32 @@ func (c *Client) SimulationServiceConfirmSimulationSourceUpload(ctx context.Cont
 // Corresponds with GET /v0/projects/{projectId}/simulation-runs:counts (the `SimulationServiceCountSimulationRuns` operationId).
 func (c *Client) SimulationServiceCountSimulationRuns(ctx context.Context, projectId string, params *SimulationServiceCountSimulationRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSimulationServiceCountSimulationRunsRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TelephonyServiceGetSIPCallPcapURL GetSIPCallPcapURL
+//
+// Returns a short-lived signed URL to download the PCAP of a SIP call: a
+//
+//	packet capture of its SIP signaling. LiveKit uploads the PCAP after the
+//	call ends, which can take a few minutes. Not every call has one: LiveKit
+//	keeps no PCAP of a call that must be secure, as in a PCI project, or of a
+//	call that ends before any SIP signaling. A call that is unknown, that has
+//	no PCAP, or whose PCAP has not arrived yet returns `NotFound`. When a
+//	PCAP that you expect is missing, read again a few minutes later. LiveKit
+//	deletes a PCAP 60 days after the call. A URL that you ask for at about
+//	that time may no longer download the file.
+//
+// Corresponds with GET /v0/projects/{projectId}/sip/calls/{sipCallId}/pcap-url (the `TelephonyServiceGetSIPCallPcapURL` operationId).
+func (c *Client) TelephonyServiceGetSIPCallPcapURL(ctx context.Context, projectId string, sipCallId string, params *TelephonyServiceGetSIPCallPcapURLParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTelephonyServiceGetSIPCallPcapURLRequest(c.Server, projectId, sipCallId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -29032,6 +29090,74 @@ func NewSimulationServiceCountSimulationRunsRequest(server string, projectId str
 	return req, nil
 }
 
+// NewTelephonyServiceGetSIPCallPcapURLRequest constructs an http.Request for the TelephonyServiceGetSIPCallPcapURL method
+func NewTelephonyServiceGetSIPCallPcapURLRequest(server string, projectId string, sipCallId string, params *TelephonyServiceGetSIPCallPcapURLParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "sipCallId", sipCallId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/sip/calls/%s/pcap-url", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ExpirySeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "expirySeconds", *params.ExpirySeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTelephonyServiceListDispatchRulesRequest constructs an http.Request for the TelephonyServiceListDispatchRules method
 func NewTelephonyServiceListDispatchRulesRequest(server string, projectId string, params *TelephonyServiceListDispatchRulesParams) (*http.Request, error) {
 	var err error
@@ -33432,6 +33558,23 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v0/projects/{projectId}/simulation-runs:counts (the `SimulationServiceCountSimulationRuns` operationId).
 	SimulationServiceCountSimulationRunsWithResponse(ctx context.Context, projectId string, params *SimulationServiceCountSimulationRunsParams, reqEditors ...RequestEditorFn) (*SimulationServiceCountSimulationRunsResponse, error)
+
+	// TelephonyServiceGetSIPCallPcapURLWithResponse GetSIPCallPcapURL
+	//
+	// Returns a short-lived signed URL to download the PCAP of a SIP call: a
+	//  packet capture of its SIP signaling. LiveKit uploads the PCAP after the
+	//  call ends, which can take a few minutes. Not every call has one: LiveKit
+	//  keeps no PCAP of a call that must be secure, as in a PCI project, or of a
+	//  call that ends before any SIP signaling. A call that is unknown, that has
+	//  no PCAP, or whose PCAP has not arrived yet returns `NotFound`. When a
+	//  PCAP that you expect is missing, read again a few minutes later. LiveKit
+	//  deletes a PCAP 60 days after the call. A URL that you ask for at about
+	//  that time may no longer download the file.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/sip/calls/{sipCallId}/pcap-url (the `TelephonyServiceGetSIPCallPcapURL` operationId).
+	TelephonyServiceGetSIPCallPcapURLWithResponse(ctx context.Context, projectId string, sipCallId string, params *TelephonyServiceGetSIPCallPcapURLParams, reqEditors ...RequestEditorFn) (*TelephonyServiceGetSIPCallPcapURLResponse, error)
 
 	// TelephonyServiceListDispatchRulesWithResponse ListDispatchRules
 	//
@@ -39034,6 +39177,54 @@ func (r SimulationServiceCountSimulationRunsResponse) ContentType() string {
 	return ""
 }
 
+type TelephonyServiceGetSIPCallPcapURLResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TelephonyServiceGetSIPCallPcapURLResponse) GetJSON200() *LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r TelephonyServiceGetSIPCallPcapURLResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TelephonyServiceGetSIPCallPcapURLResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TelephonyServiceGetSIPCallPcapURLResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TelephonyServiceGetSIPCallPcapURLResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TelephonyServiceGetSIPCallPcapURLResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type TelephonyServiceListDispatchRulesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -44217,6 +44408,30 @@ func (c *ClientWithResponses) SimulationServiceCountSimulationRunsWithResponse(c
 	return ParseSimulationServiceCountSimulationRunsResponse(rsp)
 }
 
+// TelephonyServiceGetSIPCallPcapURLWithResponse GetSIPCallPcapURL
+//
+// Returns a short-lived signed URL to download the PCAP of a SIP call: a
+//
+//	packet capture of its SIP signaling. LiveKit uploads the PCAP after the
+//	call ends, which can take a few minutes. Not every call has one: LiveKit
+//	keeps no PCAP of a call that must be secure, as in a PCI project, or of a
+//	call that ends before any SIP signaling. A call that is unknown, that has
+//	no PCAP, or whose PCAP has not arrived yet returns `NotFound`. When a
+//	PCAP that you expect is missing, read again a few minutes later. LiveKit
+//	deletes a PCAP 60 days after the call. A URL that you ask for at about
+//	that time may no longer download the file.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/sip/calls/{sipCallId}/pcap-url (the `TelephonyServiceGetSIPCallPcapURL` operationId).
+func (c *ClientWithResponses) TelephonyServiceGetSIPCallPcapURLWithResponse(ctx context.Context, projectId string, sipCallId string, params *TelephonyServiceGetSIPCallPcapURLParams, reqEditors ...RequestEditorFn) (*TelephonyServiceGetSIPCallPcapURLResponse, error) {
+	rsp, err := c.TelephonyServiceGetSIPCallPcapURL(ctx, projectId, sipCallId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTelephonyServiceGetSIPCallPcapURLResponse(rsp)
+}
+
 // TelephonyServiceListDispatchRulesWithResponse ListDispatchRules
 //
 // Lists the dispatch rules of the project, in ID order. The list is always
@@ -48718,6 +48933,39 @@ func ParseSimulationServiceCountSimulationRunsResponse(rsp *http.Response) (*Sim
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiSimulationsV1SimulationRunsCountsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTelephonyServiceGetSIPCallPcapURLResponse parses an HTTP response from a TelephonyServiceGetSIPCallPcapURLWithResponse call
+func ParseTelephonyServiceGetSIPCallPcapURLResponse(rsp *http.Response) (*TelephonyServiceGetSIPCallPcapURLResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TelephonyServiceGetSIPCallPcapURLResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

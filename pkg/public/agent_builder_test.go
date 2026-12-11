@@ -186,9 +186,9 @@ func TestDownloadAgentBuilderAgentCodeErrors(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	_, _, err := DownloadAgentBuilderAgentCode(context.Background(), srv.URL+"/code?signature=s")
-	assert.EqualError(t, err, "this code URL expired; call GetAgentBuilderAgentCodeURL for a new one")
+	assert.EqualError(t, err, "download agent code: unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again")
 
-	// A body that echoes the URL doesn't print its signature.
+	// A body that echoes the URL isn't printed, so neither is its signature.
 	const sig = "0123456789abcdef0123"
 	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
@@ -196,8 +196,7 @@ func TestDownloadAgentBuilderAgentCodeErrors(t *testing.T) {
 	}))
 	t.Cleanup(echo.Close)
 	_, _, err = DownloadAgentBuilderAgentCode(context.Background(), echo.URL+"/code?signature="+sig)
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), sig)
+	assert.EqualError(t, err, "download agent code: unexpected response (HTTP 502): Bad Gateway")
 
 	// A transport error doesn't quote the URL's signature, which is the
 	// credential.

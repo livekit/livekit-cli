@@ -26,11 +26,12 @@ stderr '^--unzip old: the directory isn''t empty$'
 ! exec lk --user-auth agent builder download ab_1 --unzip code --output a.zip
 stderr '^--output and --unzip can''t be combined$'
 
-# A URL that no longer works fails with the error it got, and never prints
-# the URL.
+# A URL that no longer works fails with the status it got, and prints neither
+# the URL nor the answer's body, which can repeat the URL.
 respond GET http://publicapi.test/v0/projects/p_1/agent-builder/agents/ab_1/versions/abv_1/code 403 '{"code":7,"message":"this code URL expired; call GetBuilderAgentCodeURL for a new one"}'
 ! exec lk --user-auth agent builder download ab_1 --output again.zip
-stderr '^this code URL expired; call GetBuilderAgentCodeURL for a new one$'
+stderr '^download agent code: unexpected response \(HTTP 403\): Forbidden; the URL may have expired, so run the command again$'
+! stderr 'code URL expired'
 ! stderr 'signature'
 
 requests
