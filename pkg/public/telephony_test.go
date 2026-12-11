@@ -15,6 +15,7 @@
 package public
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -313,4 +314,86 @@ func TestPhoneNumberCalls(t *testing.T) {
 	_, err = c.GetPhoneNumber(ctx, "p_1", "PN_9")
 	assert.True(t, IsNotFound(err))
 	assert.EqualError(t, err, "phone number not found")
+}
+
+func TestGetSIPCallPcapURL(t *testing.T) {
+	client, got := telephonyServer(t, http.StatusOK, `{"url":"https://store.example/p/tok/o/SCL_1.pcap","expiresAt":"2026-12-11T12:15:00Z"}`)
+
+	res, err := client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
+	require.NoError(t, err)
+	assert.Equal(t, http.MethodGet, got.method)
+	assert.Equal(t, "/v0/projects/p1/sip/calls/SCL_1/pcap-url", got.path)
+	assert.Empty(t, query(t, got), "the API's default expiry")
+	assert.Equal(t, "https://store.example/p/tok/o/SCL_1.pcap", *res.Url)
+	require.NotNil(t, res.ExpiresAt)
+	assert.Equal(t, "2026-12-11T12:15:00Z", res.ExpiresAt.UTC().Format(time.RFC3339))
+}
+
+func TestGetSIPCallPcapURLErrors(t *testing.T) {
+	client, _ := telephonyServer(t, http.StatusNotFound, `{"code":5,"message":"PCAP not found"}`)
+	_, err := client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
+	require.ErrorContains(t, err, "PCAP not found")
+	assert.True(t, IsNotFound(err))
+
+	client, _ = telephonyServer(t, http.StatusForbidden, `{"code":7,"message":"this needs ADMIN on the project"}`)
+	_, err = client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
+	require.ErrorContains(t, err, "this needs ADMIN on the project")
+	assert.True(t, IsPermissionDenied(err))
+}
+
+func TestDownloadSIPCallPcap(t *testing.T) {
+	pcap := []byte("\xd4\xc3\xb2\xa1packets")
+	var auth, cookies []string
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = append(auth, r.Header.Get("Authorization"))
+		cookies = append(cookies, r.Header.Get("Cookie"))
+		if r.URL.Path != "/p/tok/o/SCL_1.pcap" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(pcap)
+	}))
+	t.Cleanup(store.Close)
+
+	var buf bytes.Buffer
+	n, err := DownloadSIPCallPcap(context.Background(), store.URL+"/p/tok/o/SCL_1.pcap", &buf)
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(pcap)), n)
+	assert.Equal(t, pcap, buf.Bytes())
+	assert.Equal(t, []string{""}, auth, "the store gets the URL and no credential")
+	assert.Equal(t, []string{""}, cookies)
+}
+
+// TestDownloadSIPCallPcapErrorsHideURL checks that no error holds the URL's
+// path or query string: either can be the secret.
+func TestDownloadSIPCallPcapErrorsHideURL(t *testing.T) {
+	const secret = "0123456789abcdef0123456789abcdef"
+	unreachable := httptest.NewServer(http.NotFoundHandler())
+	unreachableURL := unreachable.URL
+	unreachable.Close()
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"NotAuthorizedOrNotFound","path":"` + r.URL.Path + `"}`))
+	}))
+	t.Cleanup(echo.Close)
+
+	tests := []struct {
+		name    string
+		url     string
+		wantErr string
+	}{
+		{name: "unreachable", url: unreachableURL + "/p/" + secret + "/o/SCL_1.pcap?sig=" + secret, wantErr: unreachableURL},
+		{name: "refused, with the path echoed", url: echo.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 404): Not Found"},
+		{name: "malformed", url: "http://[::1/p/" + secret, wantErr: "[redacted]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := DownloadSIPCallPcap(context.Background(), tt.url, &bytes.Buffer{})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "download PCAP")
+			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.NotContains(t, err.Error(), secret)
+			assert.NotContains(t, err.Error(), "SCL_1.pcap")
+		})
+	}
 }

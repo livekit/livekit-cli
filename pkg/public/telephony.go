@@ -20,7 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -382,6 +384,65 @@ const (
 	sipStatusType        = "livekit.SIPStatus"
 	sipTransferErrorType = "livekit.SIPTransferError"
 )
+
+// GetSIPCallPcapURL returns a short-lived URL that downloads the PCAP of a
+// SIP call, a packet capture of the call, with when it expires (see
+// DownloadSIPCallPcap). LiveKit uploads the PCAP a few minutes after the call
+// ends and deletes it 60 days later, and keeps none for a call that must be
+// secure. A call with no PCAP, like an unknown call, is NotFound (see
+// IsNotFound).
+func (c *Client) GetSIPCallPcapURL(ctx context.Context, projectID, sipCallID string) (*oapi.LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse, error) {
+	resp, err := c.gen.TelephonyServiceGetSIPCallPcapURLWithResponse(ctx, projectID, sipCallID, &oapi.TelephonyServiceGetSIPCallPcapURLParams{})
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+// DownloadSIPCallPcap copies the PCAP at a URL from GetSIPCallPcapURL into w
+// and returns the bytes written. The URL is its own authorization, so the
+// request sends no credentials: never the user's session token, and no
+// cookie. The secret can be in the URL's path as well as its query string, so
+// an error names only the URL's host, and never quotes the response body,
+// which can repeat the path.
+func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pcapURL, nil)
+	if err != nil {
+		return 0, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
+	}
+	resp, err := signedURLClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("download PCAP: unexpected response (HTTP %d): %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+	n, err := io.Copy(w, resp.Body)
+	if err != nil {
+		return n, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
+	}
+	return n, nil
+}
+
+// hostOnlyURLError cuts the URL that a *url.Error names down to its scheme
+// and host, so a secret in the path or the query string can't reach a
+// terminal or a log through an error message. Other errors pass through.
+func hostOnlyURLError(err error) error {
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		host := "[redacted]"
+		if u, perr := url.Parse(uerr.URL); perr == nil && u.Host != "" {
+			host = u.Scheme + "://" + u.Host
+		}
+		uerr.URL = host
+	}
+	return err
+}
 
 // withSIPStatus wraps err with the SIP status in its details, when it has
 // one.
