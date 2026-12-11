@@ -388,8 +388,8 @@ const (
 // SIP call, a packet capture of the call, with when it expires (see
 // DownloadSIPCallPcap). LiveKit uploads the PCAP a few minutes after the call
 // ends and deletes it 60 days later, and keeps none for a call that must be
-// secure. A call with no PCAP, like an unknown call, is NotFound (see
-// IsNotFound).
+// secure. A call with no PCAP, like an unknown call, is the NotFound that
+// IsSIPCallPcapNotFound recognizes.
 func (c *Client) GetSIPCallPcapURL(ctx context.Context, projectID, sipCallID string) (*oapi.LivekitPublicapiTelephonyV1SIPCallsGetPcapURLResponse, error) {
 	resp, err := c.gen.TelephonyServiceGetSIPCallPcapURLWithResponse(ctx, projectID, sipCallID, &oapi.TelephonyServiceGetSIPCallPcapURLParams{})
 	if err != nil {
@@ -398,7 +398,22 @@ func (c *Client) GetSIPCallPcapURL(ctx context.Context, projectID, sipCallID str
 	if resp.JSON200 == nil {
 		return nil, responseError(resp.StatusCode(), resp.Body)
 	}
+	if resp.JSON200.Url == nil || *resp.JSON200.Url == "" {
+		return nil, errors.New("unexpected response from server: missing url")
+	}
 	return resp.JSON200, nil
+}
+
+// sipCallPcapNotFound is the message of the API's NotFound for a SIP call
+// with no PCAP, or one it doesn't know.
+const sipCallPcapNotFound = "PCAP not found"
+
+// IsSIPCallPcapNotFound reports whether err is the API's NotFound for a SIP
+// call's PCAP, not another 404, such as the one a server without the RPC
+// answers.
+func IsSIPCallPcapNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound && apiErr.Message == sipCallPcapNotFound
 }
 
 // DownloadSIPCallPcap copies the PCAP at a URL from GetSIPCallPcapURL into w
@@ -414,7 +429,13 @@ func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int6
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden, http.StatusNotFound:
+		// The store answers an expired URL like one it never issued.
+		return 0, fmt.Errorf("download PCAP: unexpected response (HTTP %d): %s; the URL may have expired, so run the command again",
+			resp.StatusCode, http.StatusText(resp.StatusCode))
+	default:
 		return 0, fmt.Errorf("download PCAP: unexpected response (HTTP %d): %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	n, err := io.Copy(w, resp.Body)

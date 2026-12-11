@@ -333,7 +333,18 @@ func TestGetSIPCallPcapURLErrors(t *testing.T) {
 	client, _ := telephonyServer(t, http.StatusNotFound, `{"code":5,"message":"PCAP not found"}`)
 	_, err := client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
 	require.ErrorContains(t, err, "PCAP not found")
+	assert.True(t, IsSIPCallPcapNotFound(err))
+
+	// A server without the RPC answers 404 too, which isn't a call with no PCAP.
+	client, _ = telephonyServer(t, http.StatusNotFound, `{"code":5,"message":"not found"}`)
+	_, err = client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
+	require.Error(t, err)
 	assert.True(t, IsNotFound(err))
+	assert.False(t, IsSIPCallPcapNotFound(err))
+
+	client, _ = telephonyServer(t, http.StatusOK, `{"expiresAt":"2026-12-11T12:15:00Z"}`)
+	_, err = client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
+	require.EqualError(t, err, "unexpected response from server: missing url")
 
 	client, _ = telephonyServer(t, http.StatusForbidden, `{"code":7,"message":"this needs ADMIN on the project"}`)
 	_, err = client.GetSIPCallPcapURL(context.Background(), "p1", "SCL_1")
@@ -376,6 +387,14 @@ func TestDownloadSIPCallPcapErrorsHideURL(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":"NotAuthorizedOrNotFound","path":"` + r.URL.Path + `"}`))
 	}))
 	t.Cleanup(echo.Close)
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, unreachableURL+"/p/"+secret+"/o/SCL_1.pcap", http.StatusFound)
+	}))
+	t.Cleanup(redirect.Close)
+	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(busy.Close)
 
 	tests := []struct {
 		name    string
@@ -383,7 +402,9 @@ func TestDownloadSIPCallPcapErrorsHideURL(t *testing.T) {
 		wantErr string
 	}{
 		{name: "unreachable", url: unreachableURL + "/p/" + secret + "/o/SCL_1.pcap?sig=" + secret, wantErr: unreachableURL},
-		{name: "refused, with the path echoed", url: echo.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 404): Not Found"},
+		{name: "unreachable after a redirect", url: redirect.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: unreachableURL},
+		{name: "refused, with the path echoed", url: echo.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 404): Not Found; the URL may have expired, so run the command again"},
+		{name: "another status", url: busy.URL + "/p/" + secret + "/o/SCL_1.pcap", wantErr: "unexpected response (HTTP 503): Service Unavailable"},
 		{name: "malformed", url: "http://[::1/p/" + secret, wantErr: "[redacted]"},
 	}
 	for _, tt := range tests {
