@@ -298,7 +298,7 @@ func TestDownloadRecordingSendsNoCredentials(t *testing.T) {
 }
 
 // TestDownloadRecordingErrorsHideSignature checks a failed download's error
-// names where it went wrong without the signed URL's query string, whether the
+// names where it went wrong without the signed URL's path or query string, whether the
 // store couldn't be reached, before or after a redirect, or echoed the
 // signature in its error page.
 func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
@@ -322,8 +322,8 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 		url     string
 		wantErr string
 	}{
-		{name: "unreachable", url: unreachableURL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL + "/rec"},
-		{name: "unreachable after a redirect", url: redirect.URL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL + "/rec"},
+		{name: "unreachable", url: unreachableURL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
+		{name: "unreachable after a redirect", url: redirect.URL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
 		{name: "signature echoed", url: echo.URL + "/rec?X-Amz-Signature=" + sig, wantErr: "SignatureDoesNotMatch"},
 		{name: "malformed", url: "http://[::1/rec?X-Amz-Signature=" + sig, wantErr: "download recording"},
 	}
@@ -334,6 +334,7 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.wantErr)
 			assert.NotContains(t, err.Error(), sig)
 			assert.NotContains(t, err.Error(), "X-Amz-Signature")
+			assert.NotContains(t, err.Error(), "/rec", "a signed URL's path can hold its secret too")
 		})
 	}
 }

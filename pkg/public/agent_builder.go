@@ -235,13 +235,9 @@ const maxAgentBuilderAgentCode = 100 << 20
 // sends no credentials, and no error holds the URL's signature. filename is
 // the name the server suggests for the zip, or "" when it suggests none.
 func DownloadAgentBuilderAgentCode(ctx context.Context, signedURL string) (zip []byte, filename string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, signedURL, nil)
+	resp, err := getSignedURL(ctx, "agent code", signedURL)
 	if err != nil {
-		return nil, "", fmt.Errorf("download agent code: %w", redactURLError(err))
-	}
-	resp, err := signedURLClient.Do(req)
-	if err != nil {
-		return nil, "", fmt.Errorf("download agent code: %w", redactURLError(err))
+		return nil, "", err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAgentBuilderAgentCode+1))

@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -409,13 +408,9 @@ func (c *Client) GetSIPCallPcapURL(ctx context.Context, projectID, sipCallID str
 // an error names only the URL's host, and never quotes the response body,
 // which can repeat the path.
 func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pcapURL, nil)
+	resp, err := getSignedURL(ctx, "PCAP", pcapURL)
 	if err != nil {
-		return 0, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
-	}
-	resp, err := signedURLClient.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
+		return 0, err
 	}
 	defer resp.Body.Close()
 
@@ -427,21 +422,6 @@ func DownloadSIPCallPcap(ctx context.Context, pcapURL string, w io.Writer) (int6
 		return n, fmt.Errorf("download PCAP: %w", hostOnlyURLError(err))
 	}
 	return n, nil
-}
-
-// hostOnlyURLError cuts the URL that a *url.Error names down to its scheme
-// and host, so a secret in the path or the query string can't reach a
-// terminal or a log through an error message. Other errors pass through.
-func hostOnlyURLError(err error) error {
-	var uerr *url.Error
-	if errors.As(err, &uerr) {
-		host := "[redacted]"
-		if u, perr := url.Parse(uerr.URL); perr == nil && u.Host != "" {
-			host = u.Scheme + "://" + u.Host
-		}
-		uerr.URL = host
-	}
-	return err
 }
 
 // withSIPStatus wraps err with the SIP status in its details, when it has
