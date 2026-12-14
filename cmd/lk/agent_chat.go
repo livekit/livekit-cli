@@ -81,7 +81,7 @@ func chatOptions(cmd *cli.Command) (chatRequest, error) {
 }
 
 // Live message traffic goes to the agent transport. Only the short-lived
-// thread grant crosses this boundary. Never send the user's API session.
+// endpoint and thread grants cross this boundary. Never send the user's API session.
 func sendAgentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, asJSON bool) error {
 	if localAgentAPI() && !o.local {
 		return errors.New("use --local-k8s when testing a local project")
@@ -103,7 +103,14 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 		grant.Scope = o.scope
 	}
 	source := publicAPITokenSource{client: c, projectID: project}
-	token, _, err := source.Fetch(ctx, &auth.ClaimGrants{AgentThread: grant}, 5*time.Minute)
+	// A private route requires permission at the front door as well as a
+	// thread grant inside the worker. The unnamed production deployment
+	// has no distinct grant selector (an empty field covers all deployments).
+	endpoint := &auth.AgentEndpointGrant{Call: true, AgentName: o.name}
+	if o.deployment != productionDeployment {
+		endpoint.Deployment = o.deployment
+	}
+	token, _, err := source.Fetch(ctx, &auth.ClaimGrants{AgentEndpoint: endpoint, AgentThread: grant}, 2*time.Minute)
 	if err != nil {
 		return err
 	}
@@ -156,7 +163,7 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	if !asJSON {
 		out.Resultf("\n")
 		if result.ThreadID != "" {
-			out.Statusf("Thread %s · %s", result.ThreadID, result.Status)
+			out.Resultf("Thread %s · %s\n", result.ThreadID, result.Status)
 		}
 	}
 	if err != nil {
