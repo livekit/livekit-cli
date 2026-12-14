@@ -294,12 +294,12 @@ func listTemplates(ctx context.Context, cmd *cli.Command) error {
 }
 
 func setupTemplate(ctx context.Context, cmd *cli.Command) error {
-	return setupTemplateWith(ctx, cmd, nil)
+	return setupTemplateWith(ctx, cmd, false, nil)
 }
 
 // setupTemplateWith is setupTemplate with a step that runs after dependencies
 // are installed, before the template's post-create output.
-func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(ctx context.Context, cmd *cli.Command, dir string) error) error {
+func setupTemplateWith(ctx context.Context, cmd *cli.Command, preview bool, afterInstall func(ctx context.Context, cmd *cli.Command, dir string) error) error {
 	verbose := cmd.Bool("verbose")
 	install := cmd.Bool("install")
 
@@ -313,9 +313,13 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 		return errors.New("non-interactive mode: set --template or --template-url")
 	}
 
-	templateOptions, err := bootstrap.FetchTemplates(ctx)
-	if err != nil {
-		return err
+	var templateOptions []bootstrap.Template
+	if templateURL == "" {
+		var err error
+		templateOptions, err = bootstrap.FetchTemplates(ctx)
+		if err != nil {
+			return err
+		}
 	}
 
 	// if no template name or URL is specified, prompt user to choose from available templates
@@ -419,12 +423,18 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 			}
 		}
 	}
-	env, err := instantiateEnv(ctx, cmd, appName, nil, envExampleFile, nil, false)
-	if err != nil {
+	var env map[string]string
+	if preview {
+		env = map[string]string{"LIVEKIT_URL": project.URL}
+	} else {
+		env, err = instantiateEnv(ctx, cmd, appName, nil, envExampleFile, nil, false)
+		if err != nil {
+			return err
+		}
+	}
+	if err := bootstrap.WriteDotEnv(appName, envOutputFile, env, true); err != nil {
 		return err
 	}
-
-	bootstrap.WriteDotEnv(appName, envOutputFile, env, true)
 
 	if !cmd.IsSet("install") && !SkipPrompts(cmd) {
 		// Default the prompt to "yes" — installing deps is the common case.
@@ -469,7 +479,14 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 			return err
 		}
 	}
-	if err := doPostCreate(ctx, cmd, appName, verbose); err != nil {
+	if preview {
+		// Earlier beta templates printed a pre-v3 login recipe here.
+		out.Statusf("Created ./%s with the project URL. No API key was created or saved.", appName)
+		if os.Getenv("LIVEKIT_DEPS_INSTALLED") != "1" {
+			out.Status("Run uv sync in the new directory to install the pinned dependencies.")
+		}
+		out.Status("Start with lk agent dev --deployment dev. For a beta SDK without worker token support, use --use-existing-project-key with a matching key.")
+	} else if err := doPostCreate(ctx, cmd, appName, verbose); err != nil {
 		return err
 	}
 
