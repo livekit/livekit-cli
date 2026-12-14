@@ -35,6 +35,8 @@ respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{"agent":{"ag
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions 200 '{"items":[{"version":"T1","status":"Available"}]}'
 respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/T1/build-log 200 '{"text":"#1 [build] RUN pip install\n#1 DONE"}'
 
+respond GET http://publicapi.test/v0/projects/p_1/agent-capabilities 200 '{"agentName":"support","deployment":"staging","endpointBaseUrl":"https://one.livekit.cloud/agents/support/staging"}'
+
 # The requests at the end show that the region, the deployment, the
 # secrets and the attributes reach the Public API.
 cd user
@@ -90,7 +92,7 @@ Using agent [CA_1]
 Detected agent language [python.pip]
 Loading client settings...
 Error checking SDK version: unable to fetch client settings from server, please try again later, skipping...
-Completed deployment of agent support to production
+Submitted deployment of agent support to production
 -- want-create --
 Using user [dev@example.com] on [http://publicapi.test]
 Using project [one]
@@ -118,7 +120,8 @@ Using deployment [staging]
 Building version T1. This deploy continues even if you disconnect.
 #1 [build] RUN pip install
 #1 DONE
-Completed deployment of agent support to staging
+Submitted deployment of agent support to staging
+Endpoint base (availability unverified): https://one.livekit.cloud/agents/support/staging
 -- home/.livekit/cli-config.yaml --
 default_project: one
 projects:
@@ -180,6 +183,7 @@ GET http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/T1/build-log bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agent-capabilities?agentName=support&deployment=staging bearer=st_1 project=p_1
 GET http://publicapi.test/v0/projects/p_1/agent-client-settings bearer=st_1 project=p_1
 POST http://publicapi.test/v0/projects/p_1/agents/CA_1:deploy bearer=st_1 project=p_1
   {}
