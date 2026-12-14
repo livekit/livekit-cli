@@ -392,7 +392,7 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 
 	// Set environment variables for template instantiation
 	os.Setenv("LIVEKIT_AGENT_NAME", appName)
-	os.Setenv("LIVEKIT_PROJECT_ID", project.ProjectId)
+	os.Setenv("LIVEKIT_PROJECT_ID", templateProjectID(project))
 
 	out.Status("Cloning template...")
 	if err := cloneTemplate(ctx, cmd, templateURL, appName); err != nil {
@@ -474,6 +474,21 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 	}
 
 	return cleanupTemplate(ctx, cmd, appName)
+}
+
+// templateProjectID is the LIVEKIT_PROJECT_ID a template's tasks get: what
+// they put in a dashboard link to land on pc, the project the app was made
+// in. A project added by API key has no ID in the CLI config, so it is named
+// by its subdomain, which the dashboard accepts in the same place. It is ""
+// when pc is not a LiveKit Cloud project.
+func templateProjectID(pc *config.ProjectConfig) string {
+	if pc.ProjectId != "" {
+		return pc.ProjectId
+	}
+	if _, sub := cloudProject(pc.URL); sub != "" {
+		return "d_" + sub
+	}
+	return ""
 }
 
 func cloneTemplate(ctx context.Context, cmd *cli.Command, url, appName string) error {

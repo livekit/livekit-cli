@@ -27,6 +27,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
 )
 
 const localhostURL = "http://localhost:7880"
@@ -565,4 +566,19 @@ func TestResolveDevDeployment(t *testing.T) {
 		t.Setenv(agentDeploymentEnv, "mine")
 		assert.Equal(t, "", runResolveDevDeployment(t, []string{"dev", "--deployment", ""}))
 	})
+}
+
+func TestTemplateProjectID(t *testing.T) {
+	// a project the CLI knows by ID is named by it
+	assert.Equal(t, "p_abc123", templateProjectID(&config.ProjectConfig{
+		ProjectId: "p_abc123", URL: "wss://dztest2.livekit.cloud",
+	}))
+	// one added by API key has no ID: its subdomain names it instead
+	assert.Equal(t, "d_dztest2", templateProjectID(&config.ProjectConfig{
+		URL: "wss://dztest2.livekit.cloud",
+	}))
+	// a self-hosted server has no dashboard project
+	assert.Equal(t, "", templateProjectID(&config.ProjectConfig{
+		URL: "ws://localhost:7880",
+	}))
 }
