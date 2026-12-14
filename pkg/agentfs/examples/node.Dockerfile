@@ -11,6 +11,10 @@ FROM node:${NODE_VERSION}-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
+# The turn detector plugin caches to $HOME/.cache and never reads HF_HOME,
+# so point HOME at /app to keep files downloaded below out of /root/.cache.
+ENV HOME="/app"
+
 # Install ca-certificates (the system CA bundle used for TLS), then clean
 # the apt cache. Required by the LiveKit SDK: the native Rust core reads
 # the system trust store at runtime, which the slim base image doesn't ship.

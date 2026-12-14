@@ -72,6 +72,35 @@ func TestGeneratedEntrypointIsRelativeToTheAgentDirectory(t *testing.T) {
 	}
 }
 
+// All three templates download the turn detector's model as root in the
+// build stage, before the production stage copies only /app; each sets the
+// env var below in its base stage so those files land inside /app instead.
+func TestTemplatesKeepModelCacheUnderApp(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		projectType ProjectType
+		want        string
+	}{
+		{ProjectTypePythonUV, "ENV HF_HOME=/app/.cache/huggingface"},
+		{ProjectTypePythonPip, "ENV HF_HOME=/app/.cache/huggingface"},
+		{ProjectTypeNode, `ENV HOME="/app"`},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.projectType), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			settings := map[string]string{"any": "setting"}
+			dockerfile, _, err := GenerateDockerArtifacts(dir, tt.projectType, settings, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(dockerfile), tt.want) {
+				t.Errorf("%s Dockerfile does not contain %q:\n%s", tt.projectType, tt.want, dockerfile)
+			}
+		})
+	}
+}
+
 func lastLines(s string, n int) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	if len(lines) > n {
