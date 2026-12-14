@@ -33,7 +33,6 @@ import (
 	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
-
 	"github.com/livekit/protocol/auth"
 )
 
@@ -47,6 +46,7 @@ func init() {
 		Flags: append(targetFlags(true),
 			&cli.StringFlag{Name: "scope", Usage: "Scope for a new conversation"},
 			&cli.StringFlag{Name: "thread-id", Usage: "Continue this thread (AT_…)"},
+			&cli.StringFlag{Name: "task-id", Usage: "Answer an input-required A2A task on --thread-id"},
 		),
 		Action: projectRead(chatOptions, sendAgentMessage),
 	})
@@ -54,7 +54,7 @@ func init() {
 
 type chatRequest struct {
 	agentTarget
-	text, scope, thread string
+	text, scope, thread, task string
 }
 
 func chatOptions(cmd *cli.Command) (chatRequest, error) {
@@ -66,6 +66,12 @@ func chatOptions(cmd *cli.Command) (chatRequest, error) {
 		target.endpoint = "chat"
 	}
 	o := chatRequest{agentTarget: target, text: strings.TrimSpace(strings.Join(cmd.Args().Slice(), " ")), scope: cmd.String("scope"), thread: cmd.String("thread-id")}
+	if cmd.IsSet("task-id") {
+		o.task = cmd.String("task-id")
+		if o.thread == "" || !taskIDPattern.MatchString(o.task) {
+			return o, errors.New("use a valid --task-id with --thread-id")
+		}
+	}
 	if o.text == "" {
 		return o, errors.New("provide a message")
 	}
@@ -82,6 +88,15 @@ func chatOptions(cmd *cli.Command) (chatRequest, error) {
 }
 
 func sendAgentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, asJSON bool) error {
+	if o.task != "" {
+		current, err := currentAgentTask(ctx, c, project, o)
+		if err != nil {
+			return err
+		}
+		if current.Status != "input_required" {
+			return fmt.Errorf("task %s is %s. Only an input-required task can take a follow-up", o.task, current.Status)
+		}
+	}
 	if !asJSON {
 		out.Statusf("%s · %s", render.StripControls(o.name), render.StripControls(o.deployment))
 	}
@@ -93,7 +108,7 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	if !asJSON {
 		out.Resultf("\n")
 		if result.ThreadID != "" {
-			out.Resultf("Thread %s · %s\n", result.ThreadID, result.Status)
+			out.Resultf("Thread %s · task %s · %s\n", result.ThreadID, cmpOr(result.TaskID, "unknown"), result.Status)
 		}
 	}
 	if err != nil {
@@ -107,19 +122,19 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 
 // Live message traffic goes to the agent transport. Only the short-lived
 // endpoint and thread grants cross this boundary. Never send the user's API session.
-func agentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, emit func(string)) (agentReply, error) {
+func agentRPC(ctx context.Context, c *public.Client, project string, o chatRequest, method string, params map[string]any) (io.ReadCloser, error) {
 	if localAgentAPI() && !o.local {
-		return agentReply{}, errors.New("use --local-k8s when testing a local project")
+		return nil, errors.New("use --local-k8s when testing a local project")
 	}
 	caps, err := o.resolve(ctx, c, project)
 	if err != nil {
-		return agentReply{}, err
+		return nil, err
 	}
 	route, err := o.route(caps)
 	if err != nil {
-		return agentReply{}, err
+		return nil, err
 	}
-	grant := &auth.AgentThreadGrant{Write: true}
+	grant := &auth.AgentThreadGrant{Write: method != "GetTask"}
 	if o.thread != "" {
 		grant.Read = true
 		grant.ThreadIDs = []string{o.thread}
@@ -137,8 +152,44 @@ func agentMessage(ctx context.Context, c *public.Client, project string, o chatR
 	}
 	token, _, err := source.Fetch(ctx, &auth.ClaimGrants{AgentEndpoint: endpoint, AgentThread: grant}, 2*time.Minute)
 	if err != nil {
-		return agentReply{}, err
+		return nil, err
 	}
+	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, route+"/v1", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("A2A-Version", "1.0")
+	req.Header.Set("Content-Type", "application/json")
+	if method == "SendStreamingMessage" {
+		req.Header.Set("Accept", "text/event-stream")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
+	client := http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if o.local {
+		transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:8443")
+		}}
+		transport.DisableKeepAlives = true
+		client.Transport = transport
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s returned HTTP %d. Check the deployment, endpoint and thread permissions", method, resp.StatusCode)
+	}
+	return resp.Body, nil
+}
+
+func agentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, emit func(string)) (agentReply, error) {
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return agentReply{}, err
@@ -148,35 +199,15 @@ func agentMessage(ctx context.Context, c *public.Client, project string, o chatR
 	if o.thread != "" {
 		message["contextId"] = o.thread
 	}
-	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "SendStreamingMessage", "params": map[string]any{"message": message}})
+	if o.task != "" {
+		message["taskId"] = o.task
+	}
+	body, err := agentRPC(ctx, c, project, o, "SendStreamingMessage", map[string]any{"message": message})
 	if err != nil {
-		return agentReply{}, err
+		return agentReply{}, fmt.Errorf("message %s: %w", messageID, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, route+"/v1", bytes.NewReader(body))
-	if err != nil {
-		return agentReply{}, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("A2A-Version", "1.0")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	client := http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if o.local {
-		transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:8443")
-		}}
-		defer transport.CloseIdleConnections()
-		client.Transport = transport
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return agentReply{}, fmt.Errorf("send message %s: %w", messageID, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return agentReply{}, fmt.Errorf("text endpoint returned HTTP %d for message %s. Check the deployment, endpoint and thread permissions", resp.StatusCode, messageID)
-	}
-	result, err := readAgentReply(resp.Body, o.thread, emit)
+	defer body.Close()
+	result, err := readAgentReply(body, o.thread, o.task, emit)
 	result.MessageID = messageID
 	if err != nil {
 		return result, fmt.Errorf("message %s: %w", messageID, err)
@@ -202,8 +233,8 @@ type agentTextEvent struct {
 	}
 }
 
-func readAgentReply(r io.Reader, thread string, emit func(string)) (agentReply, error) {
-	doc := agentReply{ThreadID: thread}
+func readAgentReply(r io.Reader, thread, task string, emit func(string)) (agentReply, error) {
+	var doc agentReply
 	var answer strings.Builder
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
@@ -233,15 +264,16 @@ func readAgentReply(r io.Reader, thread string, emit func(string)) (agentReply, 
 			continue
 		}
 		if id := event.ContextID; id != "" {
-			if !storeID.MatchString(id) || !strings.HasPrefix(id, "AT_") || (doc.ThreadID != "" && doc.ThreadID != id) {
+			if !storeID.MatchString(id) || !strings.HasPrefix(id, "AT_") || (thread != "" && thread != id) || (doc.ThreadID != "" && doc.ThreadID != id) {
 				return doc, errors.New("unexpected conversation ID in reply")
 			}
 			doc.ThreadID = id
 		}
-		if event.TaskID != "" {
-			doc.TaskID = event.TaskID
-		} else if event.ID != "" {
-			doc.TaskID = event.ID
+		if id := cmpOr(event.TaskID, event.ID); id != "" {
+			if !taskIDPattern.MatchString(id) || (task != "" && id != task) || (doc.TaskID != "" && id != doc.TaskID) {
+				return doc, errors.New("unexpected task ID in reply")
+			}
+			doc.TaskID = id
 		}
 		if state := event.Status.State; state != "" {
 			doc.Status = strings.ToLower(strings.TrimPrefix(render.StripControls(state), "TASK_STATE_"))
@@ -262,6 +294,9 @@ func readAgentReply(r io.Reader, thread string, emit func(string)) (agentReply, 
 		return doc, err
 	}
 	doc.Text = answer.String()
+	if task != "" && doc.TaskID != task {
+		return doc, errors.New("the text endpoint did not confirm the requested task")
+	}
 	if doc.ThreadID == "" {
 		return doc, errors.New("no thread returned by the text endpoint")
 	}
