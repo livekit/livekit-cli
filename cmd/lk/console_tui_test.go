@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Copyright 2026 LiveKit, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");

@@ -172,11 +172,15 @@ var devCommand = &cli.Command{
 	Flags: append(agentRunFlags,
 		&cli.BoolFlag{
 			Name:  "check",
-			Usage: "Check the selected signed-in project, SDK and deployment without starting a worker or creating credentials",
+			Usage: "Check project credentials, SDK and deployment without starting a worker or creating credentials",
 		},
 		&cli.BoolFlag{
 			Name:  "use-existing-project-key",
 			Usage: "Run with an existing key bound to the signed-in project. Never create or save a key.",
+		},
+		&cli.StringFlag{
+			Name:  "multiprocessing-context",
+			Usage: "Python worker process startup, e.g. spawn in a Linux container",
 		},
 		&cli.BoolFlag{
 			Name:  "no-reload",
@@ -397,6 +401,12 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
+	if mode := cmd.String("multiprocessing-context"); mode != "" {
+		if !projectType.IsPython() || (mode != "spawn" && mode != "forkserver") {
+			return errors.New("--multiprocessing-context accepts spawn or forkserver for Python workers")
+		}
+		cliArgs = append(cliArgs, "--multiprocessing-context", mode)
+	}
 	deployment := resolveDevDeployment(cmd)
 	if cmd.Bool("check") {
 		return checkDevAgent(ctx, cmd, projectDir, entrypoint, projectType, deployment)
@@ -533,10 +543,15 @@ func runDevAgent(ctx context.Context, cmd *cli.Command, cfg AgentStartConfig, cr
 			agent.Kill()
 		}
 		signal.Stop(sigCh)
-		if tokenMode != nil && !stopping.Load() {
-			return tokenMode.exitError()
+		if stopping.Load() {
+			return nil
 		}
-		return nil
+		if tokenMode != nil {
+			if err := tokenMode.exitError(); err != nil {
+				return err
+			}
+		}
+		return <-agent.Done()
 	}
 
 	// Dev mode with file watching

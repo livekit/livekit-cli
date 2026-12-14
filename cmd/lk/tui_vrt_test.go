@@ -48,8 +48,6 @@ import (
 // TUI against the same states.
 func renderSimulateFrame(m *simulateModel) string { return m.render() }
 
-func renderConsoleFrame(m consoleModel) string { return m.render() }
-
 // Elapsed times are read from the wall clock at render, so they are masked. The
 // patterns are anchored to Go's Duration formatting and to the one hand-rolled
 // "%dm%02ds" in the run header; fixtures avoid duration-shaped prose so nothing

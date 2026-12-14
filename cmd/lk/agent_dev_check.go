@@ -83,8 +83,18 @@ func prepareLocalWorker(creds *agentCredentials, dir, entry string) error {
 }
 
 func checkDevAgent(ctx context.Context, cmd *cli.Command, dir, entry string, pt agentfs.ProjectType, deployment string) error {
-	if err := requireUserAuth(cmd); err != nil {
-		return err
+	if !userAuthEnabled(cmd) {
+		if cmd.Bool("use-existing-project-key") || namedProject(cmd) || !explicitCredentials(cmd).complete() {
+			return errors.New("for an API-key preflight supply LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET together without a project selector")
+		}
+		envCredentialsUsed = true
+		version := agentfs.ResolveInstalledSDKVersion(dir, entry, pt)
+		if version == "" {
+			return errors.New("cannot identify the installed SDK. Install project dependencies first")
+		}
+		out.Resultf("Worker credentials present · deployment %s · %s · SDK %s\n", render.StripControls(cmpDeployment(deployment)), entry, render.StripControls(version))
+		out.Result("Preflight only. The server verifies credentials during registration.")
+		return nil
 	}
 	pc, err := loadSessionProject(ctx, cmd)
 	if err != nil {
