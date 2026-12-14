@@ -5018,6 +5018,25 @@ type LivekitPublicapiAgentsV1AgentBuildLogGetResponse struct {
 // LivekitPublicapiAgentsV1AgentBuildsStartResponse defines model for livekit.publicapi.agents.v1.AgentBuilds.Start.Response.
 type LivekitPublicapiAgentsV1AgentBuildsStartResponse = map[string]interface{}
 
+// LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse defines model for livekit.publicapi.agents.v1.AgentCapabilities.Get.Response.
+type LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse struct {
+	AgentName          *string `json:"agentName,omitempty"`
+	CanCallEndpoints   *bool   `json:"canCallEndpoints,omitempty"`
+	CanManageDatabases *bool   `json:"canManageDatabases,omitempty"`
+	CanReadDatabases   *bool   `json:"canReadDatabases,omitempty"`
+	CanReadThreads     *bool   `json:"canReadThreads,omitempty"`
+	CanRunAgents       *bool   `json:"canRunAgents,omitempty"`
+
+	// CheckedAt The time the API checked the user's permissions.
+	CheckedAt *GoogleProtobufTimestamp `json:"checkedAt,omitempty"`
+
+	// Deployment The selected deployment, including `production` for the default.
+	Deployment *string `json:"deployment,omitempty"`
+
+	// EndpointBaseUrl The base URL of the agent's endpoints. Empty without an agent name.
+	EndpointBaseUrl *string `json:"endpointBaseUrl,omitempty"`
+}
+
 // LivekitPublicapiAgentsV1AgentClientSettingsGetResponse defines model for livekit.publicapi.agents.v1.AgentClientSettings.Get.Response.
 type LivekitPublicapiAgentsV1AgentClientSettingsGetResponse struct {
 	// Params The settings, in name order. For example, `available_regions` is a
@@ -6010,6 +6029,25 @@ type LivekitPublicapiCommonV1PageInfo struct {
 // LivekitPublicapiCommonV1SortOrder The sort direction of a list.
 type LivekitPublicapiCommonV1SortOrder string
 
+// LivekitPublicapiDatabasesV1DatabaseColumn A column of a table, with its declared SQLite type.
+type LivekitPublicapiDatabasesV1DatabaseColumn struct {
+	Name *string `json:"name,omitempty"`
+	Type *string `json:"type,omitempty"`
+}
+
+// LivekitPublicapiDatabasesV1DatabaseRow A row of a query result for display.
+type LivekitPublicapiDatabasesV1DatabaseRow struct {
+	// Values Values in column order. NULL displays as `NULL`, and binary values
+	//  display as `[blob]`.
+	Values *[]string `json:"values,omitempty"`
+}
+
+// LivekitPublicapiDatabasesV1DatabaseTable A table in a snapshot of an agent database.
+type LivekitPublicapiDatabasesV1DatabaseTable struct {
+	Columns *[]LivekitPublicapiDatabasesV1DatabaseColumn `json:"columns,omitempty"`
+	Name    *string                                      `json:"name,omitempty"`
+}
+
 // LivekitPublicapiDatabasesV1DatabasesCreateResponse defines model for livekit.publicapi.databases.v1.Databases.Create.Response.
 type LivekitPublicapiDatabasesV1DatabasesCreateResponse struct {
 	DatabaseId *string `json:"databaseId,omitempty"`
@@ -6020,6 +6058,15 @@ type LivekitPublicapiDatabasesV1DatabasesCreateResponse struct {
 
 // LivekitPublicapiDatabasesV1DatabasesDeleteResponse defines model for livekit.publicapi.databases.v1.Databases.Delete.Response.
 type LivekitPublicapiDatabasesV1DatabasesDeleteResponse = map[string]interface{}
+
+// LivekitPublicapiDatabasesV1DatabasesDownloadResponse defines model for livekit.publicapi.databases.v1.Databases.Download.Response.
+type LivekitPublicapiDatabasesV1DatabasesDownloadResponse struct {
+	// Data The SQLite file. JSON encodes the bytes in base64.
+	Data *[]byte `json:"data,omitempty"`
+
+	// Tip The commit sequence number of the snapshot.
+	Tip *string `json:"tip,omitempty"`
+}
 
 // LivekitPublicapiDatabasesV1DatabasesExportResponse defines model for livekit.publicapi.databases.v1.Databases.Export.Response.
 type LivekitPublicapiDatabasesV1DatabasesExportResponse struct {
@@ -6043,6 +6090,27 @@ type LivekitPublicapiDatabasesV1DatabasesGetResponse struct {
 type LivekitPublicapiDatabasesV1DatabasesListResponse struct {
 	Items    *[]LivekitAgentDBAgentDatabase    `json:"items,omitempty"`
 	PageInfo *LivekitPublicapiCommonV1PageInfo `json:"pageInfo,omitempty"`
+}
+
+// LivekitPublicapiDatabasesV1DatabasesQueryResponse defines model for livekit.publicapi.databases.v1.Databases.Query.Response.
+type LivekitPublicapiDatabasesV1DatabasesQueryResponse struct {
+	Columns *[]string                                 `json:"columns,omitempty"`
+	Rows    *[]LivekitPublicapiDatabasesV1DatabaseRow `json:"rows,omitempty"`
+
+	// Tip The commit sequence number of the snapshot.
+	Tip *string `json:"tip,omitempty"`
+
+	// Truncated True if more rows were available than fit the row or byte limit.
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+// LivekitPublicapiDatabasesV1DatabasesSchemaResponse defines model for livekit.publicapi.databases.v1.Databases.Schema.Response.
+type LivekitPublicapiDatabasesV1DatabasesSchemaResponse struct {
+	Tables *[]LivekitPublicapiDatabasesV1DatabaseTable `json:"tables,omitempty"`
+
+	// Tip The commit sequence number of the snapshot.
+	Tip       *string `json:"tip,omitempty"`
+	Truncated *bool   `json:"truncated,omitempty"`
 }
 
 // LivekitPublicapiEvalsV1Eval An eval of a project. The definition of the eval is in its revisions and its
@@ -9099,6 +9167,15 @@ type AgentBuilderServiceDeployAgentJSONBody struct {
 	VersionId *string `json:"versionId,omitempty"`
 }
 
+// AgentServiceGetAgentCapabilitiesParams defines parameters for AgentServiceGetAgentCapabilities.
+type AgentServiceGetAgentCapabilitiesParams struct {
+	// AgentName The name that the worker registers with. Omit for permissions only.
+	AgentName *string `form:"agentName,omitempty" json:"agentName,omitempty"`
+
+	// Deployment The deployment name. Empty means production.
+	Deployment *string `form:"deployment,omitempty" json:"deployment,omitempty"`
+}
+
 // AnalyticsServiceGetAgentInsightsParams defines parameters for AnalyticsServiceGetAgentInsights.
 type AnalyticsServiceGetAgentInsightsParams struct {
 	// RangeStartTime The start of the range, included. Unset means a default length before the
@@ -9307,6 +9384,15 @@ type DatabaseServiceCreateDatabaseJSONBody struct {
 	//  expire. A value above the maximum is clamped to the maximum. The API
 	//  does not extend the expiry.
 	Ttl *GoogleProtobufDuration `json:"ttl,omitempty"`
+}
+
+// DatabaseServiceQueryDatabaseJSONBody defines parameters for DatabaseServiceQueryDatabase.
+type DatabaseServiceQueryDatabaseJSONBody struct {
+	// Limit The maximum number of rows to return. Defaults to 25, at most 100.
+	Limit *int32 `json:"limit,omitempty"`
+
+	// Sql A single SELECT of up to 4096 bytes, without parameters.
+	Sql *string `json:"sql,omitempty"`
 }
 
 // EvalServiceUpdateEvalDefaultsJSONBody defines parameters for EvalServiceUpdateEvalDefaults.
@@ -10727,6 +10813,9 @@ type AgentServiceStartAgentBuildJSONRequestBody AgentServiceStartAgentBuildJSONB
 
 // DatabaseServiceCreateDatabaseJSONRequestBody defines body for DatabaseServiceCreateDatabase for application/json ContentType.
 type DatabaseServiceCreateDatabaseJSONRequestBody DatabaseServiceCreateDatabaseJSONBody
+
+// DatabaseServiceQueryDatabaseJSONRequestBody defines body for DatabaseServiceQueryDatabase for application/json ContentType.
+type DatabaseServiceQueryDatabaseJSONRequestBody DatabaseServiceQueryDatabaseJSONBody
 
 // EvalServiceUpdateEvalDefaultsJSONRequestBody defines body for EvalServiceUpdateEvalDefaults for application/json ContentType.
 type EvalServiceUpdateEvalDefaultsJSONRequestBody EvalServiceUpdateEvalDefaultsJSONBody
@@ -15550,6 +15639,16 @@ type ClientInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/agent-builder/agents/{agentId}:deploy (the `AgentBuilderServiceDeployAgent` operationId).
 	AgentBuilderServiceDeployAgent(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AgentServiceGetAgentCapabilities GetAgentCapabilities
+	//
+	// Returns the signed-in user's permissions and the route for an agent
+	//  name and deployment. The route can point to a development worker.
+	//  This call does not check whether a worker is online, whether the
+	//  project has endpoints enabled or whether the agent accepts chat.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
+	AgentServiceGetAgentCapabilities(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AgentServiceGetAgentClientSettings GetAgentClientSettings
 	//
 	// Returns the settings that a client reads before it creates or deploys an
@@ -15925,6 +16024,22 @@ type ClientInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId} (the `DatabaseServiceGetDatabase` operationId).
 	DatabaseServiceGetDatabase(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DatabaseServiceGetDatabaseSchema GetDatabaseSchema
+	//
+	// Returns the user tables and columns in a snapshot of at most 8 MiB.
+	//  Reports up to 512 columns in table and column order.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
+	DatabaseServiceGetDatabaseSchema(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DatabaseServiceDownloadDatabase DownloadDatabase
+	//
+	// Downloads a consistent SQLite snapshot of at most 8 MiB. Use
+	//  ExportDatabase for larger databases.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:download (the `DatabaseServiceDownloadDatabase` operationId).
+	DatabaseServiceDownloadDatabase(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DatabaseServiceExportDatabase ExportDatabase
 	//
 	// Exports a database as a consistent SQLite file, and returns a download URL
@@ -15932,6 +16047,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:export (the `DatabaseServiceExportDatabase` operationId).
 	DatabaseServiceExportDatabase(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DatabaseServiceQueryDatabaseWithBody QueryDatabase
+	//
+	// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+	//  Statements that change state and queries that use virtual tables are
+	//  refused. The statement has two seconds to finish.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+	DatabaseServiceQueryDatabaseWithBody(ctx context.Context, projectId string, databaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DatabaseServiceQueryDatabase QueryDatabase
+	//
+	// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+	//  Statements that change state and queries that use virtual tables are
+	//  refused. The statement has two seconds to finish.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+	DatabaseServiceQueryDatabase(ctx context.Context, projectId string, databaseId string, body DatabaseServiceQueryDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EvalServiceGetEvalDefaults GetEvalDefaults
 	//
@@ -17408,7 +17545,8 @@ type ClientInterface interface {
 
 	// ThreadServiceListThreads ListThreads
 	//
-	// Lists the threads of one scope, newest first.
+	// Lists the threads of one scope, newest first. MCP omits the scope and
+	//  attributes from each thread.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/threads (the `ThreadServiceListThreads` operationId).
 	ThreadServiceListThreads(ctx context.Context, projectId string, params *ThreadServiceListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -17440,7 +17578,8 @@ type ClientInterface interface {
 
 	// ThreadServiceGetThread GetThread
 	//
-	// Returns the scope, attributes and lifetime of one thread.
+	// Returns the scope, attributes and lifetime of one thread. MCP omits
+	//  the scope and attributes because they can identify a person.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/threads/{threadId} (the `ThreadServiceGetThread` operationId).
 	ThreadServiceGetThread(ctx context.Context, projectId string, threadId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -17476,7 +17615,8 @@ type ClientInterface interface {
 
 	// ThreadServiceGetThreadTasks GetThreadTasks
 	//
-	// Returns the background tasks of a thread, oldest first.
+	// Returns the background tasks of a thread, oldest first. MCP omits
+	//  application-defined names. This list excludes live tool progress.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/tasks (the `ThreadServiceGetThreadTasks` operationId).
 	ThreadServiceGetThreadTasks(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -18497,6 +18637,27 @@ func (c *Client) AgentBuilderServiceDeployAgent(ctx context.Context, projectId s
 	return c.Client.Do(req)
 }
 
+// AgentServiceGetAgentCapabilities GetAgentCapabilities
+//
+// Returns the signed-in user's permissions and the route for an agent
+//
+//	name and deployment. The route can point to a development worker.
+//	This call does not check whether a worker is online, whether the
+//	project has endpoints enabled or whether the agent accepts chat.
+//
+// Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
+func (c *Client) AgentServiceGetAgentCapabilities(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAgentServiceGetAgentCapabilitiesRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AgentServiceGetAgentClientSettings GetAgentClientSettings
 //
 // Returns the settings that a client reads before it creates or deploys an
@@ -19191,6 +19352,44 @@ func (c *Client) DatabaseServiceGetDatabase(ctx context.Context, projectId strin
 	return c.Client.Do(req)
 }
 
+// DatabaseServiceGetDatabaseSchema GetDatabaseSchema
+//
+// Returns the user tables and columns in a snapshot of at most 8 MiB.
+//
+//	Reports up to 512 columns in table and column order.
+//
+// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
+func (c *Client) DatabaseServiceGetDatabaseSchema(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDatabaseServiceGetDatabaseSchemaRequest(c.Server, projectId, databaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DatabaseServiceDownloadDatabase DownloadDatabase
+//
+// Downloads a consistent SQLite snapshot of at most 8 MiB. Use
+//
+//	ExportDatabase for larger databases.
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:download (the `DatabaseServiceDownloadDatabase` operationId).
+func (c *Client) DatabaseServiceDownloadDatabase(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDatabaseServiceDownloadDatabaseRequest(c.Server, projectId, databaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DatabaseServiceExportDatabase ExportDatabase
 //
 // Exports a database as a consistent SQLite file, and returns a download URL
@@ -19200,6 +19399,50 @@ func (c *Client) DatabaseServiceGetDatabase(ctx context.Context, projectId strin
 // Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:export (the `DatabaseServiceExportDatabase` operationId).
 func (c *Client) DatabaseServiceExportDatabase(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDatabaseServiceExportDatabaseRequest(c.Server, projectId, databaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DatabaseServiceQueryDatabaseWithBody QueryDatabase
+//
+// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+//
+//	Statements that change state and queries that use virtual tables are
+//	refused. The statement has two seconds to finish.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+func (c *Client) DatabaseServiceQueryDatabaseWithBody(ctx context.Context, projectId string, databaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDatabaseServiceQueryDatabaseRequestWithBody(c.Server, projectId, databaseId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DatabaseServiceQueryDatabase QueryDatabase
+//
+// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+//
+//	Statements that change state and queries that use virtual tables are
+//	refused. The statement has two seconds to finish.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+func (c *Client) DatabaseServiceQueryDatabase(ctx context.Context, projectId string, databaseId string, body DatabaseServiceQueryDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDatabaseServiceQueryDatabaseRequest(c.Server, projectId, databaseId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -21968,7 +22211,9 @@ func (c *Client) TelephonyServiceTransferSIPParticipant(ctx context.Context, pro
 
 // ThreadServiceListThreads ListThreads
 //
-// Lists the threads of one scope, newest first.
+// Lists the threads of one scope, newest first. MCP omits the scope and
+//
+//	attributes from each thread.
 //
 // Corresponds with GET /v0/projects/{projectId}/threads (the `ThreadServiceListThreads` operationId).
 func (c *Client) ThreadServiceListThreads(ctx context.Context, projectId string, params *ThreadServiceListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -22040,7 +22285,9 @@ func (c *Client) ThreadServiceDeleteThread(ctx context.Context, projectId string
 
 // ThreadServiceGetThread GetThread
 //
-// Returns the scope, attributes and lifetime of one thread.
+// Returns the scope, attributes and lifetime of one thread. MCP omits
+//
+//	the scope and attributes because they can identify a person.
 //
 // Corresponds with GET /v0/projects/{projectId}/threads/{threadId} (the `ThreadServiceGetThread` operationId).
 func (c *Client) ThreadServiceGetThread(ctx context.Context, projectId string, threadId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -22118,7 +22365,9 @@ func (c *Client) ThreadServiceGetThreadItems(ctx context.Context, projectId stri
 
 // ThreadServiceGetThreadTasks GetThreadTasks
 //
-// Returns the background tasks of a thread, oldest first.
+// Returns the background tasks of a thread, oldest first. MCP omits
+//
+//	application-defined names. This list excludes live tool progress.
 //
 // Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/tasks (the `ThreadServiceGetThreadTasks` operationId).
 func (c *Client) ThreadServiceGetThreadTasks(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -23853,6 +24102,79 @@ func NewAgentBuilderServiceDeployAgentRequestWithBody(server string, projectId s
 	return req, nil
 }
 
+// NewAgentServiceGetAgentCapabilitiesRequest constructs an http.Request for the AgentServiceGetAgentCapabilities method
+func NewAgentServiceGetAgentCapabilitiesRequest(server string, projectId string, params *AgentServiceGetAgentCapabilitiesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/agent-capabilities", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.AgentName != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agentName", *params.AgentName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Deployment != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "deployment", *params.Deployment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAgentServiceGetAgentClientSettingsRequest constructs an http.Request for the AgentServiceGetAgentClientSettings method
 func NewAgentServiceGetAgentClientSettingsRequest(server string, projectId string) (*http.Request, error) {
 	var err error
@@ -25029,6 +25351,88 @@ func NewDatabaseServiceGetDatabaseRequest(server string, projectId string, datab
 	return req, nil
 }
 
+// NewDatabaseServiceGetDatabaseSchemaRequest constructs an http.Request for the DatabaseServiceGetDatabaseSchema method
+func NewDatabaseServiceGetDatabaseSchemaRequest(server string, projectId string, databaseId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "databaseId", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/databases/%s/schema", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDatabaseServiceDownloadDatabaseRequest constructs an http.Request for the DatabaseServiceDownloadDatabase method
+func NewDatabaseServiceDownloadDatabaseRequest(server string, projectId string, databaseId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "databaseId", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/databases/%s:download", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDatabaseServiceExportDatabaseRequest constructs an http.Request for the DatabaseServiceExportDatabase method
 func NewDatabaseServiceExportDatabaseRequest(server string, projectId string, databaseId string) (*http.Request, error) {
 	var err error
@@ -25066,6 +25470,60 @@ func NewDatabaseServiceExportDatabaseRequest(server string, projectId string, da
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDatabaseServiceQueryDatabaseRequest calls the generic DatabaseServiceQueryDatabase builder with application/json body
+func NewDatabaseServiceQueryDatabaseRequest(server string, projectId string, databaseId string, body DatabaseServiceQueryDatabaseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDatabaseServiceQueryDatabaseRequestWithBody(server, projectId, databaseId, "application/json", bodyReader)
+}
+
+// NewDatabaseServiceQueryDatabaseRequestWithBody constructs an http.Request for the DatabaseServiceQueryDatabase method, with any body, and a specified content type
+func NewDatabaseServiceQueryDatabaseRequestWithBody(server string, projectId string, databaseId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "databaseId", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/databases/%s:query", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -33272,6 +33730,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v0/projects/{projectId}/agent-builder/agents/{agentId}:deploy (the `AgentBuilderServiceDeployAgent` operationId).
 	AgentBuilderServiceDeployAgentWithResponse(ctx context.Context, projectId string, agentId string, body AgentBuilderServiceDeployAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentBuilderServiceDeployAgentResponse, error)
 
+	// AgentServiceGetAgentCapabilitiesWithResponse GetAgentCapabilities
+	//
+	// Returns the signed-in user's permissions and the route for an agent
+	//  name and deployment. The route can point to a development worker.
+	//  This call does not check whether a worker is online, whether the
+	//  project has endpoints enabled or whether the agent accepts chat.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
+	AgentServiceGetAgentCapabilitiesWithResponse(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentCapabilitiesResponse, error)
+
 	// AgentServiceGetAgentClientSettingsWithResponse GetAgentClientSettings
 	//
 	// Returns the settings that a client reads before it creates or deploys an
@@ -33673,6 +34143,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId} (the `DatabaseServiceGetDatabase` operationId).
 	DatabaseServiceGetDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceGetDatabaseResponse, error)
 
+	// DatabaseServiceGetDatabaseSchemaWithResponse GetDatabaseSchema
+	//
+	// Returns the user tables and columns in a snapshot of at most 8 MiB.
+	//  Reports up to 512 columns in table and column order.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
+	DatabaseServiceGetDatabaseSchemaWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceGetDatabaseSchemaResponse, error)
+
+	// DatabaseServiceDownloadDatabaseWithResponse DownloadDatabase
+	//
+	// Downloads a consistent SQLite snapshot of at most 8 MiB. Use
+	//  ExportDatabase for larger databases.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:download (the `DatabaseServiceDownloadDatabase` operationId).
+	DatabaseServiceDownloadDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceDownloadDatabaseResponse, error)
+
 	// DatabaseServiceExportDatabaseWithResponse ExportDatabase
 	//
 	// Exports a database as a consistent SQLite file, and returns a download URL
@@ -33682,6 +34172,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:export (the `DatabaseServiceExportDatabase` operationId).
 	DatabaseServiceExportDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceExportDatabaseResponse, error)
+
+	// DatabaseServiceQueryDatabaseWithBodyWithResponse QueryDatabase
+	//
+	// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+	//  Statements that change state and queries that use virtual tables are
+	//  refused. The statement has two seconds to finish.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+	DatabaseServiceQueryDatabaseWithBodyWithResponse(ctx context.Context, projectId string, databaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DatabaseServiceQueryDatabaseResponse, error)
+
+	// DatabaseServiceQueryDatabaseWithResponse QueryDatabase
+	//
+	// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+	//  Statements that change state and queries that use virtual tables are
+	//  refused. The statement has two seconds to finish.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+	DatabaseServiceQueryDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, body DatabaseServiceQueryDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*DatabaseServiceQueryDatabaseResponse, error)
 
 	// EvalServiceGetEvalDefaultsWithResponse GetEvalDefaults
 	//
@@ -35272,7 +35784,8 @@ type ClientWithResponsesInterface interface {
 
 	// ThreadServiceListThreadsWithResponse ListThreads
 	//
-	// Lists the threads of one scope, newest first.
+	// Lists the threads of one scope, newest first. MCP omits the scope and
+	//  attributes from each thread.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -35308,7 +35821,8 @@ type ClientWithResponsesInterface interface {
 
 	// ThreadServiceGetThreadWithResponse GetThread
 	//
-	// Returns the scope, attributes and lifetime of one thread.
+	// Returns the scope, attributes and lifetime of one thread. MCP omits
+	//  the scope and attributes because they can identify a person.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -35348,7 +35862,8 @@ type ClientWithResponsesInterface interface {
 
 	// ThreadServiceGetThreadTasksWithResponse GetThreadTasks
 	//
-	// Returns the background tasks of a thread, oldest first.
+	// Returns the background tasks of a thread, oldest first. MCP omits
+	//  application-defined names. This list excludes live tool progress.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -36606,6 +37121,54 @@ func (r AgentBuilderServiceDeployAgentResponse) ContentType() string {
 	return ""
 }
 
+type AgentServiceGetAgentCapabilitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AgentServiceGetAgentCapabilitiesResponse) GetJSON200() *LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AgentServiceGetAgentCapabilitiesResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AgentServiceGetAgentCapabilitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AgentServiceGetAgentCapabilitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AgentServiceGetAgentCapabilitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AgentServiceGetAgentCapabilitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AgentServiceGetAgentClientSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37614,6 +38177,102 @@ func (r DatabaseServiceGetDatabaseResponse) ContentType() string {
 	return ""
 }
 
+type DatabaseServiceGetDatabaseSchemaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiDatabasesV1DatabasesSchemaResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DatabaseServiceGetDatabaseSchemaResponse) GetJSON200() *LivekitPublicapiDatabasesV1DatabasesSchemaResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DatabaseServiceGetDatabaseSchemaResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DatabaseServiceGetDatabaseSchemaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DatabaseServiceGetDatabaseSchemaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DatabaseServiceGetDatabaseSchemaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DatabaseServiceGetDatabaseSchemaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DatabaseServiceDownloadDatabaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiDatabasesV1DatabasesDownloadResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DatabaseServiceDownloadDatabaseResponse) GetJSON200() *LivekitPublicapiDatabasesV1DatabasesDownloadResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DatabaseServiceDownloadDatabaseResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DatabaseServiceDownloadDatabaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DatabaseServiceDownloadDatabaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DatabaseServiceDownloadDatabaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DatabaseServiceDownloadDatabaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DatabaseServiceExportDatabaseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37656,6 +38315,54 @@ func (r DatabaseServiceExportDatabaseResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DatabaseServiceExportDatabaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DatabaseServiceQueryDatabaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiDatabasesV1DatabasesQueryResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DatabaseServiceQueryDatabaseResponse) GetJSON200() *LivekitPublicapiDatabasesV1DatabasesQueryResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DatabaseServiceQueryDatabaseResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DatabaseServiceQueryDatabaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DatabaseServiceQueryDatabaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DatabaseServiceQueryDatabaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DatabaseServiceQueryDatabaseResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -44015,6 +44722,25 @@ func (c *ClientWithResponses) AgentBuilderServiceDeployAgentWithResponse(ctx con
 	return ParseAgentBuilderServiceDeployAgentResponse(rsp)
 }
 
+// AgentServiceGetAgentCapabilitiesWithResponse GetAgentCapabilities
+//
+// Returns the signed-in user's permissions and the route for an agent
+//
+//	name and deployment. The route can point to a development worker.
+//	This call does not check whether a worker is online, whether the
+//	project has endpoints enabled or whether the agent accepts chat.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
+func (c *ClientWithResponses) AgentServiceGetAgentCapabilitiesWithResponse(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*AgentServiceGetAgentCapabilitiesResponse, error) {
+	rsp, err := c.AgentServiceGetAgentCapabilities(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAgentServiceGetAgentCapabilitiesResponse(rsp)
+}
+
 // AgentServiceGetAgentClientSettingsWithResponse GetAgentClientSettings
 //
 // Returns the settings that a client reads before it creates or deploys an
@@ -44619,6 +45345,40 @@ func (c *ClientWithResponses) DatabaseServiceGetDatabaseWithResponse(ctx context
 	return ParseDatabaseServiceGetDatabaseResponse(rsp)
 }
 
+// DatabaseServiceGetDatabaseSchemaWithResponse GetDatabaseSchema
+//
+// Returns the user tables and columns in a snapshot of at most 8 MiB.
+//
+//	Reports up to 512 columns in table and column order.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
+func (c *ClientWithResponses) DatabaseServiceGetDatabaseSchemaWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceGetDatabaseSchemaResponse, error) {
+	rsp, err := c.DatabaseServiceGetDatabaseSchema(ctx, projectId, databaseId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDatabaseServiceGetDatabaseSchemaResponse(rsp)
+}
+
+// DatabaseServiceDownloadDatabaseWithResponse DownloadDatabase
+//
+// Downloads a consistent SQLite snapshot of at most 8 MiB. Use
+//
+//	ExportDatabase for larger databases.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:download (the `DatabaseServiceDownloadDatabase` operationId).
+func (c *ClientWithResponses) DatabaseServiceDownloadDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*DatabaseServiceDownloadDatabaseResponse, error) {
+	rsp, err := c.DatabaseServiceDownloadDatabase(ctx, projectId, databaseId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDatabaseServiceDownloadDatabaseResponse(rsp)
+}
+
 // DatabaseServiceExportDatabaseWithResponse ExportDatabase
 //
 // Exports a database as a consistent SQLite file, and returns a download URL
@@ -44634,6 +45394,42 @@ func (c *ClientWithResponses) DatabaseServiceExportDatabaseWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseDatabaseServiceExportDatabaseResponse(rsp)
+}
+
+// DatabaseServiceQueryDatabaseWithBodyWithResponse QueryDatabase
+//
+// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+//
+//	Statements that change state and queries that use virtual tables are
+//	refused. The statement has two seconds to finish.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+func (c *ClientWithResponses) DatabaseServiceQueryDatabaseWithBodyWithResponse(ctx context.Context, projectId string, databaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DatabaseServiceQueryDatabaseResponse, error) {
+	rsp, err := c.DatabaseServiceQueryDatabaseWithBody(ctx, projectId, databaseId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDatabaseServiceQueryDatabaseResponse(rsp)
+}
+
+// DatabaseServiceQueryDatabaseWithResponse QueryDatabase
+//
+// Runs one read-only SQLite SELECT on a snapshot of at most 8 MiB.
+//
+//	Statements that change state and queries that use virtual tables are
+//	refused. The statement has two seconds to finish.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v0/projects/{projectId}/databases/{databaseId}:query (the `DatabaseServiceQueryDatabase` operationId).
+func (c *ClientWithResponses) DatabaseServiceQueryDatabaseWithResponse(ctx context.Context, projectId string, databaseId string, body DatabaseServiceQueryDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*DatabaseServiceQueryDatabaseResponse, error) {
+	rsp, err := c.DatabaseServiceQueryDatabase(ctx, projectId, databaseId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDatabaseServiceQueryDatabaseResponse(rsp)
 }
 
 // EvalServiceGetEvalDefaultsWithResponse GetEvalDefaults
@@ -47048,7 +47844,9 @@ func (c *ClientWithResponses) TelephonyServiceTransferSIPParticipantWithResponse
 
 // ThreadServiceListThreadsWithResponse ListThreads
 //
-// Lists the threads of one scope, newest first.
+// Lists the threads of one scope, newest first. MCP omits the scope and
+//
+//	attributes from each thread.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -47108,7 +47906,9 @@ func (c *ClientWithResponses) ThreadServiceDeleteThreadWithResponse(ctx context.
 
 // ThreadServiceGetThreadWithResponse GetThread
 //
-// Returns the scope, attributes and lifetime of one thread.
+// Returns the scope, attributes and lifetime of one thread. MCP omits
+//
+//	the scope and attributes because they can identify a person.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -47174,7 +47974,9 @@ func (c *ClientWithResponses) ThreadServiceGetThreadItemsWithResponse(ctx contex
 
 // ThreadServiceGetThreadTasksWithResponse GetThreadTasks
 //
-// Returns the background tasks of a thread, oldest first.
+// Returns the background tasks of a thread, oldest first. MCP omits
+//
+//	application-defined names. This list excludes live tool progress.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -48467,6 +49269,39 @@ func ParseAgentBuilderServiceDeployAgentResponse(rsp *http.Response) (*AgentBuil
 	return response, nil
 }
 
+// ParseAgentServiceGetAgentCapabilitiesResponse parses an HTTP response from a AgentServiceGetAgentCapabilitiesWithResponse call
+func ParseAgentServiceGetAgentCapabilitiesResponse(rsp *http.Response) (*AgentServiceGetAgentCapabilitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AgentServiceGetAgentCapabilitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAgentServiceGetAgentClientSettingsResponse parses an HTTP response from a AgentServiceGetAgentClientSettingsWithResponse call
 func ParseAgentServiceGetAgentClientSettingsResponse(rsp *http.Response) (*AgentServiceGetAgentClientSettingsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -49160,6 +49995,72 @@ func ParseDatabaseServiceGetDatabaseResponse(rsp *http.Response) (*DatabaseServi
 	return response, nil
 }
 
+// ParseDatabaseServiceGetDatabaseSchemaResponse parses an HTTP response from a DatabaseServiceGetDatabaseSchemaWithResponse call
+func ParseDatabaseServiceGetDatabaseSchemaResponse(rsp *http.Response) (*DatabaseServiceGetDatabaseSchemaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DatabaseServiceGetDatabaseSchemaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiDatabasesV1DatabasesSchemaResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDatabaseServiceDownloadDatabaseResponse parses an HTTP response from a DatabaseServiceDownloadDatabaseWithResponse call
+func ParseDatabaseServiceDownloadDatabaseResponse(rsp *http.Response) (*DatabaseServiceDownloadDatabaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DatabaseServiceDownloadDatabaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiDatabasesV1DatabasesDownloadResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDatabaseServiceExportDatabaseResponse parses an HTTP response from a DatabaseServiceExportDatabaseWithResponse call
 func ParseDatabaseServiceExportDatabaseResponse(rsp *http.Response) (*DatabaseServiceExportDatabaseResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -49176,6 +50077,39 @@ func ParseDatabaseServiceExportDatabaseResponse(rsp *http.Response) (*DatabaseSe
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiDatabasesV1DatabasesExportResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDatabaseServiceQueryDatabaseResponse parses an HTTP response from a DatabaseServiceQueryDatabaseWithResponse call
+func ParseDatabaseServiceQueryDatabaseResponse(rsp *http.Response) (*DatabaseServiceQueryDatabaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DatabaseServiceQueryDatabaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiDatabasesV1DatabasesQueryResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

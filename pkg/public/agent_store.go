@@ -158,3 +158,47 @@ func (c *Client) DeleteDatabase(ctx context.Context, projectID string, id string
 	}
 	return okOrError(resp.StatusCode(), resp.Body)
 }
+
+func (c *Client) GetAgentCapabilities(ctx context.Context, projectID string, name, deployment string) (*oapi.LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse, error) {
+	resp, err := c.gen.AgentServiceGetAgentCapabilitiesWithResponse(ctx, projectID, &oapi.AgentServiceGetAgentCapabilitiesParams{AgentName: &name, Deployment: &deployment})
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+func (c *Client) DownloadDatabase(ctx context.Context, projectID string, id string) (*oapi.LivekitPublicapiDatabasesV1DatabasesDownloadResponse, error) {
+	resp, err := c.gen.DatabaseServiceDownloadDatabaseWithResponse(ctx, projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+func (c *Client) GetDatabaseSchema(ctx context.Context, projectID string, id string) (*oapi.LivekitPublicapiDatabasesV1DatabasesSchemaResponse, error) {
+	resp, err := c.gen.DatabaseServiceGetDatabaseSchemaWithResponse(ctx, projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}
+
+func (c *Client) QueryDatabase(ctx context.Context, projectID string, id, sql string, limit int32) (*oapi.LivekitPublicapiDatabasesV1DatabasesQueryResponse, error) {
+	resp, err := c.gen.DatabaseServiceQueryDatabaseWithResponse(ctx, projectID, id, oapi.DatabaseServiceQueryDatabaseJSONRequestBody{Sql: &sql, Limit: &limit})
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, nil
+}

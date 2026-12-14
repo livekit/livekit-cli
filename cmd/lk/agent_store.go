@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -66,12 +67,25 @@ var agentDatabaseCommand = &cli.Command{
 		{Name: "list", Usage: "List thread and standalone databases", Flags: storePageFlags("databases"), Action: projectRead(storeOptions, storeDatabase)},
 		{Name: "get", Usage: "Inspect storage and lifetime", ArgsUsage: "DATABASE_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeDatabase)},
 		{Name: "create", Usage: "Create standalone storage", Flags: []cli.Flag{jsonFlag, &cli.DurationFlag{Name: "ttl", Usage: "Expire after this duration, e.g. 24h"}}, Action: projectRead(storeOptions, storeDatabase)},
+		{
+			Name: "schema", Usage: "Inspect the tables and columns in a snapshot", ArgsUsage: "DATABASE_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeDatabase),
+		},
+		{
+			Name: "query", Usage: "Run a bounded read-only SELECT on a snapshot", ArgsUsage: "DATABASE_ID",
+			Flags: []cli.Flag{jsonFlag, &cli.StringFlag{Name: "sql", Usage: "A single SELECT statement", Required: true}, &cli.IntFlag{Name: "limit", Value: 25, Usage: "Maximum rows, 1 to 100"}}, Action: projectRead(storeOptions, storeDatabase),
+		},
+		{
+			Name: "export", Usage: "Save a private SQLite snapshot to a new file", ArgsUsage: "DATABASE_ID",
+			Flags: []cli.Flag{jsonFlag, &cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "New SQLite file", Required: true}}, Action: projectRead(storeOptions, storeDatabase),
+		},
 		{Name: "delete", Usage: "Permanently delete standalone storage", ArgsUsage: "DATABASE_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeDatabase)},
 	},
 }
 
 type storeRequest struct {
 	action, id, scope, agent string
+	sql, output              string
+	limit                    int32
 	yes                      bool
 	page                     public.PageOptions
 	ttl                      *string
@@ -96,6 +110,23 @@ func storeOptions(cmd *cli.Command) (storeRequest, error) {
 		}
 	} else if cmd.NArg() != 0 {
 		return o, fmt.Errorf("unexpected argument %q", o.id)
+	}
+	if cmd.Name == "query" {
+		o.sql = strings.TrimSpace(cmd.String("sql"))
+		if len(o.sql) == 0 || len(o.sql) > 4096 {
+			return o, errors.New("--sql must contain 1 to 4096 bytes")
+		}
+		limit := cmd.Int("limit")
+		if limit < 1 || limit > 100 {
+			return o, errors.New("--limit must be between 1 and 100")
+		}
+		o.limit = int32(limit)
+	}
+	if cmd.Name == "export" {
+		o.output = cmd.String("output")
+		if o.output == "" || o.output == "-" {
+			return o, errors.New("--output must be a new SQLite file path")
+		}
 	}
 	if cmd.Name == "delete" {
 		if err := requireYesIfCantAsk(cmd, "deletion is permanent"); err != nil {
@@ -229,9 +260,61 @@ func storeDatabase(ctx context.Context, c *public.Client, project string, o stor
 			return cloudOnlyAPIError(err)
 		}
 		return util.RenderOne(out, asJSON, *db, []string{"Database ID", "Expires"}, render.CreatedDatabaseRow)
+	case "schema":
+		r, err := c.GetDatabaseSchema(ctx, project, o.id)
+		if err != nil {
+			return cloudOnlyAPIError(err)
+		}
+		return render.AgentDatabaseSchema(out, asJSON, r)
+	case "query":
+		r, err := c.QueryDatabase(ctx, project, o.id, o.sql, o.limit)
+		if err != nil {
+			return cloudOnlyAPIError(err)
+		}
+		return render.AgentDatabaseQuery(out, asJSON, r)
+	case "export":
+		if err := confirmAction(ctx, o.yes, fmt.Sprintf("Export %s in project %s?", o.id, project), "The snapshot can contain private conversation data.", "export cancelled"); err != nil {
+			return err
+		}
+		return saveSnapshot(ctx, c, project, o, asJSON)
 	case "delete":
 		return storeDelete(ctx, project, o, asJSON, "standalone database", c.DeleteDatabase)
 	default:
 		return fmt.Errorf("unsupported database action %q", o.action)
 	}
+}
+
+// Download through the authenticated API so signed URLs never enter output.
+func saveSnapshot(ctx context.Context, c *public.Client, project string, o storeRequest, asJSON bool) error {
+	f, err := os.OpenFile(o.output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	saved := false
+	defer func() {
+		if !saved {
+			f.Close()
+			os.Remove(o.output)
+		}
+	}()
+	snap, err := c.DownloadDatabase(ctx, project, o.id)
+	if err != nil {
+		return cloudOnlyAPIError(err)
+	}
+	data := util.Deref(snap.Data)
+	if len(data) == 0 {
+		return errors.New("empty database snapshot")
+	}
+	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	saved = true
+	if asJSON {
+		return util.PrintJSONTo(out.ResultWriter(), map[string]any{"databaseId": o.id, "file": o.output, "tip": util.Deref(snap.Tip), "bytes": len(data)})
+	}
+	out.Statusf("Saved snapshot of %s at tip %s to %s (%d bytes)", o.id, cleanText(snap.Tip), render.StripControls(o.output), len(data))
+	return nil
 }

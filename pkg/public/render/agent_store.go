@@ -101,3 +101,35 @@ func threadContent(item oapi.LivekitAgentChatContextChatItem) (string, string) {
 	}
 	return "unknown", ""
 }
+
+func snapshotDetails(p *util.Printer, tip *string, truncated *bool) {
+	p.Statusf("Snapshot at tip %s", cmp.Or(storeText(tip), "0"))
+	if util.Deref(truncated) {
+		p.Warnf("The server truncated this snapshot result. Narrow your selection.")
+	}
+}
+
+func AgentDatabaseSchema(p *util.Printer, asJSON bool, s *oapi.LivekitPublicapiDatabasesV1DatabasesSchemaResponse) error {
+	if asJSON {
+		return util.PrintJSONTo(p.ResultWriter(), s)
+	}
+	snapshotDetails(p, s.Tip, s.Truncated)
+	return util.RenderList(p, false, util.Deref(s.Tables), "No tables.", []string{"Table", "Columns"}, func(t oapi.LivekitPublicapiDatabasesV1DatabaseTable) []string {
+		var cols []string
+		for _, c := range util.Deref(t.Columns) {
+			cols = append(cols, strings.TrimSpace(storeText(c.Name)+" "+storeText(c.Type)))
+		}
+		return []string{storeText(t.Name), strings.Join(cols, "\n")}
+	})
+}
+
+func AgentDatabaseQuery(p *util.Printer, asJSON bool, q *oapi.LivekitPublicapiDatabasesV1DatabasesQueryResponse) error {
+	if asJSON {
+		return util.PrintJSONTo(p.ResultWriter(), q)
+	}
+	snapshotDetails(p, q.Tip, q.Truncated)
+	clean := func(v string) string { return storeText(&v) }
+	return util.RenderList(p, false, util.Deref(q.Rows), "No rows.", util.MapStrings(util.Deref(q.Columns), clean), func(r oapi.LivekitPublicapiDatabasesV1DatabaseRow) []string {
+		return util.MapStrings(util.Deref(r.Values), clean)
+	})
+}
