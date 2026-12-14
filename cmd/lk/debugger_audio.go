@@ -175,7 +175,7 @@ const (
 // inferenceTTS speaks the user's lines through LiveKit Inference, using the
 // same gateway protocol as the agents SDKs' inference.TTS.
 type inferenceTTS struct {
-	livekitURL, apiKey, apiSecret string
+	livekitURL, apiKey, apiSecret, token string
 }
 
 func (t inferenceTTS) gatewayURL() string {
@@ -187,13 +187,17 @@ func (t inferenceTTS) gatewayURL() string {
 }
 
 func (t inferenceTTS) speak(ctx context.Context, text string, onAudio func([]int16)) error {
-	token, err := auth.NewAccessToken(t.apiKey, t.apiSecret).
-		SetIdentity("lk-agent-debugger").
-		SetInferenceGrant(&auth.InferenceGrant{Perform: true}).
-		SetValidFor(10 * time.Minute).
-		ToJWT()
-	if err != nil {
-		return fmt.Errorf("text-to-speech: %w", err)
+	token := t.token
+	if token == "" {
+		var err error
+		token, err = auth.NewAccessToken(t.apiKey, t.apiSecret).
+			SetIdentity("lk-agent-debugger").
+			SetInferenceGrant(&auth.InferenceGrant{Perform: true}).
+			SetValidFor(10 * time.Minute).
+			ToJWT()
+		if err != nil {
+			return fmt.Errorf("text-to-speech: %w", err)
+		}
 	}
 	ws, resp, err := websocket.DefaultDialer.DialContext(ctx, t.gatewayURL(), http.Header{"Authorization": {"Bearer " + token}})
 	if err != nil {

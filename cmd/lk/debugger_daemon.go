@@ -66,6 +66,24 @@ func runSessionDaemon() {
 	idleTimeout, _ := time.ParseDuration(os.Getenv(envSessionIdle))
 	ptype := agentfs.ProjectType(os.Getenv(envSessionPType))
 
+	agentEnv := agentCredentials{
+		url:       os.Getenv(envSessionURL),
+		apiKey:    os.Getenv(envSessionAPIKey),
+		apiSecret: os.Getenv(envSessionAPISecret),
+	}.env()
+	inferenceToken := os.Getenv(envSessionInference)
+	if inferenceToken != "" {
+		// Avoid inheriting the actual bearer in the agent process.
+		os.Unsetenv(envSessionInference)
+		session := inferenceSession{server: os.Getenv(envSessionURL), token: inferenceToken, local: os.Getenv(envSessionOffline) == "true"}
+		var stop func()
+		agentEnv, stop, err = session.start()
+		if err != nil {
+			signalReady(ready, "error: "+err.Error())
+			os.Exit(1)
+		}
+		defer stop()
+	}
 	// startAgent branches on ProjectType, so Node entrypoints run as
 	// `node <entry> console ...` without any extra wiring here.
 	agentProc, err := startAgent(AgentStartConfig{
@@ -74,11 +92,7 @@ func runSessionDaemon() {
 		ProjectType: ptype,
 		CLIArgs:     buildConsoleArgs(server.Addr().String(), false),
 		FailSignals: consoleCrashSignals,
-		Env: agentCredentials{
-			url:       os.Getenv(envSessionURL),
-			apiKey:    os.Getenv(envSessionAPIKey),
-			apiSecret: os.Getenv(envSessionAPISecret),
-		}.env(),
+		Env:         agentEnv,
 	})
 	if err != nil {
 		signalReady(ready, "error: failed to start agent: "+err.Error())
@@ -97,6 +111,7 @@ func runSessionDaemon() {
 		audio:       os.Getenv(envSessionAudio) != "",
 		fileInput:   os.Getenv(envSessionFileInput) != "",
 		tts: inferenceTTS{
+			token:      inferenceToken,
 			livekitURL: os.Getenv(envSessionURL),
 			apiKey:     os.Getenv(envSessionAPIKey),
 			apiSecret:  os.Getenv(envSessionAPISecret),
@@ -590,6 +605,7 @@ type sessionStatus struct {
 	ProjectDir         string    `json:"project_dir"`
 	Entrypoint         string    `json:"entrypoint"`
 	ProjectType        string    `json:"project_type"`
+	InferenceToken     bool      `json:"inference_token_mode,omitempty"`
 	FileInput          bool      `json:"file_input,omitempty"`
 	Audio              bool      `json:"audio"`
 	StartedAt          time.Time `json:"started_at"`
@@ -616,6 +632,7 @@ func (d *sessionDaemon) collectStatus() *sessionStatus {
 		ProjectType:        string(d.projectType),
 		Audio:              d.audio,
 		FileInput:          d.fileInput,
+		InferenceToken:     d.tts.token != "",
 		StartedAt:          d.startedAt,
 		UptimeSeconds:      int64(time.Since(d.startedAt).Seconds()),
 		Turns:              d.session.Turns(),

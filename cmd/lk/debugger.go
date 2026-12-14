@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -49,6 +50,8 @@ const (
 	envSessionPType     = "LK_SESSION_PTYPE"        // agentfs.ProjectType string
 	envSessionReadyFile = "LK_SESSION_READY_FILE"   // path the daemon writes its status to
 	envSessionIdle      = "LK_SESSION_IDLE_TIMEOUT" // stop after this long without commands (0 = never)
+	envSessionInference = "LK_SESSION_INFERENCE_TOKEN"
+	envSessionOffline   = "LK_SESSION_INFERENCE_LOCAL"
 	envSessionFileInput = "LK_SESSION_FILE_INPUT"
 	envSessionAudio     = "LK_SESSION_AUDIO" // set: speak turns instead of sending text
 
@@ -177,11 +180,11 @@ Python, main.ts or main.js (or under src/) for Node. Pass a file to override:
    lk agent debugger start agent.ts -- --env-file=.env
 
 lk gives the agent its LiveKit credentials as "lk agent console" does (see its
-help). Without a key, a text session warns and starts anyway; --audio needs one.
+help). Use --inference-token for signed-in Inference without a project key. For local audio, use --audio-input and say --audio-file.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags: []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag,
+			Flags: []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, sessionInferenceFlag,
 				&cli.BoolFlag{Name: "audio-input", Usage: "Feed recorded WAV turns with say --audio-file, without using Inference TTS to speak the caller"}, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
@@ -340,7 +343,7 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 	if cmd.Bool("audio-input") && cmd.Bool("audio") {
 		return fmt.Errorf("choose either --audio-input or --audio")
 	}
-	sessEnv, err := debuggerEnv(ctx, cmd, projectDir, cmd.Bool("audio"), cmd.Bool("audio-input"))
+	sessEnv, err := debuggerEnv(ctx, cmd, projectDir, cmd.Bool("audio"), cmd.Bool("audio-input"), cmd.Bool("inference-token"))
 	if err != nil {
 		return err
 	}
@@ -361,12 +364,31 @@ func sessionMode(audio bool) string {
 // key is asked for or reported before the daemon and agent start. A text
 // session runs without a LiveKit key when there's none (with a warning); an
 // audio session speaks the user's turns with LiveKit Inference and needs one.
-func debuggerEnv(ctx context.Context, cmd *cli.Command, dir string, audio, fileInput bool) ([]string, error) {
-	env, err := sessionEnv(ctx, cmd, dir, audio && !fileInput)
+func debuggerEnv(ctx context.Context, cmd *cli.Command, dir string, audio, fileInput, tokenMode bool) ([]string, error) {
+	if audio && !fileInput && localAgentAPI() {
+		return nil, errors.New("external caller TTS is disabled for local projects. Use --audio-input and say --audio-file")
+	}
+	var env []string
+	if tokenMode {
+		session, err := signedInference(ctx, cmd)
+		if err != nil {
+			return nil, err
+		}
+		env = []string{envSessionURL + "=" + session.server, envSessionInference + "=" + session.token, envSessionOffline + "=" + strconv.FormatBool(session.local), envSessionAPIKey + "=", envSessionAPISecret + "="}
+		if audio {
+			env = append(env, envSessionAudio+"=1")
+		}
+	} else {
+		var err error
+		env, err = sessionEnv(ctx, cmd, dir, audio && !fileInput)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if fileInput {
 		env = append(env, envSessionAudio+"=1", envSessionFileInput+"=1")
 	}
-	return env, err
+	return env, nil
 }
 
 func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
@@ -923,7 +945,7 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 	}
 	// Before stopping: when no key can be found (one given only by flag to
 	// start, say), the running session stays up.
-	sessEnv, err := debuggerEnv(ctx, cmd, st.ProjectDir, st.Audio, st.FileInput)
+	sessEnv, err := debuggerEnv(ctx, cmd, st.ProjectDir, st.Audio, st.FileInput, st.InferenceToken)
 	if err != nil {
 		return err
 	}

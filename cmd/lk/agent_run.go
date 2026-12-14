@@ -143,7 +143,10 @@ for "lk agent start" (see its help).`
 
 // consoleCredentialsHelp is agentCredentialsHelp for agent console, where the
 // key is optional.
-const consoleCredentialsHelp = `Credentials: found as for "lk agent start" (see its help). Console runs the
+const consoleCredentialsHelp = `Use --inference-token to authorize the SDK's LiveKit Inference calls
+with your signed-in project. Restart to renew after an hour.
+
+Otherwise, credentials are found as for "lk agent start" (see its help). Console runs the
 agent on this machine, so an agent that brings its own providers needs no
 LiveKit key: without one, lk warns how to add one (LiveKit Inference needs it)
 and starts the agent anyway.`
