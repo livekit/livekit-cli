@@ -33,6 +33,7 @@ import (
 	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
+
 	"github.com/livekit/protocol/auth"
 )
 
@@ -80,19 +81,43 @@ func chatOptions(cmd *cli.Command) (chatRequest, error) {
 	return o, nil
 }
 
+func sendAgentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, asJSON bool) error {
+	if !asJSON {
+		out.Statusf("%s · %s", render.StripControls(o.name), render.StripControls(o.deployment))
+	}
+	result, err := agentMessage(ctx, c, project, o, func(s string) {
+		if !asJSON {
+			out.Resultf("%s", render.StripControls(s))
+		}
+	})
+	if !asJSON {
+		out.Resultf("\n")
+		if result.ThreadID != "" {
+			out.Resultf("Thread %s · %s\n", result.ThreadID, result.Status)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return util.PrintJSONTo(out.ResultWriter(), result)
+	}
+	return nil
+}
+
 // Live message traffic goes to the agent transport. Only the short-lived
 // endpoint and thread grants cross this boundary. Never send the user's API session.
-func sendAgentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, asJSON bool) error {
+func agentMessage(ctx context.Context, c *public.Client, project string, o chatRequest, emit func(string)) (agentReply, error) {
 	if localAgentAPI() && !o.local {
-		return errors.New("use --local-k8s when testing a local project")
+		return agentReply{}, errors.New("use --local-k8s when testing a local project")
 	}
 	caps, err := o.resolve(ctx, c, project)
 	if err != nil {
-		return err
+		return agentReply{}, err
 	}
 	route, err := o.route(caps)
 	if err != nil {
-		return err
+		return agentReply{}, err
 	}
 	grant := &auth.AgentThreadGrant{Write: true}
 	if o.thread != "" {
@@ -112,11 +137,11 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	}
 	token, _, err := source.Fetch(ctx, &auth.ClaimGrants{AgentEndpoint: endpoint, AgentThread: grant}, 2*time.Minute)
 	if err != nil {
-		return err
+		return agentReply{}, err
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
-		return err
+		return agentReply{}, err
 	}
 	messageID := fmt.Sprintf("%x", id)
 	message := map[string]any{"role": "ROLE_USER", "messageId": messageID, "parts": []map[string]string{{"text": o.text}}}
@@ -125,11 +150,11 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	}
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "SendStreamingMessage", "params": map[string]any{"message": message}})
 	if err != nil {
-		return err
+		return agentReply{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, route+"/v1", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return agentReply{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("A2A-Version", "1.0")
@@ -145,34 +170,18 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("send message %s: %w", messageID, err)
+		return agentReply{}, fmt.Errorf("send message %s: %w", messageID, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("text endpoint returned HTTP %d for message %s. Check the deployment, endpoint and thread permissions", resp.StatusCode, messageID)
+		return agentReply{}, fmt.Errorf("text endpoint returned HTTP %d for message %s. Check the deployment, endpoint and thread permissions", resp.StatusCode, messageID)
 	}
-	if !asJSON {
-		out.Statusf("%s · %s", o.name, util.Deref(caps.Deployment))
-	}
-	result, err := readAgentReply(resp.Body, o.thread, func(s string) {
-		if !asJSON {
-			out.Resultf("%s", render.StripControls(s))
-		}
-	})
+	result, err := readAgentReply(resp.Body, o.thread, emit)
 	result.MessageID = messageID
-	if !asJSON {
-		out.Resultf("\n")
-		if result.ThreadID != "" {
-			out.Resultf("Thread %s · %s\n", result.ThreadID, result.Status)
-		}
-	}
 	if err != nil {
-		return fmt.Errorf("message %s: %w", messageID, err)
+		return result, fmt.Errorf("message %s: %w", messageID, err)
 	}
-	if asJSON {
-		return util.PrintJSONTo(out.ResultWriter(), result)
-	}
-	return nil
+	return result, nil
 }
 
 type agentReply struct {
