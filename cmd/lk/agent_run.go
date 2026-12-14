@@ -89,6 +89,8 @@ func cloudProject(wsURL string) (consoleHost, subdomain string) {
 	}
 	host := u.Hostname()
 	switch {
+	case strings.EqualFold(host, sub+".livekit.localhost"), strings.EqualFold(host, sub+".local.livekit.cloud"):
+		return "cloud.livekit.run", sub
 	case strings.EqualFold(host, sub+".staging.livekit.cloud"):
 		return "cloud.staging.livekit.io", sub
 	case strings.EqualFold(host, sub+".livekit.cloud"):
@@ -128,7 +130,10 @@ without an API key, also when you have one. The agent gets LIVEKIT_URL and
 LIVEKIT_TOKEN: a short-lived token for your account, which lk renews while
 the agent runs. lk creates no key. This needs livekit-agents
 ` + tokenModeMinPython + ` or later (Python), or @livekit/agents ` + tokenModeMinNode + ` or later (Node.js).
-When an older SDK fails in token mode, lk restarts the agent on a key from
+Agents 2.0 preview builds may lack token support. If a Python 2.x SDK
+reports that it cannot use a token, lk stops. To use an existing key for
+your selected project explicitly, pass --use-existing-project-key.
+When an older 1.x SDK fails in token mode, lk restarts the agent on a key from
 the LIVEKIT_* environment variables, its .env.local (or .env), or the CLI
 config; without one, lk asks you to upgrade the SDK.
 
@@ -162,6 +167,10 @@ var devCommand = &cli.Command{
 	Description: devCredentialsHelp,
 	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
 	Flags: append(agentRunFlags,
+		&cli.BoolFlag{
+			Name:  "use-existing-project-key",
+			Usage: "Run with an existing key bound to the signed-in project. Never create or save a key.",
+		},
 		&cli.BoolFlag{
 			Name:  "no-reload",
 			Usage: "Disable auto-reload on file changes.",
@@ -436,6 +445,11 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	err = runDevAgent(ctx, cmd, cfg, creds)
+	if errors.Is(err, errSDKTooOld) && projectType.IsPython() {
+		if version := agentfs.ResolveInstalledSDKVersion(projectDir, entrypoint, projectType); strings.HasPrefix(version, "2.") {
+			return previewTokenError(version, "reported no worker token support")
+		}
+	}
 	if !errors.Is(err, errSDKTooOld) {
 		return err
 	}
