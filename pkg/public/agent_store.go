@@ -202,3 +202,22 @@ func (c *Client) QueryDatabase(ctx context.Context, projectID string, id, sql st
 	}
 	return resp.JSON200, nil
 }
+
+// GetThreadDiagnostics reads exactly one page of thread events. A page may
+// contain no tool calls but still have handoffs and a cursor for more events.
+func (c *Client) GetThreadDiagnostics(ctx context.Context, projectID, id, agent string, page PageOptions) (*oapi.LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse, string, error) {
+	if err := page.Validate(); err != nil {
+		return nil, "", err
+	}
+	size, cursor := page.params()
+	resp, err := c.gen.ThreadServiceGetThreadDiagnosticsWithResponse(ctx, projectID, id, &oapi.ThreadServiceGetThreadDiagnosticsParams{
+		Agent: &agent, PageCursor: cursor, PagePageSize: size,
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	if resp.JSON200 == nil {
+		return nil, "", responseError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON200, pageCursor(resp.JSON200.PageInfo), nil
+}

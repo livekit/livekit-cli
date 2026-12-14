@@ -5033,8 +5033,17 @@ type LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse struct {
 	// Deployment The selected deployment, including `production` for the default.
 	Deployment *string `json:"deployment,omitempty"`
 
-	// EndpointBaseUrl The base URL of the agent's endpoints. Empty without an agent name.
+	// EndpointBaseUrl The base URL of the agent's endpoints. An underscore addresses the
+	//  unnamed worker or the production deployment.
 	EndpointBaseUrl *string `json:"endpointBaseUrl,omitempty"`
+
+	// ProjectEndpointsEnabled True for an explicit project opt-in. Absent when a separate cloud
+	//  rule determines whether the project can register endpoints.
+	ProjectEndpointsEnabled *bool `json:"projectEndpointsEnabled,omitempty"`
+
+	// RouteObservation Whether the scheduler found a relay. Values are observed,
+	//  not_observed, or unknown if the check was incomplete or disabled.
+	RouteObservation *string `json:"routeObservation,omitempty"`
 }
 
 // LivekitPublicapiAgentsV1AgentClientSettingsGetResponse defines model for livekit.publicapi.agents.v1.AgentClientSettings.Get.Response.
@@ -6107,6 +6116,14 @@ type LivekitPublicapiDatabasesV1DatabasesQueryResponse struct {
 // LivekitPublicapiDatabasesV1DatabasesSchemaResponse defines model for livekit.publicapi.databases.v1.Databases.Schema.Response.
 type LivekitPublicapiDatabasesV1DatabasesSchemaResponse struct {
 	Tables *[]LivekitPublicapiDatabasesV1DatabaseTable `json:"tables,omitempty"`
+
+	// ThreadSchemaState For thread databases only. Compares saved schema metadata with
+	//  the columns this reader needs. Never migrates data.
+	//  Values are empty, newer, missing_columns, readable_shape, or unknown.
+	ThreadSchemaState *string `json:"threadSchemaState,omitempty"`
+
+	// ThreadSchemaVersion The highest saved schema version, when the reader could determine it.
+	ThreadSchemaVersion *string `json:"threadSchemaVersion,omitempty"`
 
 	// Tip The commit sequence number of the snapshot.
 	Tip       *string `json:"tip,omitempty"`
@@ -8706,6 +8723,29 @@ type LivekitPublicapiThreadsV1ThreadsCreateResponse struct {
 // LivekitPublicapiThreadsV1ThreadsDeleteResponse defines model for livekit.publicapi.threads.v1.Threads.Delete.Response.
 type LivekitPublicapiThreadsV1ThreadsDeleteResponse = map[string]interface{}
 
+// LivekitPublicapiThreadsV1ThreadsDiagnosticsCall defines model for livekit.publicapi.threads.v1.Threads.Diagnostics.Call.
+type LivekitPublicapiThreadsV1ThreadsDiagnosticsCall struct {
+	// DelegationMarker True if the saved call has the framework's delegation task marker.
+	DelegationMarker *bool `json:"delegationMarker,omitempty"`
+
+	// HasOutput True only when this page includes a matching output.
+	HasOutput *bool `json:"hasOutput,omitempty"`
+
+	// IsError True if the matching output records an error.
+	IsError *bool `json:"isError,omitempty"`
+
+	// Seq The sequence number within the partition.
+	Seq *string `json:"seq,omitempty"`
+}
+
+// LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse defines model for livekit.publicapi.threads.v1.Threads.Diagnostics.Response.
+type LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse struct {
+	Handoffs     *int32                                             `json:"handoffs,omitempty"`
+	Items        *[]LivekitPublicapiThreadsV1ThreadsDiagnosticsCall `json:"items,omitempty"`
+	PageInfo     *LivekitPublicapiCommonV1PageInfo                  `json:"pageInfo,omitempty"`
+	ScannedItems *int32                                             `json:"scannedItems,omitempty"`
+}
+
 // LivekitPublicapiThreadsV1ThreadsGetResponse defines model for livekit.publicapi.threads.v1.Threads.Get.Response.
 type LivekitPublicapiThreadsV1ThreadsGetResponse struct {
 	Thread *LivekitAgentAgentThreadThread `json:"thread,omitempty"`
@@ -9169,7 +9209,7 @@ type AgentBuilderServiceDeployAgentJSONBody struct {
 
 // AgentServiceGetAgentCapabilitiesParams defines parameters for AgentServiceGetAgentCapabilities.
 type AgentServiceGetAgentCapabilitiesParams struct {
-	// AgentName The name that the worker registers with. Omit for permissions only.
+	// AgentName The name that the worker registers with. Omit for an unnamed worker.
 	AgentName *string `form:"agentName,omitempty" json:"agentName,omitempty"`
 
 	// Deployment The deployment name. Empty means production.
@@ -10547,6 +10587,20 @@ type ThreadServiceCreateThreadJSONBody struct {
 type ThreadServiceUpdateThreadJSONBody struct {
 	Attributes *map[string]string      `json:"attributes,omitempty"`
 	IdleTtl    *GoogleProtobufDuration `json:"idleTtl,omitempty"`
+}
+
+// ThreadServiceGetThreadDiagnosticsParams defines parameters for ThreadServiceGetThreadDiagnostics.
+type ThreadServiceGetThreadDiagnosticsParams struct {
+	// Agent A partition key. Omit to inspect all partitions of the thread.
+	Agent *string `form:"agent,omitempty" json:"agent,omitempty"`
+
+	// PageCursor The cursor of the page to return: the `nextCursor` of the previous page.
+	//  When empty, the list starts at the first item.
+	PageCursor *string `form:"page.cursor,omitempty" json:"page.cursor,omitempty"`
+
+	// PagePageSize The maximum number of items to return. When 0, the list uses its default
+	//  page size.
+	PagePageSize *int32 `form:"page.pageSize,omitempty" json:"page.pageSize,omitempty"`
 }
 
 // ThreadServiceGetThreadItemsParams defines parameters for ThreadServiceGetThreadItems.
@@ -15643,8 +15697,8 @@ type ClientInterface interface {
 	//
 	// Returns the signed-in user's permissions and the route for an agent
 	//  name and deployment. The route can point to a development worker.
-	//  This call does not check whether a worker is online, whether the
-	//  project has endpoints enabled or whether the agent accepts chat.
+	//  When enabled, checks for a relay. A relay alone cannot show whether
+	//  an HTTP route exists, the worker accepts chat, or a call will succeed.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
 	AgentServiceGetAgentCapabilities(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -16027,7 +16081,8 @@ type ClientInterface interface {
 	// DatabaseServiceGetDatabaseSchema GetDatabaseSchema
 	//
 	// Returns the user tables and columns in a snapshot of at most 8 MiB.
-	//  Reports up to 512 columns in table and column order.
+	//  Reports up to 512 columns in table and column order. MCP reports up to
+	//  64 columns and omits entries with long or nonprinting names or types.
 	//
 	// Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
 	DatabaseServiceGetDatabaseSchema(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -17606,6 +17661,15 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v0/projects/{projectId}/threads/{threadId} (the `ThreadServiceUpdateThread` operationId).
 	ThreadServiceUpdateThread(ctx context.Context, projectId string, threadId string, body ThreadServiceUpdateThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ThreadServiceGetThreadDiagnostics GetThreadDiagnostics
+	//
+	// Summarizes saved tool calls, newest first. Reads 25 items by default,
+	//  at most 50 per page. A missing output can mean the page excludes it.
+	//  This read does not report live progress, arguments, or results.
+	//
+	// Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/diagnostics (the `ThreadServiceGetThreadDiagnostics` operationId).
+	ThreadServiceGetThreadDiagnostics(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadDiagnosticsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ThreadServiceGetThreadItems GetThreadItems
 	//
 	// Returns the chat items of a thread, oldest first.
@@ -18642,8 +18706,8 @@ func (c *Client) AgentBuilderServiceDeployAgent(ctx context.Context, projectId s
 // Returns the signed-in user's permissions and the route for an agent
 //
 //	name and deployment. The route can point to a development worker.
-//	This call does not check whether a worker is online, whether the
-//	project has endpoints enabled or whether the agent accepts chat.
+//	When enabled, checks for a relay. A relay alone cannot show whether
+//	an HTTP route exists, the worker accepts chat, or a call will succeed.
 //
 // Corresponds with GET /v0/projects/{projectId}/agent-capabilities (the `AgentServiceGetAgentCapabilities` operationId).
 func (c *Client) AgentServiceGetAgentCapabilities(ctx context.Context, projectId string, params *AgentServiceGetAgentCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19356,7 +19420,8 @@ func (c *Client) DatabaseServiceGetDatabase(ctx context.Context, projectId strin
 //
 // Returns the user tables and columns in a snapshot of at most 8 MiB.
 //
-//	Reports up to 512 columns in table and column order.
+//	Reports up to 512 columns in table and column order. MCP reports up to
+//	64 columns and omits entries with long or nonprinting names or types.
 //
 // Corresponds with GET /v0/projects/{projectId}/databases/{databaseId}/schema (the `DatabaseServiceGetDatabaseSchema` operationId).
 func (c *Client) DatabaseServiceGetDatabaseSchema(ctx context.Context, projectId string, databaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -22336,6 +22401,26 @@ func (c *Client) ThreadServiceUpdateThreadWithBody(ctx context.Context, projectI
 // Corresponds with PATCH /v0/projects/{projectId}/threads/{threadId} (the `ThreadServiceUpdateThread` operationId).
 func (c *Client) ThreadServiceUpdateThread(ctx context.Context, projectId string, threadId string, body ThreadServiceUpdateThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewThreadServiceUpdateThreadRequest(c.Server, projectId, threadId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ThreadServiceGetThreadDiagnostics GetThreadDiagnostics
+//
+// Summarizes saved tool calls, newest first. Reads 25 items by default,
+//
+//	at most 50 per page. A missing output can mean the page excludes it.
+//	This read does not report live progress, arguments, or results.
+//
+// Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/diagnostics (the `ThreadServiceGetThreadDiagnostics` operationId).
+func (c *Client) ThreadServiceGetThreadDiagnostics(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadDiagnosticsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewThreadServiceGetThreadDiagnosticsRequest(c.Server, projectId, threadId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -31685,6 +31770,98 @@ func NewThreadServiceUpdateThreadRequestWithBody(server string, projectId string
 	return req, nil
 }
 
+// NewThreadServiceGetThreadDiagnosticsRequest constructs an http.Request for the ThreadServiceGetThreadDiagnostics method
+func NewThreadServiceGetThreadDiagnosticsRequest(server string, projectId string, threadId string, params *ThreadServiceGetThreadDiagnosticsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "threadId", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v0/projects/%s/threads/%s/diagnostics", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Agent != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agent", *params.Agent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PageCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.cursor", *params.PageCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PagePageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page.pageSize", *params.PagePageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewThreadServiceGetThreadItemsRequest constructs an http.Request for the ThreadServiceGetThreadItems method
 func NewThreadServiceGetThreadItemsRequest(server string, projectId string, threadId string, params *ThreadServiceGetThreadItemsParams) (*http.Request, error) {
 	var err error
@@ -33734,8 +33911,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns the signed-in user's permissions and the route for an agent
 	//  name and deployment. The route can point to a development worker.
-	//  This call does not check whether a worker is online, whether the
-	//  project has endpoints enabled or whether the agent accepts chat.
+	//  When enabled, checks for a relay. A relay alone cannot show whether
+	//  an HTTP route exists, the worker accepts chat, or a call will succeed.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -34146,7 +34323,8 @@ type ClientWithResponsesInterface interface {
 	// DatabaseServiceGetDatabaseSchemaWithResponse GetDatabaseSchema
 	//
 	// Returns the user tables and columns in a snapshot of at most 8 MiB.
-	//  Reports up to 512 columns in table and column order.
+	//  Reports up to 512 columns in table and column order. MCP reports up to
+	//  64 columns and omits entries with long or nonprinting names or types.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -35850,6 +36028,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v0/projects/{projectId}/threads/{threadId} (the `ThreadServiceUpdateThread` operationId).
 	ThreadServiceUpdateThreadWithResponse(ctx context.Context, projectId string, threadId string, body ThreadServiceUpdateThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ThreadServiceUpdateThreadResponse, error)
+
+	// ThreadServiceGetThreadDiagnosticsWithResponse GetThreadDiagnostics
+	//
+	// Summarizes saved tool calls, newest first. Reads 25 items by default,
+	//  at most 50 per page. A missing output can mean the page excludes it.
+	//  This read does not report live progress, arguments, or results.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/diagnostics (the `ThreadServiceGetThreadDiagnostics` operationId).
+	ThreadServiceGetThreadDiagnosticsWithResponse(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadDiagnosticsParams, reqEditors ...RequestEditorFn) (*ThreadServiceGetThreadDiagnosticsResponse, error)
 
 	// ThreadServiceGetThreadItemsWithResponse GetThreadItems
 	//
@@ -42737,6 +42926,54 @@ func (r ThreadServiceUpdateThreadResponse) ContentType() string {
 	return ""
 }
 
+type ThreadServiceGetThreadDiagnosticsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *GoogleRpcStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ThreadServiceGetThreadDiagnosticsResponse) GetJSON200() *LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ThreadServiceGetThreadDiagnosticsResponse) GetJSONDefault() *GoogleRpcStatus {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ThreadServiceGetThreadDiagnosticsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ThreadServiceGetThreadDiagnosticsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ThreadServiceGetThreadDiagnosticsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ThreadServiceGetThreadDiagnosticsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ThreadServiceGetThreadItemsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -44727,8 +44964,8 @@ func (c *ClientWithResponses) AgentBuilderServiceDeployAgentWithResponse(ctx con
 // Returns the signed-in user's permissions and the route for an agent
 //
 //	name and deployment. The route can point to a development worker.
-//	This call does not check whether a worker is online, whether the
-//	project has endpoints enabled or whether the agent accepts chat.
+//	When enabled, checks for a relay. A relay alone cannot show whether
+//	an HTTP route exists, the worker accepts chat, or a call will succeed.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -45349,7 +45586,8 @@ func (c *ClientWithResponses) DatabaseServiceGetDatabaseWithResponse(ctx context
 //
 // Returns the user tables and columns in a snapshot of at most 8 MiB.
 //
-//	Reports up to 512 columns in table and column order.
+//	Reports up to 512 columns in table and column order. MCP reports up to
+//	64 columns and omits entries with long or nonprinting names or types.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -47955,6 +48193,24 @@ func (c *ClientWithResponses) ThreadServiceUpdateThreadWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseThreadServiceUpdateThreadResponse(rsp)
+}
+
+// ThreadServiceGetThreadDiagnosticsWithResponse GetThreadDiagnostics
+//
+// Summarizes saved tool calls, newest first. Reads 25 items by default,
+//
+//	at most 50 per page. A missing output can mean the page excludes it.
+//	This read does not report live progress, arguments, or results.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v0/projects/{projectId}/threads/{threadId}/diagnostics (the `ThreadServiceGetThreadDiagnostics` operationId).
+func (c *ClientWithResponses) ThreadServiceGetThreadDiagnosticsWithResponse(ctx context.Context, projectId string, threadId string, params *ThreadServiceGetThreadDiagnosticsParams, reqEditors ...RequestEditorFn) (*ThreadServiceGetThreadDiagnosticsResponse, error) {
+	rsp, err := c.ThreadServiceGetThreadDiagnostics(ctx, projectId, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseThreadServiceGetThreadDiagnosticsResponse(rsp)
 }
 
 // ThreadServiceGetThreadItemsWithResponse GetThreadItems
@@ -53113,6 +53369,39 @@ func ParseThreadServiceUpdateThreadResponse(rsp *http.Response) (*ThreadServiceU
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LivekitPublicapiThreadsV1ThreadsUpdateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest GoogleRpcStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseThreadServiceGetThreadDiagnosticsResponse parses an HTTP response from a ThreadServiceGetThreadDiagnosticsWithResponse call
+func ParseThreadServiceGetThreadDiagnosticsResponse(rsp *http.Response) (*ThreadServiceGetThreadDiagnosticsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ThreadServiceGetThreadDiagnosticsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

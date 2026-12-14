@@ -53,6 +53,7 @@ var agentThreadCommand = &cli.Command{
 		{Name: "list", Usage: "List conversations in a single scope", Flags: storePageFlags("threads", scopeFlag()), Action: projectRead(storeOptions, storeThread)},
 		{Name: "get", Usage: "Inspect thread metadata and lifetime", ArgsUsage: "THREAD_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeThread)},
 		{Name: "items", Usage: "Read the conversation timeline", ArgsUsage: "THREAD_ID", Flags: storePageFlags("items", &cli.StringFlag{Name: "agent", Usage: "Only read this agent's partition"}, &cli.BoolFlag{Name: "newest-first", Usage: "Page backwards from the latest item"}), Action: projectRead(storeOptions, storeThread)},
+		{Name: "diagnostics", Usage: "Check delegation, tool outcomes and handoffs on one page of events", ArgsUsage: "THREAD_ID", Flags: storePageFlags("events", &cli.StringFlag{Name: "agent", Usage: "Only read this agent's partition"}), Action: projectRead(storeOptions, storeThread)},
 		{Name: "tasks", Usage: "Read stored background tasks", ArgsUsage: "THREAD_ID", Flags: storePageFlags("tasks", &cli.StringFlag{Name: "status", Usage: "Filter by task status, e.g. working or completed"}), Action: projectRead(storeOptions, storeThread)},
 		{Name: "create", DisableSliceFlagSeparator: true, Usage: "Create an empty conversation", Flags: append(threadWriteFlags(), scopeFlag()), Action: projectRead(storeOptions, storeThread)},
 		{Name: "update", DisableSliceFlagSeparator: true, Usage: "Merge attributes or change the idle TTL", ArgsUsage: "THREAD_ID", Flags: threadWriteFlags(), Action: projectRead(storeOptions, storeThread)},
@@ -133,7 +134,7 @@ func storeOptions(cmd *cli.Command) (storeRequest, error) {
 			return o, err
 		}
 	}
-	if cmd.Name == "list" || cmd.Name == "items" || cmd.Name == "tasks" {
+	if cmd.Name == "list" || cmd.Name == "items" || cmd.Name == "tasks" || cmd.Name == "diagnostics" {
 		var err error
 		o.page, err = pageOptions(cmd)
 		if err != nil {
@@ -146,7 +147,7 @@ func storeOptions(cmd *cli.Command) (storeRequest, error) {
 			return o, errors.New("--scope must contain 1 to 256 bytes")
 		}
 	}
-	if cmd.Name == "items" {
+	if cmd.Name == "items" || cmd.Name == "diagnostics" {
 		o.agent = cmd.String("agent")
 		o.order = oapi.SORTORDERASC
 		if cmd.Bool("newest-first") {
@@ -221,6 +222,12 @@ func storeThread(ctx context.Context, c *public.Client, project string, o storeR
 		return storePage(o.page, asJSON, "No conversation items.", []string{"Seq", "Agent", "Kind", "Content"}, render.ThreadItemRow, func(p public.PageOptions) ([]oapi.LivekitAgentAgentThreadItem, string, error) {
 			return c.GetThreadItems(ctx, project, o.id, o.agent, o.order, p)
 		})
+	case "diagnostics":
+		page, cursor, err := c.GetThreadDiagnostics(ctx, project, o.id, o.agent, o.page)
+		if err != nil {
+			return cloudOnlyAPIError(err)
+		}
+		return render.ThreadDiagnostics(out, asJSON, page, cursor)
 	case "tasks":
 		return storePage(o.page, asJSON, "No named background tasks.", []string{"Task ID", "Name", "Status", "Updated"}, render.ThreadTaskRow, func(p public.PageOptions) ([]oapi.LivekitAgentAgentTaskTask, string, error) {
 			return c.GetThreadTasks(ctx, project, o.id, o.status, p)

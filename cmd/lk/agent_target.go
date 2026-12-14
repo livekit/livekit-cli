@@ -45,7 +45,7 @@ func init() {
 		&cli.Command{
 			Name:     "endpoint",
 			Usage:    "Print a deployment's endpoint URL without credentials",
-			Flags:    append(targetFlags(true), &cli.BoolFlag{Name: "copy", Usage: "Copy the URL to the clipboard"}),
+			Flags:    append(targetFlags(false), &cli.BoolFlag{Name: "copy", Usage: "Copy the URL to the clipboard"}),
 			Metadata: userAuthOnly, Action: projectRead(targetOptions, showEndpoint),
 		})
 }
@@ -75,7 +75,7 @@ func targetOptions(cmd *cli.Command) (agentTarget, error) {
 	if cmd.Name != "chat" && cmd.NArg() != 0 {
 		return t, errors.New("use --agent-name to select a registered agent")
 	}
-	if t.name == "" && (cmd.Name != "capabilities" || t.endpoint != "") {
+	if t.name == "" && cmd.Name == "chat" {
 		return t, errors.New("provide --agent-name")
 	}
 	if t.endpoint != "" && !endpointName.MatchString(t.endpoint) {
@@ -103,9 +103,6 @@ func (t agentTarget) resolve(ctx context.Context, c *public.Client, project stri
 	if err != nil {
 		return nil, cloudOnlyAPIError(err)
 	}
-	if t.name == "" {
-		return caps, nil
-	}
 	if util.Deref(caps.AgentName) != t.name || util.Deref(caps.Deployment) != cmpDeployment(t.deployment) {
 		return nil, errors.New("the API returned a different agent or deployment")
 	}
@@ -122,7 +119,11 @@ func (t agentTarget) resolve(ctx context.Context, c *public.Client, project stri
 		if path == productionDeployment {
 			path = "_"
 		}
-		base := "https://" + sub + ".livekit.localhost:8443/agents/" + url.PathEscape(t.name) + "/" + url.PathEscape(path)
+		agent := t.name
+		if agent == "" {
+			agent = "_"
+		}
+		base := "https://" + sub + ".livekit.localhost:8443/agents/" + url.PathEscape(agent) + "/" + url.PathEscape(path)
 		caps.EndpointBaseUrl = &base
 	}
 	return caps, nil
@@ -156,11 +157,26 @@ func showCapabilities(ctx context.Context, c *public.Client, project string, t a
 		return util.PrintJSONTo(out.ResultWriter(), caps)
 	}
 	out.Resultf("Project %s · checked %s\n", project, util.Deref(caps.CheckedAt).Format(time.RFC3339))
-	if t.name != "" {
-		out.Resultf("Target %s · %s\n", render.StripControls(t.name), cleanText(caps.Deployment))
-		if route, err := t.route(caps); err == nil {
-			out.Resultf("Route %s\n", route)
-		}
+	agent := render.StripControls(t.name)
+	if agent == "" {
+		agent = "(unnamed)"
+	}
+	out.Resultf("Target %s · %s\n", agent, cleanText(caps.Deployment))
+	if route, err := t.route(caps); err == nil {
+		out.Resultf("Route %s\n", route)
+	}
+	switch util.Deref(caps.RouteObservation) {
+	case "observed":
+		out.Result("Scheduler found a relay. Send a message to check the handler.")
+	case "not_observed":
+		out.Result("No relay observed. Check the deployment and worker registration.")
+	default:
+		out.Result("Relay status unknown.")
+	}
+	if util.Deref(caps.ProjectEndpointsEnabled) {
+		out.Result("This project opted into HTTP endpoints.")
+	} else {
+		out.Result("No explicit endpoint opt-in reported. Check project eligibility if registration fails.")
 	}
 	table := util.CreateTable().Headers("Permission", "Allowed")
 	for _, row := range []struct {

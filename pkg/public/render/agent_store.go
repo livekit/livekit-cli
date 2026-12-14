@@ -114,6 +114,9 @@ func AgentDatabaseSchema(p *util.Printer, asJSON bool, s *oapi.LivekitPublicapiD
 		return util.PrintJSONTo(p.ResultWriter(), s)
 	}
 	snapshotDetails(p, s.Tip, s.Truncated)
+	if state := storeText(s.ThreadSchemaState); state != "" {
+		p.Statusf("Thread schema %s · %s", cmp.Or(storeText(s.ThreadSchemaVersion), "unknown version"), strings.ReplaceAll(state, "_", " "))
+	}
 	return util.RenderList(p, false, util.Deref(s.Tables), "No tables.", []string{"Table", "Columns"}, func(t oapi.LivekitPublicapiDatabasesV1DatabaseTable) []string {
 		var cols []string
 		for _, c := range util.Deref(t.Columns) {
@@ -131,5 +134,31 @@ func AgentDatabaseQuery(p *util.Printer, asJSON bool, q *oapi.LivekitPublicapiDa
 	clean := func(v string) string { return storeText(&v) }
 	return util.RenderList(p, false, util.Deref(q.Rows), "No rows.", util.MapStrings(util.Deref(q.Columns), clean), func(r oapi.LivekitPublicapiDatabasesV1DatabaseRow) []string {
 		return util.MapStrings(util.Deref(r.Values), clean)
+	})
+}
+
+// ThreadDiagnostics summarizes a single page without exposing tool inputs or outputs.
+func ThreadDiagnostics(p *util.Printer, asJSON bool, d *oapi.LivekitPublicapiThreadsV1ThreadsDiagnosticsResponse, cursor string) error {
+	calls := util.Deref(d.Items)
+	if asJSON {
+		return util.PrintJSONTo(p.ResultWriter(), struct {
+			util.Page[oapi.LivekitPublicapiThreadsV1ThreadsDiagnosticsCall]
+			ScannedItems int32 `json:"scannedItems"`
+			Handoffs     int32 `json:"handoffs"`
+		}{util.NewPage(calls, cursor), util.Deref(d.ScannedItems), util.Deref(d.Handoffs)})
+	}
+	p.Statusf("Scanned %d events · %d handoffs", util.Deref(d.ScannedItems), util.Deref(d.Handoffs))
+	return util.RenderPage(p, false, calls, cursor, "No calls on this page.", []string{"Seq", "Kind", "Outcome on this page"}, func(call oapi.LivekitPublicapiThreadsV1ThreadsDiagnosticsCall) []string {
+		kind := "Tool"
+		if util.Deref(call.DelegationMarker) {
+			kind = "Delegation"
+		}
+		outcome := "No output in page"
+		if util.Deref(call.IsError) {
+			outcome = "Error"
+		} else if util.Deref(call.HasOutput) {
+			outcome = "Output recorded"
+		}
+		return []string{cmp.Or(storeText(call.Seq), "0"), kind, outcome}
 	})
 }
