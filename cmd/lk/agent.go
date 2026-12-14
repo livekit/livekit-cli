@@ -1141,8 +1141,11 @@ func reportDeployment(ctx context.Context, agentID, deployment string) {
 	out.Status(summary)
 	if a, ok := agentsClient.(*userAuthAgentAPI); ok && agentName != "" {
 		// A build can complete before a worker becomes available.
-		if caps, err := a.client.GetAgentCapabilities(ctx, a.projectID, agentName, targetDeployment); err == nil && caps.EndpointBaseUrl != nil {
-			out.Statusf("Endpoint base (availability unverified): %s", cleanText(caps.EndpointBaseUrl))
+		target := agentTarget{name: agentName, deployment: targetDeployment, local: localAgentAPI()}
+		if caps, err := target.resolve(ctx, a.client, a.projectID); err == nil {
+			if endpoint, err := target.route(caps); err == nil {
+				out.Statusf("Endpoint base (availability unverified): %s", endpoint)
+			}
 		}
 	}
 
