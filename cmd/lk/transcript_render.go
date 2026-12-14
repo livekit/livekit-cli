@@ -105,7 +105,12 @@ func renderTurnEvent(e turnEvent, opts renderOptions) string {
 			}
 		}
 		return s
+	case "tool_progress":
+		return "\n  " + transcriptToolStyle().Render("◌ "+e.Name) + " " + transcriptDim.Render(toolProgressLabel(e)) + timeSuffix(e, opts)
 	case "tool_call":
+		if e.Status != "" {
+			return "\n  " + transcriptToolStyle().Render("● "+e.Name) + " " + transcriptDim.Render(toolProgressLabel(e)) + timeSuffix(e, opts)
+		}
 		var b strings.Builder
 		b.WriteString("\n  ")
 		b.WriteString(transcriptToolStyle().Render("● "))
@@ -265,7 +270,11 @@ func renderEventLine(e turnEvent) string {
 			}
 			body = kind("agent", transcriptAgentLabel()) + text
 		}
-	case "tool_call":
+	case "tool_progress", "tool_call":
+		if e.Status != "" {
+			body = kind("tool", transcriptToolStyle()) + e.Name + " " + toolProgressLabel(e)
+			break
+		}
 		call := e.Name + "(" + oneLine(e.Arguments) + ")"
 		switch {
 		case e.IsError:

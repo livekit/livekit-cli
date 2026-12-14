@@ -83,6 +83,7 @@ type agentExitedMsg struct{}
 type shutdownTimeoutMsg struct{}
 
 type consoleModel struct {
+	tools          liveTools
 	pipeline       *console.AudioPipeline
 	pipelineCancel context.CancelFunc
 	agentProc      *AgentProcess
@@ -475,7 +476,7 @@ func (m *consoleModel) handleSessionEvent(ev *agent.AgentSessionEvent) []tea.Cmd
 	// One event prints as one block: tea.Batch runs commands concurrently, so
 	// separate prints (one per tool of a step) could land out of order.
 	var lines []string
-	for _, te := range eventToTurnEvents(ev) {
+	for _, te := range m.tools.events(ev) {
 		// The user's turn is already printed: the final transcript in voice
 		// mode, the typed text when sent in text mode.
 		if te.Type == "message" && te.Role == "user" {

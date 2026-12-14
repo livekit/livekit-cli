@@ -40,7 +40,7 @@ import (
 // emits them verbatim, so the schema doubles as the machine-readable contract
 // for coding agents driving the CLI.
 type turnEvent struct {
-	// Type is one of: message, tool_call, handoff, config, error, log, state,
+	// Type is one of: message, tool_call, tool_progress, handoff, config, error, log, state,
 	// unknown. "state" (agent state transitions, From → To) is only reported
 	// by the events stream, never inside a turn. "unknown" is a recorded
 	// transcript item of a kind this lk doesn't know; Text holds its id.
@@ -70,6 +70,10 @@ type turnEvent struct {
 	Arguments string `json:"arguments,omitempty"`
 	Output    string `json:"output,omitempty"`
 	IsError   bool   `json:"is_error,omitempty"`
+	// CallID and Status are present on tool lifecycle events in a live session.
+	itemID string // local correlation, never serialized
+	CallID string `json:"call_id,omitempty"`
+	Status string `json:"status,omitempty"`
 	// From and To name the agents involved in a handoff.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`

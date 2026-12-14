@@ -39,6 +39,7 @@ import (
 // are sent as text with the agent's audio I/O off; in audio mode they are
 // spoken into its microphone input and its replies play out in real time.
 type agentSession struct {
+	tools   liveTools // accessed only on the read loop
 	conn    net.Conn
 	reader  io.Reader
 	writeMu sync.Mutex
@@ -206,7 +207,7 @@ func (s *agentSession) handleEvent(ev *agent.AgentSessionEvent) {
 		s.notifyActivity()
 		return
 	}
-	events := eventToTurnEvents(ev)
+	events := s.tools.events(ev)
 	if len(events) == 0 {
 		return
 	}
