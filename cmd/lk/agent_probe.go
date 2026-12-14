@@ -100,16 +100,10 @@ func runAgentProbe(ctx context.Context, c *public.Client, project string, o prob
 	if err := confirmAction(ctx, o.yes, title, "Creates one test thread with a one-hour idle TTL. The handler and its tools will run.", "probe cancelled"); err != nil {
 		return err
 	}
-	e := continuityEvidence{Project: project, Agent: o.name, Deployment: o.deployment, Revision: o.revision, Scope: "lk-probe-" + rand.Text()}
-	attrs := map[string]string{"purpose": "a2a-continuity-test", "revision": o.revision}
-	ttl := "3600s"
-	thread, err := c.CreateThread(ctx, project, oapi.ThreadServiceCreateThreadJSONRequestBody{Scope: &e.Scope, IdleTtl: &ttl, Attributes: &attrs})
+	e := continuityEvidence{Project: project, Agent: o.name, Deployment: o.deployment, Revision: o.revision}
+	e.Scope, e.Thread, err = newProbeThread(ctx, c, project, map[string]string{"purpose": "a2a-continuity-test", "revision": o.revision})
 	if err != nil {
-		return cloudOnlyAPIError(err)
-	}
-	e.Thread = util.Deref(thread.ThreadId)
-	if !storeID.MatchString(e.Thread) || !strings.HasPrefix(e.Thread, "AT_") || util.Deref(thread.Scope) != e.Scope {
-		return errors.New("the API did not return a thread in the requested test scope")
+		return err
 	}
 	if !asJSON {
 		out.Statusf("A2A test · %s · %s · revision label %s\nScope %s · %s · no production scoring", o.name, o.deployment, render.StripControls(o.revision), e.Scope, e.Thread)
@@ -180,4 +174,20 @@ func checkProbe(ctx context.Context, c *public.Client, o probeRequest, e *contin
 		return errors.New("the follow-up reply did not contain the expected fact")
 	}
 	return nil
+}
+
+// Each probe uses its own scope, even when two runs target the same worker.
+// The idle TTL protects against retaining abandoned test conversations.
+func newProbeThread(ctx context.Context, c *public.Client, project string, attrs map[string]string) (scope, threadID string, err error) {
+	scope = "lk-probe-" + rand.Text()
+	ttl := "3600s"
+	thread, err := c.CreateThread(ctx, project, oapi.ThreadServiceCreateThreadJSONRequestBody{Scope: &scope, IdleTtl: &ttl, Attributes: &attrs})
+	if err != nil {
+		return scope, "", cloudOnlyAPIError(err)
+	}
+	threadID = util.Deref(thread.ThreadId)
+	if !storeID.MatchString(threadID) || !strings.HasPrefix(threadID, "AT_") || util.Deref(thread.Scope) != scope {
+		return scope, "", errors.New("the API did not return a thread in the requested test scope")
+	}
+	return scope, threadID, nil
 }
