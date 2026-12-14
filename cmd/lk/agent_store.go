@@ -57,7 +57,8 @@ var agentThreadCommand = &cli.Command{
 		{Name: "tasks", Usage: "Read stored background tasks", ArgsUsage: "THREAD_ID", Flags: storePageFlags("tasks", &cli.StringFlag{Name: "status", Usage: "Filter by task status, e.g. working or completed"}), Action: projectRead(storeOptions, storeThread)},
 		{Name: "create", DisableSliceFlagSeparator: true, Usage: "Create an empty conversation", Flags: append(threadWriteFlags(), scopeFlag()), Action: projectRead(storeOptions, storeThread)},
 		{Name: "update", DisableSliceFlagSeparator: true, Usage: "Merge attributes or change the idle TTL", ArgsUsage: "THREAD_ID", Flags: threadWriteFlags(), Action: projectRead(storeOptions, storeThread)},
-		{Name: "delete", Usage: "Permanently delete a conversation and its database", ArgsUsage: "THREAD_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeThread)},
+		{Name: "retention", Usage: "Show thread expiration and the limits of deletion", ArgsUsage: "THREAD_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeThread)},
+		{Name: "delete", Usage: "Permanently delete a conversation and its database", ArgsUsage: "THREAD_ID", Flags: []cli.Flag{jsonFlag, &cli.StringFlag{Name: "scope", Usage: "Require this exact scope before deleting"}}, Action: projectRead(storeOptions, storeThread)},
 	},
 }
 
@@ -79,6 +80,7 @@ var agentDatabaseCommand = &cli.Command{
 			Name: "export", Usage: "Save a private SQLite snapshot to a new file", ArgsUsage: "DATABASE_ID",
 			Flags: []cli.Flag{jsonFlag, &cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "New SQLite file", Required: true}}, Action: projectRead(storeOptions, storeDatabase),
 		},
+		{Name: "retention", Usage: "Show database expiration and the limits of deletion", ArgsUsage: "DATABASE_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeDatabase)},
 		{Name: "delete", Usage: "Permanently delete standalone storage", ArgsUsage: "DATABASE_ID", Flags: []cli.Flag{jsonFlag}, Action: projectRead(storeOptions, storeDatabase)},
 	},
 }
@@ -199,17 +201,6 @@ func storePage[T any](p public.PageOptions, asJSON bool, empty string, headers [
 	return util.RenderPage(out, asJSON, records, next, empty, headers, row)
 }
 
-func storeDelete(ctx context.Context, project string, o storeRequest, asJSON bool, what string, remove func(context.Context, string, string) error) error {
-	title := fmt.Sprintf("Delete %s %s in project %s?", what, o.id, project)
-	if err := confirmAction(ctx, o.yes, title, "The stored data will be permanently lost.", "deletion cancelled"); err != nil {
-		return err
-	}
-	if err := remove(ctx, project, o.id); err != nil {
-		return cloudOnlyAPIError(err)
-	}
-	return util.RenderAction(out, asJSON, "id", o.id, "deleted", "Deleted "+o.id)
-}
-
 func storeThread(ctx context.Context, c *public.Client, project string, o storeRequest, asJSON bool) error {
 	var thread *oapi.LivekitAgentAgentThreadThread
 	var err error
@@ -238,8 +229,8 @@ func storeThread(ctx context.Context, c *public.Client, project string, o storeR
 		thread, err = c.CreateThread(ctx, project, oapi.ThreadServiceCreateThreadJSONRequestBody{Scope: &o.scope, IdleTtl: o.ttl, Attributes: o.attributes})
 	case "update":
 		thread, err = c.UpdateThread(ctx, project, o.id, oapi.ThreadServiceUpdateThreadJSONRequestBody{IdleTtl: o.ttl, Attributes: o.attributes})
-	case "delete":
-		return storeDelete(ctx, project, o, asJSON, "thread and backing database", c.DeleteThread)
+	case "retention", "delete":
+		return storeRetention(ctx, c, project, o, asJSON)
 	default:
 		return fmt.Errorf("unsupported thread action %q", o.action)
 	}
@@ -284,8 +275,8 @@ func storeDatabase(ctx context.Context, c *public.Client, project string, o stor
 			return err
 		}
 		return saveSnapshot(ctx, c, project, o, asJSON)
-	case "delete":
-		return storeDelete(ctx, project, o, asJSON, "standalone database", c.DeleteDatabase)
+	case "retention", "delete":
+		return storeRetention(ctx, c, project, o, asJSON)
 	default:
 		return fmt.Errorf("unsupported database action %q", o.action)
 	}
