@@ -41,7 +41,7 @@ func init() {
 		Name:        "chat",
 		Metadata:    userAuthOnly,
 		Usage:       "Send a message to an agent's A2A text endpoint",
-		Description: "Start a new conversation with --scope or resume one with --thread-id. Requires a registered A2A text endpoint (default chat). Use the returned thread ID to inspect items or continue by voice with lk dispatch create --thread-id.",
+		Description: "Start a new conversation with --scope or resume one with --thread-id. Requires a registered A2A text endpoint (default chat). Use the returned thread ID to inspect items or continue by voice with lk dispatch create --thread-id. On interruption, inspect the task and history before sending again. With --json, check the exit code and the outcome field on failure.",
 		ArgsUsage:   "MESSAGE",
 		Flags: append(targetFlags(true),
 			&cli.StringFlag{Name: "scope", Usage: "Scope for a new conversation"},
@@ -91,10 +91,11 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	if o.task != "" {
 		current, err := currentAgentTask(ctx, c, project, o)
 		if err != nil {
-			return err
+			return chatFailure(project, o, agentReply{}, err, asJSON)
 		}
 		if current.Status != "input_required" {
-			return fmt.Errorf("task %s is %s. Only an input-required task can take a follow-up", o.task, current.Status)
+			err := fmt.Errorf("task %s is %s. Only an input-required task can take a follow-up", o.task, current.Status)
+			return chatFailure(project, o, agentReply{Status: current.Status}, err, asJSON)
 		}
 	}
 	if !asJSON {
@@ -107,17 +108,74 @@ func sendAgentMessage(ctx context.Context, c *public.Client, project string, o c
 	})
 	if !asJSON {
 		out.Resultf("\n")
-		if result.ThreadID != "" {
+		if err == nil {
 			out.Resultf("Thread %s · task %s · %s\n", result.ThreadID, cmpOr(result.TaskID, "unknown"), result.Status)
 		}
 	}
 	if err != nil {
-		return err
+		return chatFailure(project, o, result, err, asJSON)
 	}
 	if asJSON {
 		return util.PrintJSONTo(out.ResultWriter(), result)
 	}
 	return nil
+}
+
+// Never infer rejection from a broken connection. The endpoint may have
+// persisted a turn before we saw its first event.
+var errChatUnconfirmed = errors.New("message outcome unconfirmed")
+var errChatTaskEnded = errors.New("task ended with status")
+
+func chatFailure(project string, o chatRequest, result agentReply, err error, asJSON bool) error {
+	result.ThreadID = cmpOr(result.ThreadID, o.thread)
+	result.TaskID = cmpOr(result.TaskID, o.task)
+	result.Text = "" // Partial text is not a completed answer.
+	outcome := "not_submitted"
+	if errors.Is(err, errChatUnconfirmed) {
+		outcome = "unconfirmed"
+	} else if errors.Is(err, errChatTaskEnded) {
+		outcome = "task_error"
+	}
+	guidance := "Before sending again, run these read-only commands with the same lk prefix, project and API environment."
+	reads := chatRecoveryReads(o, result)
+	if asJSON {
+		failure := struct {
+			agentReply
+			ProjectID string   `json:"projectId"`
+			Outcome   string   `json:"outcome"`
+			Guidance  string   `json:"guidance"`
+			Reads     []string `json:"reads"`
+		}{result, project, outcome, guidance, reads}
+		if writeErr := util.PrintJSONTo(out.ResultWriter(), failure); writeErr != nil {
+			err = errors.Join(err, writeErr)
+		}
+	}
+	return fmt.Errorf("%w\n%s · project %s · message %s · thread %s · task %s\n%s\n  %s",
+		err, outcome, project, cmpOr(result.MessageID, "none"), cmpOr(result.ThreadID, "unknown"),
+		cmpOr(result.TaskID, "unknown"), guidance, strings.Join(reads, "\n  "))
+}
+
+// Show only read operations. Do not copy the original command, which can
+// contain credentials and the user's message.
+func chatRecoveryReads(o chatRequest, result agentReply) []string {
+	quote := func(s string) string {
+		if s != render.StripControls(s) || strings.ContainsAny(s, "\n\t") {
+			return "'<use original value>'"
+		}
+		return util.ShellQuote(s)
+	}
+	if result.ThreadID == "" {
+		return []string{"agent thread list --json --scope=" + quote(o.scope), "agent thread items --json --newest-first THREAD_ID"}
+	}
+	var reads []string
+	if result.TaskID != "" {
+		cmd := "agent task get --json --agent-name=" + quote(o.name) + " --deployment=" + quote(cmpDeployment(o.deployment)) + " --endpoint=" + quote(o.endpoint)
+		if o.local || localAgentAPI() {
+			cmd += " --local-k8s"
+		}
+		reads = append(reads, cmd+" --thread-id="+result.ThreadID+" --task-id="+result.TaskID)
+	}
+	return append(reads, "agent thread items --json --newest-first "+result.ThreadID)
 }
 
 // Live message traffic goes to the agent transport. Only the short-lived
@@ -179,12 +237,15 @@ func agentRPC(ctx context.Context, c *public.Client, project string, o chatReque
 		client.Transport = transport
 	}
 	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", method, err)
-	}
-	if resp.StatusCode != http.StatusOK {
+	if err == nil && resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s returned HTTP %d. Check the deployment, endpoint and thread permissions", method, resp.StatusCode)
+		err = fmt.Errorf("HTTP %d. Check the deployment, endpoint and thread permissions", resp.StatusCode)
+	}
+	if err != nil {
+		if method == "SendStreamingMessage" {
+			return nil, fmt.Errorf("%w: %w", errChatUnconfirmed, err)
+		}
+		return nil, fmt.Errorf("%s: %w", method, err)
 	}
 	return resp.Body, nil
 }
@@ -204,13 +265,22 @@ func agentMessage(ctx context.Context, c *public.Client, project string, o chatR
 	}
 	body, err := agentRPC(ctx, c, project, o, "SendStreamingMessage", map[string]any{"message": message})
 	if err != nil {
-		return agentReply{}, fmt.Errorf("message %s: %w", messageID, err)
+		return agentReply{ThreadID: o.thread, TaskID: o.task, MessageID: messageID}, err
 	}
 	defer body.Close()
+	return agentStreamReply(body, o, messageID, emit)
+}
+
+func agentStreamReply(body io.Reader, o chatRequest, messageID string, emit func(string)) (agentReply, error) {
 	result, err := readAgentReply(body, o.thread, o.task, emit)
 	result.MessageID = messageID
 	if err != nil {
-		return result, fmt.Errorf("message %s: %w", messageID, err)
+		result.ThreadID = cmpOr(result.ThreadID, o.thread)
+		result.TaskID = cmpOr(result.TaskID, o.task)
+		if !errors.Is(err, errChatTaskEnded) {
+			err = fmt.Errorf("%w: %w", errChatUnconfirmed, err)
+		}
+		return result, err
 	}
 	return result, nil
 }
@@ -245,13 +315,13 @@ func readAgentReply(r io.Reader, thread, task string, emit func(string)) (agentR
 		}
 		var frame struct {
 			Result struct{ Task, ArtifactUpdate, StatusUpdate *agentTextEvent }
-			Error  *struct{ Message string }
+			Error  *struct{ Code int }
 		}
 		if err := json.Unmarshal([]byte(data), &frame); err != nil {
 			return doc, fmt.Errorf("read A2A event: %w", err)
 		}
 		if frame.Error != nil {
-			return doc, errors.New(render.StripControls(frame.Error.Message))
+			return doc, fmt.Errorf("A2A request failed (code %d)", frame.Error.Code)
 		}
 		event := frame.Result.Task
 		if event == nil {
@@ -304,8 +374,8 @@ func readAgentReply(r io.Reader, thread, task string, emit func(string)) (agentR
 	case "completed", "input_required":
 		return doc, nil
 	case "failed", "canceled", "cancelled", "rejected", "auth_required":
-		return doc, fmt.Errorf("task ended with status %s", doc.Status)
+		return doc, fmt.Errorf("%w %s", errChatTaskEnded, doc.Status)
 	default:
-		return doc, errors.New("stream closed before a terminal task status. Check thread history before resending")
+		return doc, errors.New("stream closed before a terminal task status")
 	}
 }
