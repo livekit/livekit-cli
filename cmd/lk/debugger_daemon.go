@@ -95,6 +95,7 @@ func runSessionDaemon() {
 		projectType: ptype,
 		startedAt:   time.Now(),
 		audio:       os.Getenv(envSessionAudio) != "",
+		fileInput:   os.Getenv(envSessionFileInput) != "",
 		tts: inferenceTTS{
 			livekitURL: os.Getenv(envSessionURL),
 			apiKey:     os.Getenv(envSessionAPIKey),
@@ -197,7 +198,8 @@ type sessionDaemon struct {
 	startedAt   time.Time
 	idleTimeout time.Duration
 	lastActive  atomic.Int64 // unix nanos of the last control command
-	audio       bool         // turns are spoken instead of sent as text
+	fileInput   bool
+	audio       bool // turns are spoken instead of sent as text
 	tts         inferenceTTS
 
 	sessionMu  sync.Mutex
@@ -436,7 +438,15 @@ func (d *sessionDaemon) handleSay(conn *controlConn, req controlRequest) {
 	sink := func(e turnEvent) {
 		_ = conn.reply(controlReply{Event: &e})
 	}
-	res, err := d.session.Say(ctx, req.Text, sink)
+	if d.fileInput && len(req.PCM) == 0 {
+		_ = conn.reply(controlReply{Done: true, Error: "provide --audio-file in a recorded audio session"})
+		return
+	}
+	if len(req.PCM) > 0 && (!d.audio || len(req.PCM) > maxTurnBytes || len(req.PCM)%2 != 0 || req.Text != "") {
+		_ = conn.reply(controlReply{Done: true, Error: "invalid audio input. Start the session with --audio-input and provide one WAV file"})
+		return
+	}
+	res, err := d.session.say(ctx, req.Text, req.PCM, sink)
 	done := controlReply{
 		Done:       true,
 		Reply:      res.Reply,
@@ -580,6 +590,7 @@ type sessionStatus struct {
 	ProjectDir         string    `json:"project_dir"`
 	Entrypoint         string    `json:"entrypoint"`
 	ProjectType        string    `json:"project_type"`
+	FileInput          bool      `json:"file_input,omitempty"`
 	Audio              bool      `json:"audio"`
 	StartedAt          time.Time `json:"started_at"`
 	UptimeSeconds      int64     `json:"uptime_seconds"`
@@ -604,6 +615,7 @@ func (d *sessionDaemon) collectStatus() *sessionStatus {
 		Entrypoint:         d.entrypoint,
 		ProjectType:        string(d.projectType),
 		Audio:              d.audio,
+		FileInput:          d.fileInput,
 		StartedAt:          d.startedAt,
 		UptimeSeconds:      int64(time.Since(d.startedAt).Seconds()),
 		Turns:              d.session.Turns(),

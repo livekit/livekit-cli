@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -508,6 +509,10 @@ const (
 // first finishes. Cancel ctx to stop waiting; any events that arrive afterwards
 // are held for the next turn.
 func (s *agentSession) Say(ctx context.Context, text string, sink func(turnEvent)) (turnResult, error) {
+	return s.say(ctx, text, nil, sink)
+}
+
+func (s *agentSession) say(ctx context.Context, text string, pcm []byte, sink func(turnEvent)) (turnResult, error) {
 	select {
 	case s.turnSem <- struct{}{}:
 		defer func() { <-s.turnSem }()
@@ -527,7 +532,7 @@ func (s *agentSession) Say(ctx context.Context, text string, sink func(turnEvent
 	if s.speak == nil {
 		return s.sayText(ctx, text, start, sub, sink)
 	}
-	return s.sayAudio(ctx, text, start, sub, sink)
+	return s.sayAudio(ctx, text, pcm, start, sub, sink)
 }
 
 // sayText echoes the user text, sends RunInput, and returns when the agent
@@ -615,7 +620,7 @@ func (s *agentSession) sayText(ctx context.Context, text string, start time.Time
 
 // sayAudio speaks the text into the agent's microphone input and returns once
 // the agent has heard it, responded, and gone quiet, or never responded.
-func (s *agentSession) sayAudio(ctx context.Context, text string, start time.Time, sub *eventSub, sink func(turnEvent)) (turnResult, error) {
+func (s *agentSession) sayAudio(ctx context.Context, text string, pcm []byte, start time.Time, sub *eventSub, sink func(turnEvent)) (turnResult, error) {
 	var (
 		reply, heard strings.Builder
 		agentErr     string
@@ -653,7 +658,13 @@ func (s *agentSession) sayAudio(ctx context.Context, text string, start time.Tim
 
 	spoken := make(chan error, 1)
 	go func() {
-		if err := s.speak(ctx, text, s.mic.push); err != nil {
+		if len(pcm) > 0 {
+			samples := make([]int16, len(pcm)/2)
+			for i := range samples {
+				samples[i] = int16(binary.LittleEndian.Uint16(pcm[2*i:]))
+			}
+			s.mic.push(samples)
+		} else if err := s.speak(ctx, text, s.mic.push); err != nil {
 			spoken <- err
 			return
 		}
