@@ -1103,12 +1103,18 @@ func reportDeployment(ctx context.Context, agentID, deployment string) {
 		}
 	}
 
-	summary := "Completed deployment of agent"
+	summary := "Submitted deployment of agent"
 	if agentName != "" {
 		summary += fmt.Sprintf(" %s", util.Accented(agentName))
 	}
 	summary += fmt.Sprintf(" to %s", util.Accented(targetDeployment))
 	out.Status(summary)
+	if a, ok := agentsClient.(*userAuthAgentAPI); ok && agentName != "" {
+		// A build can complete before a worker becomes available.
+		if caps, err := a.client.GetAgentCapabilities(ctx, a.projectID, agentName, targetDeployment); err == nil && caps.EndpointBaseUrl != nil {
+			out.Statusf("Endpoint base (availability unverified): %s", cleanText(caps.EndpointBaseUrl))
+		}
+	}
 
 	// Links use the same ws URL the deploy ran against; both are "" for
 	// non-cloud projects, in which case nothing is printed.

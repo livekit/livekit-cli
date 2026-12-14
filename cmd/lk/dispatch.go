@@ -181,6 +181,9 @@ func createAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		Metadata:   cmd.String("metadata"),
 		ThreadId:   cmd.String("thread-id"),
 	}
+	if req.Deployment == productionDeployment {
+		req.Deployment = ""
+	}
 	if cmd.Bool("new-room") {
 		req.Room = newRoomName()
 	}
