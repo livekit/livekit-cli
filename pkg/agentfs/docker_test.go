@@ -101,6 +101,29 @@ func TestTemplatesKeepModelCacheUnderApp(t *testing.T) {
 	}
 }
 
+// node.Dockerfile's base stage must set HOME after the global pnpm install,
+// not before: that RUN command, run as root, would otherwise create /app
+// pointed at by the earlier HOME, so the production stage's adduser later
+// finds /app already exists and leaves it root-owned instead of appuser's.
+func TestNodeTemplateSetsHomeAfterGlobalInstall(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	settings := map[string]string{"any": "setting"}
+	dockerfile, _, err := GenerateDockerArtifacts(dir, ProjectTypeNode, settings, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(dockerfile)
+	homeIdx := strings.Index(content, `ENV HOME="/app"`)
+	installIdx := strings.Index(content, "RUN npm install -g pnpm")
+	if homeIdx == -1 || installIdx == -1 {
+		t.Fatalf("expected both ENV HOME and the pnpm install line, got:\n%s", content)
+	}
+	if homeIdx < installIdx {
+		t.Errorf("ENV HOME=\"/app\" must come after \"RUN npm install -g pnpm\", not before:\n%s", content)
+	}
+}
+
 func lastLines(s string, n int) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	if len(lines) > n {
