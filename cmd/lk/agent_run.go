@@ -171,6 +171,10 @@ var devCommand = &cli.Command{
 	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
 	Flags: append(agentRunFlags,
 		&cli.BoolFlag{
+			Name:  "check",
+			Usage: "Check the selected signed-in project, SDK and deployment without starting a worker or creating credentials",
+		},
+		&cli.BoolFlag{
 			Name:  "use-existing-project-key",
 			Usage: "Run with an existing key bound to the signed-in project. Never create or save a key.",
 		},
@@ -393,11 +397,19 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
+	deployment := resolveDevDeployment(cmd)
+	if cmd.Bool("check") {
+		return checkDevAgent(ctx, cmd, projectDir, entrypoint, projectType, deployment)
+	}
 	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir)
 	if err != nil {
 		return err
 	}
-	deployment := resolveDevDeployment(cmd)
+	if localAgentAPI() && projectType.IsPython() {
+		if err := prepareLocalWorker(&creds, projectDir, entrypoint); err != nil {
+			return err
+		}
+	}
 	env := append(creds.env(), agentDeploymentEnv+"="+deployment)
 	if projectType.IsPython() {
 		cliArgs = append(cliArgs, "--dev")
