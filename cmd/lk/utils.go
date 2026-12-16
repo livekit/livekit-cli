@@ -44,7 +44,7 @@ const (
 	cloudAPIServerURL = "https://cloud-api.livekit.io"
 	// Staging has no cloud-api.staging.livekit.io; this is the host the
 	// staging dashboard itself talks to.
-	stagingCloudAPIServerURL = "https://cloud-api-server-public.ochicago1a.staging.livekit.app"
+	stagingCloudAPIServerURL = "https://cloud-api-server-public.ochicago1a.staging.livekit-external.net"
 	cloudDashboardURL        = "https://cloud.livekit.io"
 )
 
