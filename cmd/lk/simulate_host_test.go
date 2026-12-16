@@ -29,7 +29,7 @@ func TestCloudAPIURL(t *testing.T) {
 		want string
 	}{
 		{"wss://my-proj.livekit.cloud", "https://cloud-api.livekit.io"},
-		{"wss://my-proj.staging.livekit.cloud", "https://cloud-api-server-public.ochicago1a.staging.livekit.app"},
+		{"wss://my-proj.staging.livekit.cloud", "https://cloud-api.staging.livekit.io"},
 		{"http://localhost:7880", ""},
 		{"wss://example.com", ""},
 		{"", ""},
