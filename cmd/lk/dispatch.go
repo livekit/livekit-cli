@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 
@@ -103,6 +104,16 @@ func createDispatchClient(ctx context.Context, cmd *cli.Command) (context.Contex
 		return nil, err
 	}
 
+	// A local signed-in project advertises its in-cluster address, which
+	// only the cluster DNS resolves locally. Use the same TLS forward as chat.
+	if isSessionProject(pc) && localAgentAPI() {
+		sub := localProjectName(pc.URL)
+		if sub == "" {
+			return nil, errors.New("the local session project has no known local-k8s dispatch route")
+		}
+		pc.URL = "https://" + sub + ".livekit.localhost:8443"
+	}
+
 	dispatchClient = lksdk.NewAgentDispatchServiceClient(pc.URL, pc.APIKey, pc.APISecret, withDefaultClientOpts(pc)...)
 	return nil, nil
 }
@@ -180,6 +191,12 @@ func createAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		Deployment: cmd.String("deployment"),
 		Metadata:   cmd.String("metadata"),
 		ThreadId:   cmd.String("thread-id"),
+	}
+	if req.ThreadId != "" && (!storeID.MatchString(req.ThreadId) || !strings.HasPrefix(req.ThreadId, "AT_")) {
+		return errors.New("expected an AT_… thread ID for --thread-id")
+	}
+	if req.Deployment == productionDeployment {
+		req.Deployment = ""
 	}
 	if cmd.Bool("new-room") {
 		req.Room = newRoomName()

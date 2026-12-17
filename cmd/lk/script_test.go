@@ -644,6 +644,7 @@ var publicAPIRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/versions$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentVersionsListResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/versions/[^/]+/build-log$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentBuildLogGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+/secrets$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentSecretsListResponse) }},
+	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-capabilities$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentCapabilitiesGetResponse) }},
 	{http.MethodGet, regexp.MustCompile(`^/v0/projects/[^/]+/agent-client-settings$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentClientSettingsGetResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:restart$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsRestartResponse) }},
 	{http.MethodPost, regexp.MustCompile(`^/v0/projects/[^/]+/agents/[^/]+:rollback$`), func() any { return new(oapi.LivekitPublicapiAgentsV1AgentsRollbackResponse) }},

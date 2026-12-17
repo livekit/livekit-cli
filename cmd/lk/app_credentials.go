@@ -210,7 +210,44 @@ func resolveAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) 
 // --dev and a key on the command line choose too (see resolveAuthMode), it
 // is resolveAgentCredentials.
 func resolveDevAgentCredentials(ctx context.Context, cmd *cli.Command, dir string) (agentCredentials, error) {
+	if cmd.Bool("use-existing-project-key") {
+		if !userAuthEnabled(cmd) {
+			return agentCredentials{}, errors.New("--use-existing-project-key requires a signed-in project")
+		}
+		pc, err := loadSessionProject(ctx, cmd)
+		if err != nil {
+			return agentCredentials{}, err
+		}
+		return existingProjectCredentials(cmd, dir, pc)
+	}
 	return agentCredentialsChain(ctx, cmd, dir, false, userAuthEnabled(cmd), nil)
+}
+
+func existingProjectCredentials(cmd *cli.Command, dir string, pc *config.ProjectConfig) (agentCredentials, error) {
+	var err error
+	// Choose the project first. Never combine a bare key, a URL from a
+	// different source, or a token-mode placeholder with this project.
+	creds := explicitCredentials(cmd)
+	source := "LIVEKIT_*"
+	if creds.apiKey == "" && creds.apiSecret == "" {
+		creds, source, err = envFileCredentials(dir, agentEnvFileNames(dir)...)
+		if err != nil {
+			return agentCredentials{}, err
+		}
+		if creds.apiKey == "" {
+			if saved := savedProjectKey(pc); saved != nil && (saved.ProjectId == "" || saved.ProjectId == pc.ProjectId) {
+				creds, source = credentialsOf(saved), "CLI config"
+			}
+		}
+	}
+	if !creds.complete() || !matchesWorkerProject(creds.url, pc.URL) {
+		return agentCredentials{}, fmt.Errorf("an existing API key and secret with a matching LIVEKIT_URL are required for project [%s]", pc.Name)
+	}
+	// The key's alias must never choose where the worker connects.
+	creds.url = pc.URL
+	envCredentialsUsed = true
+	out.Statusf("Using an existing project key from %s for [%s]", source, util.Accented(pc.Name))
+	return creds, nil
 }
 
 // resolveOptionalAgentCredentials is resolveAgentCredentials for an agent that

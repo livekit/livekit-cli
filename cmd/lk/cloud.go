@@ -97,6 +97,10 @@ admin can claim a key.`,
 					Action: handleAuth,
 					Flags: []cli.Flag{
 						&cli.BoolFlag{
+							Name:  "no-browser",
+							Usage: "Print the sign-in link without opening the default browser",
+						},
+						&cli.BoolFlag{
 							Name:        "revoke",
 							Aliases:     []string{"R"},
 							Usage:       "Sign out: revoke the session of the user selected with --user, or the default user, and remove them from the CLI. Access tokens that lk already fetched for that session stay valid until they expire. With --legacy-auth, revoke an API key that lk cloud auth --legacy-auth claimed instead, for the project selected with --project or the default project, and remove that project from the CLI.",
@@ -410,7 +414,9 @@ func tryAuthIfNeeded(ctx context.Context, cmd *cli.Command) error {
 
 	// poll for keys
 	out.Statusf("Please confirm access by visiting:\n\n   %s\n", authURL.String())
-	_ = openBrowser(authURL.String()) // discard result; this will fail in headless environments
+	if !cmd.Bool("no-browser") {
+		_ = openBrowser(authURL.String())
+	}
 
 	var ak *ClaimAccessKeyResponse
 	err = out.Await(
@@ -589,7 +595,9 @@ func signInUser(ctx context.Context, cmd *cli.Command, defaultProject string) er
 
 	// poll for the session
 	out.Statusf("Please confirm access by visiting:\n\n   %s\n", authURL.String())
-	_ = openBrowser(authURL.String()) // discard result; this will fail in headless environments
+	if !cmd.Bool("no-browser") {
+		_ = openBrowser(authURL.String())
+	}
 
 	var session *ClaimCliSessionResponse
 	err = out.Await(

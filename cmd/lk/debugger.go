@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -49,7 +50,10 @@ const (
 	envSessionPType     = "LK_SESSION_PTYPE"        // agentfs.ProjectType string
 	envSessionReadyFile = "LK_SESSION_READY_FILE"   // path the daemon writes its status to
 	envSessionIdle      = "LK_SESSION_IDLE_TIMEOUT" // stop after this long without commands (0 = never)
-	envSessionAudio     = "LK_SESSION_AUDIO"        // set: speak turns instead of sending text
+	envSessionInference = "LK_SESSION_INFERENCE_TOKEN"
+	envSessionOffline   = "LK_SESSION_INFERENCE_LOCAL"
+	envSessionFileInput = "LK_SESSION_FILE_INPUT"
+	envSessionAudio     = "LK_SESSION_AUDIO" // set: speak turns instead of sending text
 
 	// The project credentials an audio session speaks the user's turns with.
 	// They are namespaced so the agent, which inherits the daemon's
@@ -176,11 +180,12 @@ Python, main.ts or main.js (or under src/) for Node. Pass a file to override:
    lk agent debugger start agent.ts -- --env-file=.env
 
 lk gives the agent its LiveKit credentials as "lk agent console" does (see its
-help). Without a key, a text session warns and starts anyway; --audio needs one.
+help). Use --inference-token for signed-in Inference without a project key. For local audio, use --audio-input and say --audio-file.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
+			Flags: []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, sessionInferenceFlag,
+				&cli.BoolFlag{Name: "audio-input", Usage: "Feed recorded WAV turns with say --audio-file, without using Inference TTS to speak the caller"}, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
 		{
@@ -208,6 +213,7 @@ be piped on stdin:
 				sessionPortFlag,
 				jsonFlagWithUsage("Print the turn as one JSON document."),
 				sessionMetricsFlag,
+				&cli.StringFlag{Name: "audio-file", Usage: "Read a 48 kHz mono PCM16 WAV file (up to 45 seconds) in an audio session"},
 				&cli.DurationFlag{
 					Name:        "timeout",
 					Value:       defaultSayTimeout,
@@ -334,7 +340,10 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	port := int(cmd.Int("port"))
-	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"))
+	if cmd.Bool("audio-input") && cmd.Bool("audio") {
+		return fmt.Errorf("choose either --audio-input or --audio")
+	}
+	sessEnv, err := debuggerEnv(ctx, cmd, projectDir, cmd.Bool("audio"), cmd.Bool("audio-input"), cmd.Bool("inference-token"))
 	if err != nil {
 		return err
 	}
@@ -355,6 +364,33 @@ func sessionMode(audio bool) string {
 // key is asked for or reported before the daemon and agent start. A text
 // session runs without a LiveKit key when there's none (with a warning); an
 // audio session speaks the user's turns with LiveKit Inference and needs one.
+func debuggerEnv(ctx context.Context, cmd *cli.Command, dir string, audio, fileInput, tokenMode bool) ([]string, error) {
+	if audio && !fileInput && localAgentAPI() {
+		return nil, errors.New("external caller TTS is disabled for local projects. Use --audio-input and say --audio-file")
+	}
+	var env []string
+	if tokenMode {
+		session, err := signedInference(ctx, cmd)
+		if err != nil {
+			return nil, err
+		}
+		env = []string{envSessionURL + "=" + session.server, envSessionInference + "=" + session.token, envSessionOffline + "=" + strconv.FormatBool(session.local), envSessionAPIKey + "=", envSessionAPISecret + "="}
+		if audio {
+			env = append(env, envSessionAudio+"=1")
+		}
+	} else {
+		var err error
+		env, err = sessionEnv(ctx, cmd, dir, audio && !fileInput)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if fileInput {
+		env = append(env, envSessionAudio+"=1", envSessionFileInput+"=1")
+	}
+	return env, nil
+}
+
 func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
 	resolve := resolveOptionalCredentials
 	if audio {
@@ -529,14 +565,24 @@ type sayJSON struct {
 
 func runSessionSay(ctx context.Context, cmd *cli.Command) error {
 	text := strings.TrimSpace(strings.Join(cmd.Args().Slice(), " "))
-	if text == "" && !isatty.IsTerminal(os.Stdin.Fd()) {
+	var pcm []byte
+	if file := cmd.String("audio-file"); file != "" {
+		if text != "" {
+			return fmt.Errorf("--audio-file replaces the text argument")
+		}
+		var err error
+		pcm, err = readTurnWAV(file)
+		if err != nil {
+			return err
+		}
+	} else if text == "" && !isatty.IsTerminal(os.Stdin.Fd()) {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return err
 		}
 		text = strings.TrimSpace(string(data))
 	}
-	if text == "" {
+	if text == "" && pcm == nil {
 		return fmt.Errorf("usage: lk agent debugger say <text>  (or pipe the text on stdin)")
 	}
 
@@ -551,6 +597,7 @@ func runSessionSay(ctx context.Context, cmd *cli.Command) error {
 
 	if err := writeControlFrame(conn, controlRequest{
 		Cmd:       "say",
+		PCM:       pcm,
 		Text:      text,
 		TimeoutMs: timeout.Milliseconds(),
 		Logs:      cmd.Bool("logs"),
@@ -589,7 +636,7 @@ func runSessionSay(ctx context.Context, cmd *cli.Command) error {
 		if line := renderTurnEvent(e, opts); line != "" {
 			out.Result(line)
 		}
-		if e.Type == "message" && e.Role == "user" && !e.Earlier && !sameWords(e.Text, text) {
+		if e.Type == "message" && e.Role == "user" && !e.Earlier && pcm == nil && !sameWords(e.Text, text) {
 			out.Result("    " + transcriptDim.Render(fmt.Sprintf("(sent: %q)", text)))
 		}
 		flushLogs()
@@ -898,7 +945,7 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 	}
 	// Before stopping: when no key can be found (one given only by flag to
 	// start, say), the running session stays up.
-	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio)
+	sessEnv, err := debuggerEnv(ctx, cmd, st.ProjectDir, st.Audio, st.FileInput, st.InferenceToken)
 	if err != nil {
 		return err
 	}
@@ -999,6 +1046,7 @@ func printJSON(v any) error {
 // Control protocol: a 4-byte big-endian length prefix + a JSON payload, mirroring
 // pkg/ipc's framing but with JSON instead of protobuf (no new protobufs needed).
 type controlRequest struct {
+	PCM        []byte `json:"pcm,omitempty"`        // 48 kHz mono s16le, sent inline so the daemon never opens arbitrary files
 	Cmd        string `json:"cmd"`                  // say | listen | pending | history | status | logs | stop
 	Text       string `json:"text,omitempty"`       // say: the user's turn
 	TimeoutMs  int64  `json:"timeout_ms,omitempty"` // say: max wait for the reply; listen: max wait for activity to begin

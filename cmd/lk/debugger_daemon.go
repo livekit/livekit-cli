@@ -66,6 +66,24 @@ func runSessionDaemon() {
 	idleTimeout, _ := time.ParseDuration(os.Getenv(envSessionIdle))
 	ptype := agentfs.ProjectType(os.Getenv(envSessionPType))
 
+	agentEnv := agentCredentials{
+		url:       os.Getenv(envSessionURL),
+		apiKey:    os.Getenv(envSessionAPIKey),
+		apiSecret: os.Getenv(envSessionAPISecret),
+	}.env()
+	inferenceToken := os.Getenv(envSessionInference)
+	if inferenceToken != "" {
+		// Avoid inheriting the actual bearer in the agent process.
+		os.Unsetenv(envSessionInference)
+		session := inferenceSession{server: os.Getenv(envSessionURL), token: inferenceToken, local: os.Getenv(envSessionOffline) == "true"}
+		var stop func()
+		agentEnv, stop, err = session.start()
+		if err != nil {
+			signalReady(ready, "error: "+err.Error())
+			os.Exit(1)
+		}
+		defer stop()
+	}
 	// startAgent branches on ProjectType, so Node entrypoints run as
 	// `node <entry> console ...` without any extra wiring here.
 	agentProc, err := startAgent(AgentStartConfig{
@@ -74,11 +92,7 @@ func runSessionDaemon() {
 		ProjectType: ptype,
 		CLIArgs:     buildConsoleArgs(server.Addr().String(), false),
 		FailSignals: consoleCrashSignals,
-		Env: agentCredentials{
-			url:       os.Getenv(envSessionURL),
-			apiKey:    os.Getenv(envSessionAPIKey),
-			apiSecret: os.Getenv(envSessionAPISecret),
-		}.env(),
+		Env:         agentEnv,
 	})
 	if err != nil {
 		signalReady(ready, "error: failed to start agent: "+err.Error())
@@ -95,7 +109,9 @@ func runSessionDaemon() {
 		projectType: ptype,
 		startedAt:   time.Now(),
 		audio:       os.Getenv(envSessionAudio) != "",
+		fileInput:   os.Getenv(envSessionFileInput) != "",
 		tts: inferenceTTS{
+			token:      inferenceToken,
 			livekitURL: os.Getenv(envSessionURL),
 			apiKey:     os.Getenv(envSessionAPIKey),
 			apiSecret:  os.Getenv(envSessionAPISecret),
@@ -197,7 +213,8 @@ type sessionDaemon struct {
 	startedAt   time.Time
 	idleTimeout time.Duration
 	lastActive  atomic.Int64 // unix nanos of the last control command
-	audio       bool         // turns are spoken instead of sent as text
+	fileInput   bool
+	audio       bool // turns are spoken instead of sent as text
 	tts         inferenceTTS
 
 	sessionMu  sync.Mutex
@@ -436,7 +453,15 @@ func (d *sessionDaemon) handleSay(conn *controlConn, req controlRequest) {
 	sink := func(e turnEvent) {
 		_ = conn.reply(controlReply{Event: &e})
 	}
-	res, err := d.session.Say(ctx, req.Text, sink)
+	if d.fileInput && len(req.PCM) == 0 {
+		_ = conn.reply(controlReply{Done: true, Error: "provide --audio-file in a recorded audio session"})
+		return
+	}
+	if len(req.PCM) > 0 && (!d.audio || len(req.PCM) > maxTurnBytes || len(req.PCM)%2 != 0 || req.Text != "") {
+		_ = conn.reply(controlReply{Done: true, Error: "invalid audio input. Start the session with --audio-input and provide one WAV file"})
+		return
+	}
+	res, err := d.session.say(ctx, req.Text, req.PCM, sink)
 	done := controlReply{
 		Done:       true,
 		Reply:      res.Reply,
@@ -580,6 +605,8 @@ type sessionStatus struct {
 	ProjectDir         string    `json:"project_dir"`
 	Entrypoint         string    `json:"entrypoint"`
 	ProjectType        string    `json:"project_type"`
+	InferenceToken     bool      `json:"inference_token_mode,omitempty"`
+	FileInput          bool      `json:"file_input,omitempty"`
 	Audio              bool      `json:"audio"`
 	StartedAt          time.Time `json:"started_at"`
 	UptimeSeconds      int64     `json:"uptime_seconds"`
@@ -604,6 +631,8 @@ func (d *sessionDaemon) collectStatus() *sessionStatus {
 		Entrypoint:         d.entrypoint,
 		ProjectType:        string(d.projectType),
 		Audio:              d.audio,
+		FileInput:          d.fileInput,
+		InferenceToken:     d.tts.token != "",
 		StartedAt:          d.startedAt,
 		UptimeSeconds:      int64(time.Since(d.startedAt).Seconds()),
 		Turns:              d.session.Turns(),

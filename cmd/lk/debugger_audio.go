@@ -20,8 +20,10 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -173,7 +175,7 @@ const (
 // inferenceTTS speaks the user's lines through LiveKit Inference, using the
 // same gateway protocol as the agents SDKs' inference.TTS.
 type inferenceTTS struct {
-	livekitURL, apiKey, apiSecret string
+	livekitURL, apiKey, apiSecret, token string
 }
 
 func (t inferenceTTS) gatewayURL() string {
@@ -185,13 +187,17 @@ func (t inferenceTTS) gatewayURL() string {
 }
 
 func (t inferenceTTS) speak(ctx context.Context, text string, onAudio func([]int16)) error {
-	token, err := auth.NewAccessToken(t.apiKey, t.apiSecret).
-		SetIdentity("lk-agent-debugger").
-		SetInferenceGrant(&auth.InferenceGrant{Perform: true}).
-		SetValidFor(10 * time.Minute).
-		ToJWT()
-	if err != nil {
-		return fmt.Errorf("text-to-speech: %w", err)
+	token := t.token
+	if token == "" {
+		var err error
+		token, err = auth.NewAccessToken(t.apiKey, t.apiSecret).
+			SetIdentity("lk-agent-debugger").
+			SetInferenceGrant(&auth.InferenceGrant{Perform: true}).
+			SetValidFor(10 * time.Minute).
+			ToJWT()
+		if err != nil {
+			return fmt.Errorf("text-to-speech: %w", err)
+		}
 	}
 	ws, resp, err := websocket.DefaultDialer.DialContext(ctx, t.gatewayURL(), http.Header{"Authorization": {"Bearer " + token}})
 	if err != nil {
@@ -250,4 +256,50 @@ func (t inferenceTTS) speak(ctx context.Context, text string, onAudio func([]int
 			return fmt.Errorf("text-to-speech: LiveKit Inference returned an error: %s", data)
 		}
 	}
+}
+
+// A turn fits in one 8 MiB control frame after base64 encoding.
+const maxTurnBytes = 45 * console.SampleRate * 2
+
+func readTurnWAV(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const maxFile = maxTurnBytes + (64 << 10)
+	contents, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(contents) > maxFile {
+		return nil, fmt.Errorf("WAV input exceeds 45 seconds or has more than 64 KiB of metadata")
+	}
+	invalid := fmt.Errorf("expected a 48 kHz mono PCM16 WAV recording of up to 45 seconds")
+	if len(contents) < 12 || string(contents[:4]) != "RIFF" || string(contents[8:12]) != "WAVE" {
+		return nil, invalid
+	}
+	formatOK := false
+	for chunks := contents[12:]; len(chunks) >= 8; {
+		size := binary.LittleEndian.Uint32(chunks[4:8])
+		if uint64(size) > uint64(len(chunks)-8) {
+			return nil, invalid
+		}
+		data := chunks[8 : 8+size]
+		switch string(chunks[:4]) {
+		case "fmt ":
+			formatOK = len(data) >= 16 && binary.LittleEndian.Uint16(data) == 1 && binary.LittleEndian.Uint16(data[2:]) == 1 && binary.LittleEndian.Uint32(data[4:]) == console.SampleRate && binary.LittleEndian.Uint16(data[14:]) == 16
+		case "data":
+			if !formatOK || size == 0 || size%2 != 0 || size > maxTurnBytes {
+				return nil, invalid
+			}
+			return data, nil
+		}
+		next := int(8 + size + size%2)
+		if next > len(chunks) {
+			return nil, invalid
+		}
+		chunks = chunks[next:]
+	}
+	return nil, invalid
 }

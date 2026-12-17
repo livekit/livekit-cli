@@ -59,17 +59,17 @@ func NextPageCommand(args []string, cursor string) string {
 					continue args
 				}
 			}
-			parts = append(parts, shellQuote(a))
+			parts = append(parts, ShellQuote(a))
 		}
 	}
-	return strings.Join(append(parts, "--cursor", shellQuote(cursor)), " ")
+	return strings.Join(append(parts, "--cursor", ShellQuote(cursor)), " ")
 }
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
 
-// shellQuote quotes s for a POSIX shell when it holds anything but characters
+// ShellQuote quotes s for a POSIX shell when it holds anything but characters
 // a shell takes literally.
-func shellQuote(s string) string {
+func ShellQuote(s string) string {
 	if shellSafe.MatchString(s) {
 		return s
 	}

@@ -279,7 +279,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Flags: []cli.Flag{
 						&cli.StringFlag{
 							Name:  "lang",
-							Usage: "`LANGUAGE` of the starter template. One of python, node. If unset, the CLI asks, with Python preselected. Defaults to Python in non-interactive mode. Ignored with --template or --template-url.",
+							Usage: "`LANGUAGE` of the starter template. One of python, node or python-v2 (Agents 2.0 preview, signed in without writing a key). If unset, the CLI asks, with Python preselected. Defaults to Python in non-interactive mode. Use --template-url to override the source, including a local Git checkout.",
 							Action: func(ctx context.Context, cmd *cli.Command, l string) error {
 								if _, ok := starterTemplateURLs[l]; !ok {
 									return fmt.Errorf("unsupported language: %s", l)
@@ -606,8 +606,9 @@ func createAgentClientForDir(ctx context.Context, cmd *cli.Command) (context.Con
 // starterTemplateURLs maps each `lk agent init` language to the template it
 // scaffolds when no explicit template is given.
 var starterTemplateURLs = map[string]string{
-	"python": "https://github.com/livekit-examples/agent-starter-python",
-	"node":   "https://github.com/livekit-examples/agent-starter-node",
+	"python":    "https://github.com/livekit-examples/agent-starter-python",
+	"python-v2": "https://github.com/livekit/agent-starter-2-0",
+	"node":      "https://github.com/livekit-examples/agent-starter-node",
 }
 
 // newAgentsClient returns a cloud agents client for pc. For a session project
@@ -624,8 +625,8 @@ func newAgentsClient(pc *config.ProjectConfig) (*cloudagents.Client, error) {
 func initAgent(ctx context.Context, cmd *cli.Command) error {
 	// TODO: (@rektdeckard) move compatibility flag into template index,
 	// then show template picker containing only compatible templates
+	lang := cmd.String("lang")
 	if !cmd.IsSet("template") && !cmd.IsSet("template-url") {
-		lang := cmd.String("lang")
 		if lang == "" {
 			// Preset so the select opens on Python; non-interactive runs keep it.
 			lang = "python"
@@ -635,6 +636,7 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 				Title("Select the language for your agent project").
 				Options(
 					huh.NewOption("Python", "python"),
+					huh.NewOption("Python (Agents 2.0 preview)", "python-v2"),
 					huh.NewOption("Node.js", "node"),
 				).
 				Value(&lang).
@@ -644,6 +646,34 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 			}
 		}
 		templateURL = starterTemplateURLs[lang]
+	}
+
+	preview := lang == "python-v2"
+	if preview {
+		if !isSessionProject(project) {
+			return errors.New("the Agents 2.0 preview requires a signed-in project. Run lk cloud auth")
+		}
+		if cmd.IsSet("template") {
+			return errors.New("use --template-url to override the Agents 2.0 template")
+		}
+		c, _, _, err := newCloudAPIClient(cmd)
+		if err != nil {
+			return err
+		}
+		caps, err := c.GetAgentCapabilities(ctx, project.ProjectId, "", "dev")
+		if err != nil {
+			return cloudOnlyAPIError(err)
+		}
+		out.Statusf("Agents 2.0 preview · project %s · deployment dev", project.ProjectId)
+		if !util.Deref(caps.CanRunAgents) {
+			return errors.New("your account cannot register workers in this project. Ask a project admin for permission to run agents")
+		}
+		if !util.Deref(caps.ProjectEndpointsEnabled) {
+			out.Status("Endpoint eligibility depends on project access. If endpoint registration fails, ask your admin to enable agent endpoints.")
+		}
+		if !util.Deref(caps.CanCallEndpoints) || !util.Deref(caps.CanReadThreads) || !util.Deref(caps.CanManageDatabases) {
+			out.Warnf("To use text chat and thread storage, ask a project admin for endpoint call, AgentDB read and manage permissions.")
+		}
 	}
 
 	logger.Debugw("Initializing agent project", "working-dir", workingDir)
@@ -658,7 +688,7 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 	if shouldDeploy {
 		cmd.Set("install", "true")
 	}
-	if err := setupTemplateWith(ctx, cmd, func(ctx context.Context, cmd *cli.Command, dir string) error {
+	if err := setupTemplateWith(ctx, cmd, preview, func(ctx context.Context, cmd *cli.Command, dir string) error {
 		// Best-effort, like dependency install: the project is still usable.
 		if err := setupProjectSkills(ctx, cmd, dir); err != nil {
 			out.Warnf("Couldn't install coding agent skills: %v\nRun %s in ./%s to try again.", err, "lk skills install", dir)
@@ -1103,12 +1133,21 @@ func reportDeployment(ctx context.Context, agentID, deployment string) {
 		}
 	}
 
-	summary := "Completed deployment of agent"
+	summary := "Submitted deployment of agent"
 	if agentName != "" {
 		summary += fmt.Sprintf(" %s", util.Accented(agentName))
 	}
 	summary += fmt.Sprintf(" to %s", util.Accented(targetDeployment))
 	out.Status(summary)
+	if a, ok := agentsClient.(*userAuthAgentAPI); ok && agentName != "" {
+		// A build can complete before a worker becomes available.
+		target := agentTarget{name: agentName, deployment: targetDeployment, local: localAgentAPI()}
+		if caps, err := target.resolve(ctx, a.client, a.projectID); err == nil {
+			if endpoint, err := target.route(caps); err == nil {
+				out.Statusf("Endpoint base (availability unverified): %s", endpoint)
+			}
+		}
+	}
 
 	// Links use the same ws URL the deploy ran against; both are "" for
 	// non-cloud projects, in which case nothing is printed.

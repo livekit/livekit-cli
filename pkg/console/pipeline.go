@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Package console implements the audio pipeline for the lk console command.
 // It connects microphone input and speaker output via PortAudio, applies
 // WebRTC audio processing (echo cancellation, noise suppression), and
@@ -17,7 +19,6 @@ package console
 
 import (
 	"context"
-	"encoding/binary"
 	"fmt"
 	"math"
 	"net"
@@ -31,8 +32,6 @@ import (
 )
 
 const (
-	SampleRate      = 48000
-	Channels        = 1
 	FrameDurationMs = 30
 	SamplesPerFrame = SampleRate * FrameDurationMs / 1000 // 1440
 	APMFrameSamples = SampleRate / 100                    // 480 (10ms)
@@ -620,24 +619,4 @@ func (p *AudioPipeline) computeMetrics(samples []int16) {
 	}
 	p.level = db
 	p.mu.Unlock()
-}
-
-func SamplesToBytes(samples []int16) []byte {
-	buf := make([]byte, len(samples)*2)
-	for i, s := range samples {
-		binary.LittleEndian.PutUint16(buf[i*2:], uint16(s))
-	}
-	return buf
-}
-
-func BytesToSamples(data []byte) []int16 {
-	n := len(data) / 2 // truncate odd trailing byte
-	if n == 0 {
-		return nil
-	}
-	samples := make([]int16, n)
-	for i := range samples {
-		samples[i] = int16(binary.LittleEndian.Uint16(data[i*2:]))
-	}
-	return samples
 }

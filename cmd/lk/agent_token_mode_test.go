@@ -184,9 +184,8 @@ func TestDevTokenMode_UnsupportedSDK(t *testing.T) {
 	tm.push() // no agent supports token mode: nothing is sent
 }
 
-// An agent that exits before it reports gets a version check: an SDK that is
-// new enough, or one lk can't compare, ends in the upgrade message, with no
-// fallback to a key.
+// When the worker exits before reporting token support, explain the next
+// step for its SDK version without falling back to a project key.
 func TestDevTokenMode_ExitBeforeReport(t *testing.T) {
 	tm := newTestTokenMode(t, "current")
 	// lk can't tell the installed version: it asks for an upgrade.
@@ -200,14 +199,19 @@ func TestDevTokenMode_ExitBeforeReport(t *testing.T) {
 		assert.True(t, strings.HasPrefix(err.Error(), "upgrade livekit-agents (Python) to "+tokenModeMinPython+" or later"), "%s", err)
 		assert.Contains(t, err.Error(), "exited before it reported")
 	}
-	// The installed SDK supports token mode: the agent failed for another
-	// reason, and lk doesn't ask for an upgrade.
-	for _, version := range []string{tokenModeMinPython, "2.0.0"} {
+	// The first token-capable 1.x version needs no upgrade.
+	tm.version = func() string { return tokenModeMinPython }
+	assert.EqualError(t, tm.exitError(), "the agent exited before it started; see its output above")
+
+	// A 2.x version alone cannot confirm support for worker tokens.
+	for _, version := range []string{"2.0.0b2", "2.0.0"} {
 		tm.version = func() string { return version }
 		err := tm.exitError()
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, errSDKTooOld, "version %q", version)
-		assert.EqualError(t, err, "the agent exited before it started; see its output above")
+		assert.ErrorContains(t, err, "livekit-agents "+version+" exited before confirming worker token support")
+		assert.ErrorContains(t, err, "No API key was used")
+		assert.ErrorContains(t, err, "--use-existing-project-key")
 	}
 	// An installed SDK older than the first token-mode release is too old.
 	tm.version = func() string { return "1.0.0" }

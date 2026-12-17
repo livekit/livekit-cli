@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Copyright 2025 LiveKit, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -73,6 +75,7 @@ conversation one command at a time, use "lk agent debugger" instead.
 	// native filename completion for the entrypoint arg (see startCommand).
 	HideHelpCommand: true,
 	Flags: []cli.Flag{
+		sessionInferenceFlag,
 		&cli.IntFlag{
 			Name:    "port",
 			Aliases: []string{"p"},
@@ -168,9 +171,23 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 	// agent here, so an agent with its own providers needs no LiveKit key:
 	// without one lk warns (how to add one, for LiveKit Inference) and starts
 	// it anyway.
-	credsEnv, err := resolveOptionalCredentials(ctx, cmd, projectDir)
-	if err != nil {
-		return err
+	var credsEnv []string
+	if cmd.Bool("inference-token") {
+		session, err := signedInference(ctx, cmd)
+		if err != nil {
+			return err
+		}
+		var closeBridge func()
+		credsEnv, closeBridge, err = session.start()
+		if err != nil {
+			return err
+		}
+		defer closeBridge()
+	} else {
+		credsEnv, err = resolveOptionalCredentials(ctx, cmd, projectDir)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Show spinner while starting agent

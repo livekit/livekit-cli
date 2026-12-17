@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,7 +35,7 @@ import (
 
 // Token mode for `lk agent dev`.
 //
-// As a signed-in user, `lk agent dev` always runs the agent on a worker token,
+// By default, as a signed-in user, `lk agent dev` runs the agent on a worker token,
 // for every role, and also when an API key exists: lk gets the token from the
 // Public API (ProjectService.CreateToken) as the signed-in user and starts the
 // agent with LIVEKIT_URL and LIVEKIT_TOKEN, and no LIVEKIT_API_KEY or
@@ -173,6 +174,10 @@ func tokenModeSDK(projectType agentfs.ProjectType) (sdk, minVersion string) {
 // token mode: lk falls back to an API key that exists.
 var errSDKTooOld = errors.New("the agent's SDK doesn't support token mode")
 
+func previewTokenError(version, reason string) error {
+	return fmt.Errorf("livekit-agents %s %s. No API key was used. Check the agent output and install a build that supports worker tokens, or pass --use-existing-project-key for an existing key bound to the selected project", version, reason)
+}
+
 // upgradeError asks for an upgrade of sdk to minVersion, when its SDK is too
 // old for token mode and lk found no API key to use instead.
 func upgradeError(sdk, minVersion string) error {
@@ -303,6 +308,9 @@ func (t *devTokenMode) exitError() error {
 	// version is "" when lk can't tell. IsVersionSatisfied accepts "", so
 	// check it first.
 	if version := t.version(); version != "" {
+		if t.projectType.IsPython() && strings.HasPrefix(version, "2.") {
+			return previewTokenError(version, "exited before confirming worker token support")
+		}
 		if ok, err := agentfs.IsVersionSatisfied(version, minVersion); err == nil {
 			if !ok {
 				return errSDKTooOld

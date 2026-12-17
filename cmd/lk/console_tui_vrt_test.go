@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Copyright 2026 LiveKit, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -22,6 +24,8 @@ import (
 
 // A zero-value pipeline is all the view needs: it reads the FFT bands, the mute
 // flag and the playing flag, and each of those is a plain guarded field.
+func renderConsoleFrame(m consoleModel) string { return m.render() }
+
 func consoleFixture(textMode bool) consoleModel {
 	m := newConsoleModel(&console.AudioPipeline{}, func() {}, nil, "MacBook Pro Microphone", "MacBook Pro Speakers", textMode)
 	m.width = 100
