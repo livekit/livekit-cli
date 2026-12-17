@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -1256,16 +1257,40 @@ func sipDispatchRuleRow(item *livekit.SIPDispatchRuleInfo) []string {
 	if trunks == "" {
 		trunks = "<any>"
 	}
-	var agents []string
-	if item.RoomConfig != nil {
-		for _, agent := range item.RoomConfig.Agents {
-			agents = append(agents, agent.AgentName)
-		}
-	}
 	return []string{
 		item.SipDispatchRuleId, item.Name, trunks, typ, room, pin,
-		fmt.Sprintf("%v", item.Attributes), strings.Join(agents, ","),
+		fmt.Sprintf("%v", item.Attributes), strings.Join(sipDispatchRuleAgents(item), ","),
 	}
+}
+
+// sipDispatchRuleAgents lists the agents that a rule dispatches. A rule has
+// either agents in its room config, which all join each call, or an agent
+// split, where each call gets one target. A split target shows its share of
+// the calls, so that the two cases look different.
+func sipDispatchRuleAgents(item *livekit.SIPDispatchRuleInfo) []string {
+	var agents []string
+	for _, agent := range item.GetRoomConfig().GetAgents() {
+		agents = append(agents, agent.AgentName)
+	}
+	targets := item.GetAgentSplit().GetTargets()
+	var total uint64
+	for _, t := range targets {
+		total += uint64(t.GetWeight())
+	}
+	for _, t := range targets {
+		name := t.GetAgent().GetAgentName()
+		// Two targets can be deployments of one agent, so the name alone does not tell them apart.
+		if d := t.GetAgent().GetDeployment(); d != "" {
+			name += " (" + d + ")"
+		}
+		var share float64
+		if total > 0 {
+			share = float64(t.GetWeight()) * 100 / float64(total)
+		}
+		// One decimal at most: 90%, 33.3%.
+		agents = append(agents, fmt.Sprintf("%s %s%%", name, strconv.FormatFloat(math.Round(share*10)/10, 'f', -1, 64)))
+	}
+	return agents
 }
 
 func getSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
