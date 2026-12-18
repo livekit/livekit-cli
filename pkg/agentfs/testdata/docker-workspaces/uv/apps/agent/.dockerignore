@@ -1,0 +1,16 @@
+# Keep package metadata and documentation needed by Python build backends.
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/dist
+**/build
+**/.pytest_cache
+**/.ruff_cache
+**/.env
+**/.env.*
+**/*.log
+**/.DS_Store
+**/livekit.toml
+.git

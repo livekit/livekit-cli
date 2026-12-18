@@ -172,12 +172,18 @@ func TestAgentSDKScripts(t *testing.T) {
 type fakeCloudKey struct{}
 
 func setupScript(env *testscript.Env) error {
+	fixtures, err := filepath.Abs(filepath.Join("..", "..", "pkg", "agentfs", "testdata", "docker-workspaces"))
+	if err != nil {
+		return err
+	}
+	env.Setenv("WORKSPACE_FIXTURES", fixtures)
+
 	home := filepath.Join(env.WorkDir, "home")
 	env.Setenv("HOME", home)
 	env.Setenv("USERPROFILE", home) // the home directory on Windows
 	// lk warns about a config file anyone else can read, and txtar files are
 	// written 0644.
-	err := os.Chmod(filepath.Join(home, ".livekit", "cli-config.yaml"), 0o600)
+	err = os.Chmod(filepath.Join(home, ".livekit", "cli-config.yaml"), 0o600)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -413,6 +419,24 @@ func cmdCaptureNextAgentUpload(ts *testscript.TestScript, neg bool, args []strin
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
+	mux.HandleFunc("POST /source", func(w http.ResponseWriter, r *http.Request) {
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		defer r.MultipartForm.RemoveAll()
+		body, err := io.ReadAll(file)
+		if err == nil {
+			err = os.WriteFile(archive, body, 0o600)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /build", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -433,6 +457,14 @@ func (*scriptDeployService) GetClientSettings(context.Context, *livekit.ClientSe
 
 func (s *scriptDeployService) CreateAgent(context.Context, *livekit.CreateAgentRequest) (*livekit.CreateAgentResponse, error) {
 	return &livekit.CreateAgentResponse{AgentId: "CA_new", PresignedUrl: s.uploadURL}, nil
+}
+
+func (s *scriptDeployService) DeployAgentV2(context.Context, *livekit.DeployAgentV2Request) (*livekit.DeployAgentV2Response, error) {
+	return &livekit.DeployAgentV2Response{Success: true, PresignedReq: &livekit.PresignedPostRequest{Url: s.uploadURL, Values: map[string]string{"key": "source.tar.gz"}}}, nil
+}
+
+func (*scriptDeployService) ListAgents(context.Context, *livekit.ListAgentsRequest) (*livekit.ListAgentsResponse, error) {
+	return &livekit.ListAgentsResponse{Agents: []*livekit.AgentInfo{{AgentId: "CA_new", AgentName: "support"}}}, nil
 }
 
 // cmdMint implements `mint SESSION_TOKEN...`: the fake answers token

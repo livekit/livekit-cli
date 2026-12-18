@@ -1,0 +1,1 @@
+VALUE = "shared workspace value"

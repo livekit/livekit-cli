@@ -1,0 +1,7 @@
+{
+  "name": "@repo/shared",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "files": ["dist"],
+  "scripts": {"build": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true});require('node:fs').copyFileSync('index.js','dist/index.js')\""}
+}
