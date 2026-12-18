@@ -18,6 +18,7 @@
 #
 # Environment:
 #   LK_INSTALL_PATH         where to put lk (default /usr/local/bin)
+#   LK_INSTALL_VERSION      release to install, e.g. 2.18.6 (default: latest)
 #   LK_INSTALL_MAX_ATTEMPTS download attempts (default 5)
 #   LK_INSTALL_RETRY_DELAY  seconds between attempts (default 2)
 
@@ -86,13 +87,17 @@ if [ -L "$INSTALL_PATH/$BIN_NAME" ]; then
   abort "$INSTALL_PATH/$BIN_NAME is a symlink, probably Homebrew's. Run \`brew uninstall livekit-cli\` first, or set LK_INSTALL_PATH to install elsewhere."
 fi
 
-# The latest release's tag, from where /releases/latest redirects. This needs
-# no API token or jq.
-LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' --retry "$MAX_ATTEMPTS" --retry-delay "$RETRY_DELAY" \
-  "https://github.com/livekit/$REPO/releases/latest")
-VERSION="${LATEST_URL##*/v}"
-
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || abort "Invalid version: $VERSION"
+# A pinned version, or else the latest release's tag, from where
+# /releases/latest redirects. This needs no API token or jq.
+if [ -n "${LK_INSTALL_VERSION:-}" ]; then
+  VERSION="${LK_INSTALL_VERSION#v}"
+  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || abort "LK_INSTALL_VERSION must look like 2.18.6, got: $LK_INSTALL_VERSION"
+else
+  LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' --retry "$MAX_ATTEMPTS" --retry-delay "$RETRY_DELAY" \
+    "https://github.com/livekit/$REPO/releases/latest")
+  VERSION="${LATEST_URL##*/v}"
+  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || abort "Invalid version: $VERSION"
+fi
 
 ARCHIVE_NAME="${BIN_NAME}_${VERSION}_linux_${ARCH}.tar.gz"
 ARCHIVE_URL="https://github.com/livekit/$REPO/releases/download/v${VERSION}/${ARCHIVE_NAME}"
@@ -104,7 +109,12 @@ log "Downloading from $ARCHIVE_URL..."
 TEMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
-curl -fsSL --retry "$MAX_ATTEMPTS" --retry-delay "$RETRY_DELAY" "$ARCHIVE_URL" -o "$TEMP_DIR/$ARCHIVE_NAME"
+# A release can be published before its binaries are attached, so name the way
+# out instead of leaving a bare curl 404.
+curl -fsSL --retry "$MAX_ATTEMPTS" --retry-delay "$RETRY_DELAY" "$ARCHIVE_URL" -o "$TEMP_DIR/$ARCHIVE_NAME" || \
+  abort "Could not download $ARCHIVE_NAME from release v$VERSION." \
+        "If that release has no binaries attached yet, pin an earlier one:" \
+        "  curl -sSL https://get.livekit.io/cli | LK_INSTALL_VERSION=<version> bash"
 curl -fsSL --retry "$MAX_ATTEMPTS" --retry-delay "$RETRY_DELAY" "$CHECKSUMS_URL" -o "$TEMP_DIR/checksums.txt"
 
 # Verify the archive against the release's checksums.txt before extracting. The checksums

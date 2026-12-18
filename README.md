@@ -36,6 +36,7 @@ curl -sSL https://get.livekit.io/cli | bash
 ```
 
 The script installs `lk` to `/usr/local/bin`. Set `LK_INSTALL_PATH` to install somewhere else.
+It installs the latest release; set `LK_INSTALL_VERSION` to pin one, e.g. `curl -sSL https://get.livekit.io/cli | LK_INSTALL_VERSION=2.18.6 bash`.
 
 Or download a precompiled binary for the [latest release](https://github.com/livekit/livekit-cli/releases/latest)
 
