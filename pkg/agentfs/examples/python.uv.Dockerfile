@@ -17,6 +17,10 @@ ENV PYTHONUNBUFFERED=1
 # expense of a slightly longer build.
 ENV UV_COMPILE_BYTECODE=1
 
+# Keep model files downloaded below under /app, so the production stage
+# (which only copies /app) doesn't leave them behind in /root/.cache.
+ENV HF_HOME=/app/.cache/huggingface
+
 # --- Build stage ---
 # Install dependencies, build native extensions, and prepare the application
 FROM base AS build
