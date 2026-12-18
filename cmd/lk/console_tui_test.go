@@ -16,9 +16,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	agent "github.com/livekit/protocol/livekit/agent"
@@ -123,4 +125,46 @@ func TestConsoleWaitsForInputResponse(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConsoleExitDetail(t *testing.T) {
+	const hint = "Use an Agents SDK version"
+	for _, tc := range []struct {
+		endpoint, output string
+		hint             bool
+	}{
+		{"chat", "error: unrecognized arguments: --endpoint chat", true},
+		{"chat", "error: unexpected argument '--endpoint' found", true},
+		{"missing", "unknown text endpoint 'missing'. Available endpoints: chat", false},
+		{"chat", "error: unexpected argument '--other' found", false},
+		{"", "error: unexpected argument '--endpoint' found", false},
+	} {
+		detail := consoleExitDetail(&AgentProcess{logLines: []string{tc.output}}, tc.endpoint)
+		require.Contains(t, detail, tc.output)
+		require.Equal(t, tc.hint, strings.Contains(detail, hint), detail)
+	}
+}
+
+func TestConsoleAudioErrorsHaveOneDisplay(t *testing.T) {
+	m := consoleFixture(true)
+	failed, cmd := m.Update(audioInitResultMsg{err: errors.New("device failed")})
+	require.Nil(t, cmd)
+	require.Equal(t, 1, strings.Count(failed.(consoleModel).render(), "device failed"))
+
+	// An SDK error is printed once and never installed as a local device error.
+	failure := "audio switch failed"
+	m.pipeline.Responses = make(chan *agent.SessionResponse)
+	close(m.pipeline.Responses)
+	next, cmd := m.Update(sessionResponseMsg{resp: &agent.SessionResponse{
+		RequestId: "console-io-1", Error: &failure,
+		Response: &agent.SessionResponse_UpdateIo{UpdateIo: &agent.SessionResponse_UpdateIOResponse{}},
+	}})
+	require.NotContains(t, next.(consoleModel).render(), failure)
+	var prints []tea.Msg
+	for _, send := range cmd().(tea.BatchMsg) {
+		if msg := send(); msg != nil {
+			prints = append(prints, msg)
+		}
+	}
+	require.Equal(t, []tea.Msg{tea.Println(redStyle().Render(failure))()}, prints)
 }

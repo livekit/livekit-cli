@@ -121,17 +121,17 @@ func runSessionDaemon() {
 		if waitErr != nil {
 			msg += " (" + waitErr.Error() + ")"
 		}
-		signalReady(ready, msg+"\n"+agentExitDetail(agentProc))
+		signalReady(ready, msg+"\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	case <-agentProc.Failed():
 		// The crash marker arrives mid-traceback; give trailing output a moment.
 		time.Sleep(500 * time.Millisecond)
-		signalReady(ready, "error: the agent job crashed before connecting\n"+agentExitDetail(agentProc))
+		signalReady(ready, "error: the agent job crashed before connecting\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	case <-time.After(agentConnectTimeout):
-		signalReady(ready, "error: timed out waiting for the agent to connect\n"+agentExitDetail(agentProc))
+		signalReady(ready, "error: timed out waiting for the agent to connect\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	}

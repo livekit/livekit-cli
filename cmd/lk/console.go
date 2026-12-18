@@ -221,17 +221,17 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 	case err := <-agentProc.Done():
 		stopSpinner()
 		if err != nil {
-			return fmt.Errorf("the agent exited before connecting: %w\n\n%s", err, agentExitDetail(agentProc))
+			return fmt.Errorf("the agent exited before connecting: %w\n\n%s", err, consoleExitDetail(agentProc, endpoint))
 		}
-		return fmt.Errorf("the agent exited before connecting.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("the agent exited before connecting.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-agentProc.Failed():
 		stopSpinner()
 		// The crash marker arrives mid-traceback; give trailing output a moment.
 		time.Sleep(500 * time.Millisecond)
-		return fmt.Errorf("the agent job crashed before connecting.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("the agent job crashed before connecting.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-time.After(60 * time.Second):
 		stopSpinner()
-		return fmt.Errorf("timed out waiting for the agent to connect.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("timed out waiting for the agent to connect.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-ctx.Done():
 		stopSpinner()
 		return ctx.Err()

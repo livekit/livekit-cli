@@ -840,3 +840,39 @@ func TestDebuggerCommandRouting(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentSessionPartialHistory(t *testing.T) {
+	for _, partial := range []bool{true, false} {
+		fa, sess := newFakeAgent(t)
+		warning := "Earlier history omitted"
+		var events []turnEvent
+		var err error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			events, err = sess.History(t.Context())
+		}()
+		req := fa.nextRequest()
+		resp := &agent.SessionResponse{RequestId: req.RequestId, Error: &warning}
+		if partial {
+			resp.Response = &agent.SessionResponse_GetChatHistory{
+				GetChatHistory: &agent.SessionResponse_GetChatHistoryResponse{Items: []*agent.ChatContext_ChatItem{
+					userItem("hi"), assistantItem("hello"),
+				}},
+			}
+		}
+		fa.respond(resp)
+		<-done
+		if !partial {
+			require.ErrorContains(t, err, warning)
+			require.Empty(t, events)
+			continue
+		}
+		require.NoError(t, err)
+		require.Len(t, events, 3)
+		require.Equal(t, turnEvent{Type: "log", Text: warning}, events[0])
+		require.Contains(t, renderTurnEvent(events[0], renderOptions{}), warning)
+		require.Equal(t, "hi", events[1].Text)
+		require.Equal(t, "hello", events[2].Text)
+	}
+}

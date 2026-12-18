@@ -106,6 +106,17 @@ var consoleCrashSignals = []string{
 	"console mode failed:",
 }
 
+// Older launchers reject the flag before connecting. Keep their diagnostics
+// intact and don't suggest an upgrade for a misspelled endpoint or a crash.
+func consoleExitDetail(ap *AgentProcess, endpoint string) string {
+	detail := agentExitDetail(ap)
+	if endpoint != "" && (strings.Contains(detail, "unexpected argument '--endpoint'") ||
+		strings.Contains(detail, "unrecognized arguments: --endpoint")) {
+		detail += "\n\nUse an Agents SDK version that supports named endpoints, or omit --endpoint."
+	}
+	return detail
+}
+
 var consoleEndpointFlag = &cli.StringFlag{
 	Name:  "endpoint",
 	Usage: "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
