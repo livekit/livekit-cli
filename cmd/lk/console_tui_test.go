@@ -81,3 +81,46 @@ func TestHandleSessionEvent_MetricsFromTextlessReply(t *testing.T) {
 	require.Empty(t, m.handleSessionEvent(ev))
 	require.NotEmpty(t, m.metricsText)
 }
+
+func TestEndpointConsoleStaysInTextMode(t *testing.T) {
+	m := consoleFixture(true)
+	m.endpoint = "chat"
+	for _, key := range []string{"ctrl+t", "esc"} {
+		_, cmd := m.updateTextMode(keyPress(key))
+		require.Nil(t, cmd, "must not open audio devices")
+		require.True(t, m.textMode)
+	}
+	m.showShortcuts = true
+	require.NotContains(t, m.render(), "audio mode")
+	require.Contains(t, m.render(), "exit")
+}
+
+func TestConsoleWaitsForInputResponse(t *testing.T) {
+	failure := "internal error"
+	for _, tt := range []struct {
+		name string
+		resp *agent.SessionResponse
+		done bool
+	}{
+		{"late mode change", &agent.SessionResponse{RequestId: "console-io-1", Response: &agent.SessionResponse_UpdateIo{UpdateIo: &agent.SessionResponse_UpdateIOResponse{}}}, false},
+		{"late mode error", &agent.SessionResponse{RequestId: "console-io-1", Error: &failure}, false},
+		{"stale input", &agent.SessionResponse{RequestId: "console-2", Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, false},
+		{"input error without payload", &agent.SessionResponse{RequestId: "console-3", Error: &failure}, true},
+		{"input reply", &agent.SessionResponse{RequestId: "console-3", Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, true},
+		{"input reply without ID", &agent.SessionResponse{Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := consoleFixture(true)
+			m.pendingInputID = "console-3"
+			m.textInput.Blur()
+			next, _ := m.Update(sessionResponseMsg{resp: tt.resp})
+			got := next.(consoleModel)
+			if tt.done {
+				require.Empty(t, got.pendingInputID)
+				require.True(t, got.textInput.Focused())
+			} else {
+				require.Equal(t, "console-3", got.pendingInputID)
+			}
+		})
+	}
+}

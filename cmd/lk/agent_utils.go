@@ -106,10 +106,34 @@ var consoleCrashSignals = []string{
 	"console mode failed:",
 }
 
+var consoleEndpointFlag = &cli.StringFlag{
+	Name:  "endpoint",
+	Usage: "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
+}
+
+func validateConsoleEndpoint(cmd *cli.Command, projectType agentfs.ProjectType) error {
+	if !cmd.IsSet("endpoint") {
+		return nil
+	}
+	if strings.TrimSpace(cmd.String("endpoint")) == "" {
+		return fmt.Errorf("--endpoint requires a name")
+	}
+	if !projectType.IsPython() {
+		return fmt.Errorf("--endpoint requires a Python Agents 2.0 project")
+	}
+	if cmd.Bool("audio") || cmd.Bool("record") {
+		return fmt.Errorf("--endpoint is text-only and cannot be used with --audio or --record")
+	}
+	return nil
+}
+
 // buildConsoleArgs builds the agent subprocess argv for console mode, shared by
 // `lk agent console` and the `lk agent debugger` daemon.
-func buildConsoleArgs(addr string, record bool) []string {
+func buildConsoleArgs(addr string, record bool, endpoint string) []string {
 	args := []string{"console", "--connect-addr", addr}
+	if endpoint != "" {
+		args = append(args, "--endpoint", endpoint)
+	}
 	if record {
 		args = append(args, "--record")
 	}

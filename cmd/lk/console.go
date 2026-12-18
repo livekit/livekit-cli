@@ -54,6 +54,7 @@ Keys while it runs:
    ?        show shortcuts
    q        quit (ctrl+c in text mode)
 
+Use --endpoint chat to talk to a named Python Agents 2.0 text endpoint.
 Start directly in text mode with --text: STT and TTS are turned off, so only
 your LLM and tools run. Pick audio devices with --input-device and
 --output-device (see --list-devices), and use --record to save the audio and a
@@ -100,6 +101,7 @@ conversation one command at a time, use "lk agent debugger" instead.
 			Aliases: []string{"t"},
 			Usage:   "Start in text mode instead of audio mode.",
 		},
+		consoleEndpointFlag,
 		&cli.BoolFlag{
 			Name:  "record",
 			Usage: "Record audio and a session report to console-recordings/.",
@@ -109,7 +111,8 @@ conversation one command at a time, use "lk agent debugger" instead.
 }
 
 func runConsole(ctx context.Context, cmd *cli.Command) error {
-	textMode := cmd.Bool("text")
+	endpoint := cmd.String("endpoint")
+	textMode := cmd.Bool("text") || cmd.IsSet("endpoint")
 
 	var inputDev, outputDev *portaudio.DeviceInfo
 	if !textMode {
@@ -162,6 +165,9 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if err := validateConsoleEndpoint(cmd, projectType); err != nil {
+		return err
+	}
 	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 
 	// Resolve credentials before the TUI takes the terminal. Console runs the
@@ -180,7 +186,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		Entrypoint:  entrypoint,
 		ProjectType: projectType,
 		RuntimeArgs: forwardedArgs(cmd),
-		CLIArgs:     buildConsoleArgs(actualAddr, cmd.Bool("record")),
+		CLIArgs:     buildConsoleArgs(actualAddr, cmd.Bool("record"), endpoint),
 		FailSignals: consoleCrashSignals,
 		Env:         credsEnv,
 	})
@@ -263,6 +269,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		outputDevName = outputDev.Name
 	}
 	model := newConsoleModel(pipeline, pipelineCancel, agentProc, inputDevName, outputDevName, textMode)
+	model.endpoint = endpoint
 	p := tea.NewProgram(model, tea.WithoutSignalHandler())
 
 	if _, err := p.Run(); err != nil {

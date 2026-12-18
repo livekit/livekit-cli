@@ -49,6 +49,7 @@ const (
 	envSessionPType     = "LK_SESSION_PTYPE"        // agentfs.ProjectType string
 	envSessionReadyFile = "LK_SESSION_READY_FILE"   // path the daemon writes its status to
 	envSessionIdle      = "LK_SESSION_IDLE_TIMEOUT" // stop after this long without commands (0 = never)
+	envSessionEndpoint  = "LK_SESSION_ENDPOINT"     // named A2A endpoint, empty for the voice entrypoint
 	envSessionAudio     = "LK_SESSION_AUDIO"        // set: speak turns instead of sending text
 
 	// The project credentials an audio session speaks the user's turns with.
@@ -110,6 +111,34 @@ func init() {
 	AgentCommands[0].Commands = append(AgentCommands[0].Commands, agentDaemonCommand, &alias)
 }
 
+// Keep the shorthand flags local so commands like "say" never accept --endpoint.
+func debuggerEndpointFlags() []cli.Flag {
+	endpoint, port, idle, audio := *consoleEndpointFlag, *sessionPortFlag, *sessionIdleFlag, *sessionAudioFlag
+	// Resolve LK_SESSION_PORT only when running the shorthand. Otherwise
+	// an inherited port looks like a flag supplied before a subcommand.
+	port.Sources = cli.ValueSourceChain{}
+	json := jsonFlagWithUsage("Print the session status as JSON.")
+	endpoint.Local, port.Local, idle.Local, audio.Local, json.Local = true, true, true, true, true
+	return []cli.Flag{&endpoint, &port, &idle, &audio, json}
+}
+
+// Local flags on the group belong to the --endpoint shorthand. A child
+// command parses its own flags, so accepting them here would drop them.
+func checkDebuggerFlags(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if cmd.IsSet("endpoint") && cmd.Command(cmd.Args().First()) == nil {
+		if port := os.Getenv(envSessionPort); port != "" && !cmd.IsSet("port") {
+			return ctx, cmd.Set("port", port)
+		}
+		return ctx, nil
+	}
+	for _, flag := range cmd.Flags {
+		if flag.IsSet() {
+			return ctx, fmt.Errorf("place --%s after the debugger subcommand or use the --endpoint shorthand", flag.Names()[0])
+		}
+	}
+	return ctx, nil
+}
+
 var agentDaemonCommand = &cli.Command{
 	Name:    "debugger",
 	Aliases: []string{"dbg"},
@@ -149,6 +178,7 @@ The agent is found the same way as for "lk agent console": the project in the
 current directory (or the nearest parent) with its default entrypoint, or the
 file you name explicitly:
 
+   lk agent debugger --endpoint chat        # shorthand for start --endpoint chat
    lk agent debugger start src/my_agent.py
    lk agent debugger start agent.ts -- --env-file=.env   # args after -- go to node/python
 
@@ -159,6 +189,17 @@ output: each turn is a document with "text", "reply", "duration_ms", and an
 Exit codes are non-zero when a turn fails or times out, or no session is
 running. Use --port to run several agents side by side (one session per port).
 "lk agent dbg" is short for "lk agent debugger".`,
+	Flags:  debuggerEndpointFlags(),
+	Before: checkDebuggerFlags,
+	Action: func(ctx context.Context, cmd *cli.Command) error {
+		if !cmd.IsSet("endpoint") {
+			if cmd.Args().Present() {
+				return cli.ShowCommandHelp(ctx, cmd, cmd.Args().First())
+			}
+			return cli.ShowSubcommandHelp(cmd)
+		}
+		return runSessionStart(ctx, cmd)
+	},
 	Commands: []*cli.Command{
 		{
 			Name:      "start",
@@ -180,7 +221,7 @@ help). Without a key, a text session warns and starts anyway; --audio needs one.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
+			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, consoleEndpointFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
 		{
@@ -333,8 +374,11 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	if err := validateConsoleEndpoint(cmd, projectType); err != nil {
+		return err
+	}
 	port := int(cmd.Int("port"))
-	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"))
+	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"), cmd.String("endpoint"))
 	if err != nil {
 		return err
 	}
@@ -355,7 +399,7 @@ func sessionMode(audio bool) string {
 // key is asked for or reported before the daemon and agent start. A text
 // session runs without a LiveKit key when there's none (with a warning); an
 // audio session speaks the user's turns with LiveKit Inference and needs one.
-func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
+func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool, endpoint string) ([]string, error) {
 	resolve := resolveOptionalCredentials
 	if audio {
 		resolve = resolveCredentials
@@ -364,7 +408,7 @@ func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) (
 	if err != nil {
 		return nil, err
 	}
-	var env []string
+	env := []string{envSessionEndpoint + "=" + endpoint}
 	if audio {
 		env = append(env, envSessionAudio+"=1")
 	}
@@ -456,7 +500,9 @@ func startSessionDaemon(port int, projectDir string, projectType agentfs.Project
 	if st != nil && st.Status != nil {
 		s := st.Status
 		summary = fmt.Sprintf("Session started in %s mode. Listening on %s, agent pid %d.", sessionMode(s.Audio), sessionAddr(s.Port), s.Pid)
-		if s.AgentID != "" {
+		if s.Endpoint != "" {
+			summary += fmt.Sprintf(" Endpoint %q.", s.Endpoint)
+		} else if s.AgentID != "" {
 			summary += fmt.Sprintf(" Agent %q", s.AgentID)
 			if len(s.Tools) > 0 {
 				summary += fmt.Sprintf(" with %d tool(s): %s", len(s.Tools), strings.Join(s.Tools, ", "))
@@ -730,6 +776,9 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 	out.Resultf("Session running on %s (pid %d, up %s)\n", sessionAddr(st.Port), st.Pid, (time.Duration(st.UptimeSeconds) * time.Second).String())
 	out.Resultf("%s%s (%s, %s)\n", label("Project:"), st.ProjectDir, agentfs.ProjectType(st.ProjectType).Lang(), st.Entrypoint)
 	out.Resultf("%s%s\n", label("Mode:"), sessionMode(st.Audio))
+	if st.Endpoint != "" {
+		out.Resultf("%s%s\n", label("Endpoint:"), st.Endpoint)
+	}
 	agentLine := st.AgentID
 	if agentLine == "" {
 		agentLine = util.Dimmed("(unknown)")
@@ -898,7 +947,7 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 	}
 	// Before stopping: when no key can be found (one given only by flag to
 	// start, say), the running session stays up.
-	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio)
+	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio, st.Endpoint)
 	if err != nil {
 		return err
 	}

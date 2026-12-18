@@ -19,12 +19,15 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v3"
 
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v3/pkg/console"
 	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 
@@ -749,4 +752,91 @@ func TestAudioSayWaitsForHandoffIntroduction(t *testing.T) {
 	require.Len(t, run.got, 3)
 	require.Equal(t, "handoff", run.got[1].Type)
 	require.Equal(t, "Hi, billing here.", run.got[2].Text)
+}
+
+func TestConsoleEndpointArgs(t *testing.T) {
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234", "--endpoint", "chat"},
+		buildConsoleArgs("localhost:1234", false, "chat"))
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234", "--record"},
+		buildConsoleArgs("localhost:1234", true, ""))
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234"},
+		buildConsoleArgs("localhost:1234", false, ""))
+}
+
+func TestConsoleEndpointValidation(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		project agentfs.ProjectType
+		args    []string
+		wantErr string
+	}{
+		{"voice", agentfs.ProjectTypeNode, []string{"--audio"}, ""},
+		{"text", agentfs.ProjectTypePythonUV, []string{"--endpoint", "chat"}, ""},
+		{"empty", agentfs.ProjectTypePythonPip, []string{"--endpoint="}, "requires a name"},
+		{"unsupported SDK", agentfs.ProjectTypeNode, []string{"--endpoint", "chat"}, "Python"},
+		{"audio", agentfs.ProjectTypePythonPip, []string{"--endpoint", "chat", "--audio"}, "text-only"},
+		{"record", agentfs.ProjectTypePythonUV, []string{"--record", "--endpoint", "chat"}, "text-only"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := &cli.Command{Name: "test", Flags: append(debuggerEndpointFlags(), &cli.BoolFlag{Name: "record"}),
+				Action: func(_ context.Context, cmd *cli.Command) error {
+					return validateConsoleEndpoint(cmd, tt.project)
+				},
+			}
+			err := cmd.Run(context.Background(), append([]string{"test"}, tt.args...))
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestDebuggerCommandRouting(t *testing.T) {
+	t.Setenv(envSessionPort, "51561")
+	for _, tt := range []struct {
+		args     []string
+		wantErr  string
+		wantPort int
+	}{
+		{[]string{"bogus"}, "No help topic for 'bogus'", 0},
+		{[]string{"--port", "51569", "status"}, "--port", 0},
+		{[]string{"--json", "status"}, "--json", 0},
+		{[]string{"--endpoint", "chat", "status"}, "--endpoint", 0},
+		{[]string{"--port", "51569"}, "--port", 0},
+		{[]string{"status"}, "", 51561},
+		{[]string{"status", "--port", "51569"}, "", 51569},
+		{[]string{"--endpoint", "chat"}, "", 51561},
+		{[]string{"--endpoint", "chat", "--port", "51569"}, "", 51569},
+	} {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			// Use the real group parser without starting a daemon or dialing a port.
+			group := *agentDaemonCommand
+			group.Flags = debuggerEndpointFlags()
+			port := *sessionPortFlag
+			gotPort := 0
+			capture := func(_ context.Context, cmd *cli.Command) error {
+				gotPort = int(cmd.Int("port"))
+				return nil
+			}
+			group.Commands = []*cli.Command{{Name: "status", Flags: []cli.Flag{&port}, Action: capture}}
+			if tt.wantPort != 0 && tt.args[0] == "--endpoint" {
+				group.Action = capture
+			}
+			root := &cli.Command{Name: "agent", Commands: []*cli.Command{&group}, ExitErrHandler: func(context.Context, *cli.Command, error) {}}
+			err := root.Run(context.Background(), append([]string{"agent", "debugger"}, tt.args...))
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				if tt.args[0] == "bogus" {
+					var exit cli.ExitCoder
+					require.ErrorAs(t, err, &exit)
+					require.Equal(t, 3, exit.ExitCode())
+				}
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tt.wantPort, gotPort)
+		})
+	}
 }
