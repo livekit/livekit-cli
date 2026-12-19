@@ -23,7 +23,39 @@ func TestTokenCommandTree(t *testing.T) {
 	assert.True(t, commandHasFlag(createCmd, "json"), "'token create' must have --json")
 	assert.True(t, commandHasFlag(createCmd, "token-only"), "'token create' must have --token-only")
 	assert.True(t, commandHasFlag(createCmd, "thread-id"), "'token create' must have --thread-id")
+	for _, name := range []string{"agent-endpoint-grant", "agent-thread-grant", "agent-database-grant"} {
+		assert.True(t, commandHasFlag(createCmd, name), "'token create' must have --%s", name)
+	}
+}
 
+func TestInvalidAgentTokenGrants(t *testing.T) {
+	for _, tc := range []struct {
+		flag, value, want string
+	}{
+		{"agent-endpoint-grant", `{"call":true,"agentNmae":"desk"}`, "unknown field"},
+		{"agent-endpoint-grant", `{"call":true} {}`, "invalid character"},
+		{"agent-endpoint-grant", `{"call":true,"deployment":""}`, "deployment cannot be empty"},
+		{"agent-endpoint-grant", `{"call":true,"agentName":" "}`, "agentName cannot be empty"},
+		{"agent-endpoint-grant", `{"call":true,"agentName":null}`, "agentName cannot be empty"},
+		{"agent-endpoint-grant", `{"agentName":"desk"}`, `"call":true`},
+		{"agent-thread-grant", `null`, "JSON object"},
+		{"agent-thread-grant", `{"scope":"u","write":1}`, "cannot unmarshal"},
+		{"agent-thread-grant", `{"all":true}`, "permission"},
+		{"agent-thread-grant", `{"write":true}`, "scope, threadIds or all"},
+		{"agent-thread-grant", `{"threadIds":["AT_1"," "],"read":true}`, "non-empty threadIds"},
+		{"agent-thread-grant", `{"threadIds":["AT_1"],"list":true}`, "scope or all"},
+		{"agent-thread-grant", `{"threadIds":["AT_1"],"create":true}`, "scope or all"},
+		{"agent-thread-grant", `{"scope":"u","sql":true}`, "threadIds or all"},
+		{"agent-database-grant", `{"databaseIds":["DB_1"]}`, "permission"},
+		{"agent-database-grant", `{"databaseIds":[""],"write":true}`, "non-empty databaseIds"},
+		{"agent-database-grant", `{"list":true,"delete":true}`, "require databaseIds"},
+	} {
+		t.Run(tc.flag+"/"+tc.value, func(t *testing.T) {
+			_, err := cmdOptions(t, []cli.Flag{&cli.StringFlag{Name: tc.flag}}, agentTokenGrants, "--"+tc.flag, tc.value)
+			require.ErrorContains(t, err, "--"+tc.flag)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
 }
 
 func TestTokenOutputFlagsAreMutuallyExclusive(t *testing.T) {

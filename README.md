@@ -500,6 +500,40 @@ The above simulates 5 concurrent rooms, where each room has:
 Once the specified duration is over (or if the load test is manually stopped), the load test statistics will be displayed in the form of a table.
 
 
+## Agent access tokens
+
+`lk token create` accepts three independent [agent grants](https://docs.livekit.io/reference/api/projects/keys/#token-grants).
+Pass each grant as a JSON object, a path to a JSON file, or `-` for stdin. The same flags work
+when signed in and with `--legacy-auth`.
+
+To send the first text message to the `support` agent on deployment `dev`, grant access to
+its HTTP endpoints and permission to create and write a thread in the user's scope.
+
+```shell
+lk token create --identity alice --token-only \
+  --agent-endpoint-grant '{"call":true,"agentName":"support","deployment":"dev"}' \
+  --agent-thread-grant '{"scope":"user:alice","create":true,"write":true}'
+```
+
+For the next turn, use the thread ID returned as `contextId` to restrict access to that conversation.
+
+```shell
+lk token create --identity alice --token-only \
+  --agent-endpoint-grant '{"call":true,"agentName":"support","deployment":"dev"}' \
+  --agent-thread-grant '{"threadIds":["AT_123"],"read":true,"write":true}'
+```
+
+- An **endpoint grant** alone can fetch the agent card. Omitting `agentName` matches every agent
+  in the project. Omitting `deployment` matches every deployment.
+- For **threads**, use `scope` to list or create threads and `threadIds` to target existing threads.
+  Selectors are additive. Setting `"all":true` extends the requested permissions to the whole project.
+- For a **standalone database**, use `--agent-database-grant '{"databaseIds":["DB_123"],"read":true}'`.
+  For a thread's own database, use `--agent-thread-grant '{"threadIds":["AT_123"],"sql":true}'`.
+  Keep database and SQL access on the backend.
+
+To also join a room and dispatch a call, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.
+These dispatch flags don't set or restrict agent grants. The existing `--grant` flag sets video permissions.
+
 ## Agent console
 
 `lk agent console` runs your agent locally and connects it straight to your microphone and speakers, so you can talk to it the way a user would without joining a LiveKit room. It is the interactive, human-facing way to test an agent. The terminal shows the live transcript, tool calls with their results, handoffs, and per-turn latency metrics.
