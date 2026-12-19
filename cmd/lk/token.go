@@ -15,6 +15,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/huh/v2"
@@ -137,6 +139,21 @@ var (
 							Usage: "Additional `VIDEO_GRANT` fields. It'll be merged with other arguments (JSON formatted)",
 						},
 						&cli.StringFlag{
+							Name:     "agent-endpoint-grant",
+							Usage:    "Agent HTTP access as `JSON`, e.g. '{\"call\":true,\"agentName\":\"support\"}'. Omitted agentName or deployment matches all",
+							OnlyOnce: true,
+						},
+						&cli.StringFlag{
+							Name:     "agent-thread-grant",
+							Usage:    "Thread permissions as `JSON`, e.g. '{\"scope\":\"user:42\",\"create\":true,\"write\":true}'",
+							OnlyOnce: true,
+						},
+						&cli.StringFlag{
+							Name:     "agent-database-grant",
+							Usage:    "Standalone database permissions as `JSON`, e.g. '{\"databaseIds\":[\"DB_123\"],\"read\":true}'",
+							OnlyOnce: true,
+						},
+						&cli.StringFlag{
 							Name:  "agent",
 							Usage: "Agent to dispatch to the room (identified by agent_name)",
 						},
@@ -151,7 +168,7 @@ var (
 						},
 						&cli.StringFlag{
 							Name:  "thread-id",
-							Usage: "Agent thread the dispatched call reads and writes",
+							Usage: "Agent thread for the dispatched call. Use --agent-thread-grant for thread permissions",
 						},
 					},
 					MutuallyExclusiveFlags: tokenOutputMutuallyExclusiveFlags,
@@ -160,6 +177,78 @@ var (
 		},
 	}
 )
+
+// agentTokenGrants reads only the requested grants. In particular, dispatching
+// a call to an agent or thread doesn't give the caller access to its data.
+func agentTokenGrants(c *cli.Command) (*auth.ClaimGrants, error) {
+	var grants auth.ClaimGrants
+	for _, flag := range []struct {
+		name string
+		dest any
+	}{
+		{"agent-endpoint-grant", &grants.AgentEndpoint},
+		{"agent-thread-grant", &grants.AgentThread},
+		{"agent-database-grant", &grants.AgentDatabase},
+	} {
+		if !c.IsSet(flag.name) {
+			continue
+		}
+		var fields map[string]any
+		raw, err := ReadJSONFileOrLiteral(c.String(flag.name), &fields)
+		if err != nil {
+			return nil, fmt.Errorf("--%s: %w", flag.name, err)
+		}
+		if fields == nil {
+			return nil, fmt.Errorf("--%s must be a JSON object", flag.name)
+		}
+		// A typo or an empty endpoint filter could turn an intended
+		// restriction into access to every agent or deployment.
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(flag.dest); err != nil {
+			return nil, fmt.Errorf("--%s: %w", flag.name, err)
+		}
+		if flag.name == "agent-endpoint-grant" {
+			for key, value := range fields {
+				if s, ok := value.(string); value == nil || (ok && strings.TrimSpace(s) == "") {
+					return nil, fmt.Errorf("--%s: %s cannot be empty", flag.name, key)
+				}
+			}
+		}
+	}
+	if grants.AgentEndpoint == nil && grants.AgentThread == nil && grants.AgentDatabase == nil {
+		return nil, nil
+	}
+	blankID := func(id string) bool { return strings.TrimSpace(id) == "" }
+	if g := grants.AgentEndpoint; g != nil && !g.Call {
+		return nil, errors.New(`--agent-endpoint-grant requires "call":true`)
+	}
+	if g := grants.AgentThread; g != nil {
+		switch {
+		case !g.Create && !g.List && !g.Read && !g.Write && !g.Delete && !g.SQL:
+			return nil, errors.New("--agent-thread-grant requires at least one permission")
+		case slices.ContainsFunc(g.ThreadIDs, blankID):
+			return nil, errors.New("--agent-thread-grant requires non-empty threadIds")
+		case !g.All && strings.TrimSpace(g.Scope) == "" && len(g.ThreadIDs) == 0:
+			return nil, errors.New("--agent-thread-grant requires scope, threadIds or all")
+		case (g.List || g.Create) && !g.All && strings.TrimSpace(g.Scope) == "":
+			return nil, errors.New("--agent-thread-grant list and create require scope or all")
+		case g.SQL && !g.All && len(g.ThreadIDs) == 0:
+			return nil, errors.New("--agent-thread-grant sql requires threadIds or all")
+		}
+	}
+	if g := grants.AgentDatabase; g != nil {
+		switch {
+		case !g.Create && !g.List && !g.Read && !g.Write && !g.Delete:
+			return nil, errors.New("--agent-database-grant requires at least one permission")
+		case slices.ContainsFunc(g.DatabaseIDs, blankID):
+			return nil, errors.New("--agent-database-grant requires non-empty databaseIds")
+		case (g.Read || g.Write || g.Delete) && len(g.DatabaseIDs) == 0:
+			return nil, errors.New("--agent-database-grant read, write and delete require databaseIds")
+		}
+	}
+	return &grants, nil
+}
 
 func createToken(ctx context.Context, c *cli.Command) error {
 	tokenOnly := c.Bool("token-only")
@@ -171,6 +260,10 @@ func createToken(ctx context.Context, c *cli.Command) error {
 	metadata := c.String("metadata")
 	validFor := c.String("valid-for")
 	roomPreset := c.String("room-configuration")
+	agentGrants, err := agentTokenGrants(c)
+	if err != nil {
+		return err
+	}
 	participantAttributes, err := parseKeyValuePairs(c, "attribute")
 	if err != nil {
 		return fmt.Errorf("failed to parse participant attributes: %w", err)
@@ -202,47 +295,17 @@ func createToken(ctx context.Context, c *cli.Command) error {
 		}
 	}
 
-	room := c.String("room")
-	if room == "" {
-		room = util.ExpandTemplate("room-%t")
-		if !tokenOnly && !jsonOutput {
-			fmt.Fprintf(stderr, "Using generated room name [%s]\n", util.Accented(room))
-		}
-	}
-
 	grant := &auth.VideoGrant{
-		Room: room,
+		RoomCreate:   c.Bool("create"),
+		RoomJoin:     c.Bool("join"),
+		RoomAdmin:    c.Bool("admin"),
+		RoomList:     c.Bool("list"),
+		RoomRecord:   c.Bool("egress"),
+		IngressAdmin: c.Bool("ingress"),
 	}
-	hasPerms := false
-	if c.Bool("create") {
-		grant.RoomCreate = true
-		hasPerms = true
-	}
-	if c.Bool("join") {
-		grant.RoomJoin = true
-		hasPerms = true
-	}
-	if c.Bool("admin") {
-		grant.RoomAdmin = true
-		hasPerms = true
-	}
-	if c.Bool("list") {
-		grant.RoomList = true
-		hasPerms = true
-	}
-	// in the future, this will change to more room specific permissions
-	if c.Bool("egress") {
-		grant.RoomRecord = true
-		hasPerms = true
-	}
-	if c.Bool("ingress") {
-		grant.IngressAdmin = true
-		hasPerms = true
-	}
+	hasVideo := grant.RoomCreate || grant.RoomJoin || grant.RoomAdmin || grant.RoomList ||
+		grant.RoomRecord || grant.IngressAdmin || c.String("grant") != ""
 	inferenceGrant := c.Bool("inference")
-	if inferenceGrant {
-		hasPerms = true
-	}
 	if c.IsSet("allow-source") {
 		sourcesStr := c.StringSlice("allow-source")
 		sources := make([]livekit.TrackSource, 0, len(sourcesStr))
@@ -268,14 +331,33 @@ func createToken(ctx context.Context, c *cli.Command) error {
 		grant.SetCanUpdateOwnMetadata(true)
 	}
 
+	// Even an otherwise empty video grant with a room name requires
+	// room:join at the Public API. Don't add one to an agent-only token.
+	room := c.String("room")
+	if agentGrants != nil && !hasVideo && room == "" && !c.IsSet("allow-source") && !c.Bool("allow-update-metadata") {
+		grant = nil
+	} else if room == "" {
+		room = util.ExpandTemplate("room-%t")
+		if !tokenOnly && !jsonOutput {
+			fmt.Fprintf(stderr, "Using generated room name [%s]\n", util.Accented(room))
+		}
+	}
+	if grant != nil {
+		grant.Room = room
+	}
 	if str := c.String("grant"); str != "" {
 		if err := json.Unmarshal([]byte(str), grant); err != nil {
 			return err
 		}
-		hasPerms = true
 	}
 
-	if !hasPerms {
+	// Dispatch flags left unused can look like restrictions on a grant.
+	dispatch := c.IsSet("agent") || c.IsSet("deployment") || c.IsSet("thread-id")
+	if agentGrants != nil && dispatch && (grant == nil || !grant.RoomJoin || c.String("agent") == "") {
+		return errors.New("agent dispatch requires --join and --agent. Set access restrictions in --agent-endpoint-grant or --agent-thread-grant")
+	}
+
+	if !hasVideo && !inferenceGrant && agentGrants == nil {
 		if SkipPrompts(c) {
 			return errors.New("non-interactive mode: specify permissions via flags (e.g. --create, --join, --admin)")
 		}
@@ -344,6 +426,11 @@ func createToken(ctx context.Context, c *cli.Command) error {
 
 	at := accessToken(project.APIKey, project.APISecret, grant, participant)
 
+	if agentGrants != nil {
+		at.SetAgentEndpointGrant(agentGrants.AgentEndpoint)
+		at.SetAgentThreadGrant(agentGrants.AgentThread)
+		at.SetAgentDatabaseGrant(agentGrants.AgentDatabase)
+	}
 	if inferenceGrant {
 		at.SetInferenceGrant(&auth.InferenceGrant{Perform: true})
 	}
@@ -352,7 +439,7 @@ func createToken(ctx context.Context, c *cli.Command) error {
 	agentDeployment := c.String("deployment")
 	jobMetadata := c.String("job-metadata")
 	threadID := c.String("thread-id")
-	if grant.RoomJoin {
+	if grant != nil && grant.RoomJoin {
 		if agent != "" {
 			at.SetRoomConfig(&livekit.RoomConfiguration{
 				Agents: []*livekit.RoomAgentDispatch{
