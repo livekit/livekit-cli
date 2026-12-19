@@ -54,7 +54,6 @@ Keys while it runs:
    ?        show shortcuts
    q        quit (ctrl+c in text mode)
 
-Use --endpoint chat to talk to a named Python Agents 2.0 text endpoint.
 Start directly in text mode with --text: STT and TTS are turned off, so only
 your LLM and tools run. Pick audio devices with --input-device and
 --output-device (see --list-devices), and use --record to save the audio and a

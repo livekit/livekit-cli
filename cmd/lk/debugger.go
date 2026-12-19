@@ -133,7 +133,7 @@ func checkDebuggerFlags(ctx context.Context, cmd *cli.Command) (context.Context,
 	}
 	for _, flag := range cmd.Flags {
 		if flag.IsSet() {
-			return ctx, fmt.Errorf("place --%s after the debugger subcommand or use the --endpoint shorthand", flag.Names()[0])
+			return ctx, fmt.Errorf("place --%s after the debugger subcommand", flag.Names()[0])
 		}
 	}
 	return ctx, nil
@@ -178,7 +178,6 @@ The agent is found the same way as for "lk agent console": the project in the
 current directory (or the nearest parent) with its default entrypoint, or the
 file you name explicitly:
 
-   lk agent debugger --endpoint chat        # shorthand for start --endpoint chat
    lk agent debugger start src/my_agent.py
    lk agent debugger start agent.ts -- --env-file=.env   # args after -- go to node/python
 

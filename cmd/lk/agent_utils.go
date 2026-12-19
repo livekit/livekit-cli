@@ -118,8 +118,9 @@ func consoleExitDetail(ap *AgentProcess, endpoint string) string {
 }
 
 var consoleEndpointFlag = &cli.StringFlag{
-	Name:  "endpoint",
-	Usage: "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
+	Hidden: true, // Keep available for testing until the SDK ships endpoint support.
+	Name:   "endpoint",
+	Usage:  "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
 }
 
 func validateConsoleEndpoint(cmd *cli.Command, projectType agentfs.ProjectType) error {

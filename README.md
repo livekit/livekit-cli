@@ -521,8 +521,6 @@ Useful options:
 -   `--no-aec` turns off acoustic echo cancellation if you are on headphones and want the raw signal.
 -   `--record` saves the audio and a session report under `console-recordings/`.
 
-With a Python Agents 2.0 SDK that supports named endpoints, `lk agent console --endpoint chat` opens the local `@server.a2a_session(endpoint="chat", ...)` handler. This starts a text-only session with audio switching and recording disabled. Completed tool calls appear with their arguments and results when the handler finishes. Use `ctrl+c` to quit. The `--text` option on its own still sends typed input through the voice entrypoint.
-
 Console needs a terminal. If a program rather than a person is going to hold the conversation, use the agent debugger below.
 
 ## Agent debugger
@@ -545,8 +543,6 @@ lk agent debugger logs --last 40              # the agent process's logs (traceb
 lk agent debugger status                      # active agent, its tools, state, log file
 lk agent debugger stop --chat-history         # closing summary, plus the whole conversation
 ```
-
-To test a local Python Agents 2.0 text handler, start the session with `lk agent debugger --endpoint chat` (also `lk agent debugger start --endpoint chat`). Use the name from `@server.a2a_session`. Each `say` continues the same thread. `restart` keeps the selected endpoint and opens a fresh thread. With a compatible SDK, `say`, `chat-history` and `events` include completed tool calls, arguments, results and tool errors for this session. Calls appear when the handler finishes. Endpoint sessions have no microphone.
 
 `start` takes an optional entrypoint (`lk agent debugger start src/my_agent.py`) when the project doesn't use the default `agent.py`/`main.py` or `main.ts`/`main.js` (at the root or under `src/`); arguments after `--` go to the interpreter.
 
