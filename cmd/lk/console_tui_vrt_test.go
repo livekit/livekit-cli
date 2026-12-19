@@ -57,7 +57,7 @@ func TestVRTConsoleFrames(t *testing.T) {
 		}},
 		{"console_text_waiting", func() consoleModel {
 			m := consoleFixture(true)
-			m.waitingForAgent = true
+			m.pendingInputID = "console-1"
 			return m
 		}},
 		{"console_text_audio_error", func() consoleModel {

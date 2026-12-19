@@ -16,9 +16,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	agent "github.com/livekit/protocol/livekit/agent"
@@ -80,4 +82,89 @@ func TestHandleSessionEvent_MetricsFromTextlessReply(t *testing.T) {
 	}}
 	require.Empty(t, m.handleSessionEvent(ev))
 	require.NotEmpty(t, m.metricsText)
+}
+
+func TestEndpointConsoleStaysInTextMode(t *testing.T) {
+	m := consoleFixture(true)
+	m.endpoint = "chat"
+	for _, key := range []string{"ctrl+t", "esc"} {
+		_, cmd := m.updateTextMode(keyPress(key))
+		require.Nil(t, cmd, "must not open audio devices")
+		require.True(t, m.textMode)
+	}
+	m.showShortcuts = true
+	require.NotContains(t, m.render(), "audio mode")
+	require.Contains(t, m.render(), "exit")
+}
+
+func TestConsoleWaitsForInputResponse(t *testing.T) {
+	failure := "internal error"
+	for _, tt := range []struct {
+		name string
+		resp *agent.SessionResponse
+		done bool
+	}{
+		{"late mode change", &agent.SessionResponse{RequestId: "console-io-1", Response: &agent.SessionResponse_UpdateIo{UpdateIo: &agent.SessionResponse_UpdateIOResponse{}}}, false},
+		{"late mode error", &agent.SessionResponse{RequestId: "console-io-1", Error: &failure}, false},
+		{"stale input", &agent.SessionResponse{RequestId: "console-2", Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, false},
+		{"input error without payload", &agent.SessionResponse{RequestId: "console-3", Error: &failure}, true},
+		{"input reply", &agent.SessionResponse{RequestId: "console-3", Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, true},
+		{"input reply without ID", &agent.SessionResponse{Response: &agent.SessionResponse_RunInput{RunInput: &agent.SessionResponse_RunInputResponse{}}}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := consoleFixture(true)
+			m.pendingInputID = "console-3"
+			m.textInput.Blur()
+			next, _ := m.Update(sessionResponseMsg{resp: tt.resp})
+			got := next.(consoleModel)
+			if tt.done {
+				require.Empty(t, got.pendingInputID)
+				require.True(t, got.textInput.Focused())
+			} else {
+				require.Equal(t, "console-3", got.pendingInputID)
+			}
+		})
+	}
+}
+
+func TestConsoleExitDetail(t *testing.T) {
+	const hint = "Use an Agents SDK version"
+	for _, tc := range []struct {
+		endpoint, output string
+		hint             bool
+	}{
+		{"chat", "error: unrecognized arguments: --endpoint chat", true},
+		{"chat", "error: unexpected argument '--endpoint' found", true},
+		{"missing", "unknown text endpoint 'missing'. Available endpoints: chat", false},
+		{"chat", "error: unexpected argument '--other' found", false},
+		{"", "error: unexpected argument '--endpoint' found", false},
+	} {
+		detail := consoleExitDetail(&AgentProcess{logLines: []string{tc.output}}, tc.endpoint)
+		require.Contains(t, detail, tc.output)
+		require.Equal(t, tc.hint, strings.Contains(detail, hint), detail)
+	}
+}
+
+func TestConsoleAudioErrorsHaveOneDisplay(t *testing.T) {
+	m := consoleFixture(true)
+	failed, cmd := m.Update(audioInitResultMsg{err: errors.New("device failed")})
+	require.Nil(t, cmd)
+	require.Equal(t, 1, strings.Count(failed.(consoleModel).render(), "device failed"))
+
+	// An SDK error is printed once and never installed as a local device error.
+	failure := "audio switch failed"
+	m.pipeline.Responses = make(chan *agent.SessionResponse)
+	close(m.pipeline.Responses)
+	next, cmd := m.Update(sessionResponseMsg{resp: &agent.SessionResponse{
+		RequestId: "console-io-1", Error: &failure,
+		Response: &agent.SessionResponse_UpdateIo{UpdateIo: &agent.SessionResponse_UpdateIOResponse{}},
+	}})
+	require.NotContains(t, next.(consoleModel).render(), failure)
+	var prints []tea.Msg
+	for _, send := range cmd().(tea.BatchMsg) {
+		if msg := send(); msg != nil {
+			prints = append(prints, msg)
+		}
+	}
+	require.Equal(t, []tea.Msg{tea.Println(redStyle().Render(failure))()}, prints)
 }

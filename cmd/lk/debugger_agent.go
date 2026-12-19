@@ -742,10 +742,15 @@ func (s *agentSession) History(ctx context.Context) ([]turnEvent, error) {
 	if err != nil {
 		return nil, err
 	}
+	events := chatItemsToTurnEvents(resp.GetGetChatHistory().GetItems())
 	if msg := resp.GetError(); msg != "" {
-		return nil, fmt.Errorf("agent error: %s", msg)
+		if len(events) == 0 {
+			return nil, fmt.Errorf("agent error: %s", msg)
+		}
+		// The SDK can return recent history alongside a size warning.
+		events = append([]turnEvent{{Type: "log", Text: msg}}, events...)
 	}
-	return chatItemsToTurnEvents(resp.GetGetChatHistory().GetItems()), nil
+	return events, nil
 }
 
 // AgentInfo fetches the current agent's id, instructions, and tool names.

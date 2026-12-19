@@ -1,0 +1,17 @@
+# Named endpoints are available for testing before the SDK release.
+exec lk agent console --help
+stdout '--text'
+! stdout '--endpoint'
+
+exec lk agent debugger --help
+stdout 'chat-history'
+! stdout '--endpoint'
+
+exec lk agent debugger start --help
+stdout '--audio'
+! stdout '--endpoint'
+
+# A misplaced debugger flag shouldn't suggest the hidden shorthand.
+! exec lk agent debugger --port 51569 status
+stderr '--port'
+! stderr '--endpoint'

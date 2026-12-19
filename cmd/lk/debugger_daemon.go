@@ -63,6 +63,7 @@ func runSessionDaemon() {
 
 	dir := os.Getenv(envSessionDir)
 	entry := os.Getenv(envSessionEntry)
+	endpoint := os.Getenv(envSessionEndpoint)
 	idleTimeout, _ := time.ParseDuration(os.Getenv(envSessionIdle))
 	ptype := agentfs.ProjectType(os.Getenv(envSessionPType))
 
@@ -72,7 +73,7 @@ func runSessionDaemon() {
 		Dir:         dir,
 		Entrypoint:  entry,
 		ProjectType: ptype,
-		CLIArgs:     buildConsoleArgs(server.Addr().String(), false),
+		CLIArgs:     buildConsoleArgs(server.Addr().String(), false, endpoint),
 		FailSignals: consoleCrashSignals,
 		Env: agentCredentials{
 			url:       os.Getenv(envSessionURL),
@@ -94,6 +95,7 @@ func runSessionDaemon() {
 		entrypoint:  entry,
 		projectType: ptype,
 		startedAt:   time.Now(),
+		endpoint:    endpoint,
 		audio:       os.Getenv(envSessionAudio) != "",
 		tts: inferenceTTS{
 			livekitURL: os.Getenv(envSessionURL),
@@ -119,17 +121,17 @@ func runSessionDaemon() {
 		if waitErr != nil {
 			msg += " (" + waitErr.Error() + ")"
 		}
-		signalReady(ready, msg+"\n"+agentExitDetail(agentProc))
+		signalReady(ready, msg+"\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	case <-agentProc.Failed():
 		// The crash marker arrives mid-traceback; give trailing output a moment.
 		time.Sleep(500 * time.Millisecond)
-		signalReady(ready, "error: the agent job crashed before connecting\n"+agentExitDetail(agentProc))
+		signalReady(ready, "error: the agent job crashed before connecting\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	case <-time.After(agentConnectTimeout):
-		signalReady(ready, "error: timed out waiting for the agent to connect\n"+agentExitDetail(agentProc))
+		signalReady(ready, "error: timed out waiting for the agent to connect\n"+consoleExitDetail(agentProc, endpoint))
 		agentProc.Kill()
 		os.Exit(1)
 	}
@@ -140,7 +142,9 @@ func runSessionDaemon() {
 		cancel()
 	}
 	// Let an agent that greets first finish, so `start` can show the greeting.
-	d.session.WaitForGreeting(context.Background(), greetingSettle, greetingMaxWait)
+	if endpoint == "" {
+		d.session.WaitForGreeting(context.Background(), greetingSettle, greetingMaxWait)
+	}
 	signalReady(ready, "ready")
 
 	select {
@@ -197,7 +201,8 @@ type sessionDaemon struct {
 	startedAt   time.Time
 	idleTimeout time.Duration
 	lastActive  atomic.Int64 // unix nanos of the last control command
-	audio       bool         // turns are spoken instead of sent as text
+	endpoint    string
+	audio       bool // turns are spoken instead of sent as text
 	tts         inferenceTTS
 
 	sessionMu  sync.Mutex
@@ -580,6 +585,7 @@ type sessionStatus struct {
 	ProjectDir         string    `json:"project_dir"`
 	Entrypoint         string    `json:"entrypoint"`
 	ProjectType        string    `json:"project_type"`
+	Endpoint           string    `json:"endpoint,omitempty"`
 	Audio              bool      `json:"audio"`
 	StartedAt          time.Time `json:"started_at"`
 	UptimeSeconds      int64     `json:"uptime_seconds"`
@@ -603,6 +609,7 @@ func (d *sessionDaemon) collectStatus() *sessionStatus {
 		ProjectDir:         d.projectDir,
 		Entrypoint:         d.entrypoint,
 		ProjectType:        string(d.projectType),
+		Endpoint:           d.endpoint,
 		Audio:              d.audio,
 		StartedAt:          d.startedAt,
 		UptimeSeconds:      int64(time.Since(d.startedAt).Seconds()),
