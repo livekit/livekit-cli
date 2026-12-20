@@ -368,6 +368,10 @@ func createToken(ctx context.Context, c *cli.Command) error {
 	if agentGrants != nil && dispatch && (grant == nil || !grant.RoomJoin || c.String("agent") == "") {
 		return errors.New("agent dispatch requires --join and --agent. Set access restrictions in --agent-endpoint-grant or --agent-thread-grant")
 	}
+	if agentGrants != nil && c.String("open") == string(util.OpenTargetMeet) &&
+		(grant == nil || !grant.RoomJoin || grant.Room == "") {
+		return errors.New("--open meet requires a room join grant. Add --join or omit --open meet")
+	}
 
 	if !hasVideo && !inferenceGrant && agentGrants == nil {
 		if SkipPrompts(c) {

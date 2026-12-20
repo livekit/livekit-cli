@@ -533,6 +533,8 @@ lk token create --identity alice --token-only \
 
 To also join a room and dispatch a call, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.
 These dispatch flags don't set or restrict agent grants. The existing `--grant` flag sets video permissions.
+Use `--join` with `--open meet`. Specifying `--room` alone includes the room name in the video grant
+without giving the token permission to join.
 
 ## Agent console
 
