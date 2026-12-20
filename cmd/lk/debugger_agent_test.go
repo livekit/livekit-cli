@@ -288,11 +288,13 @@ func TestAgentSessionRoutesConcurrentResponses(t *testing.T) {
 	}()
 	sayReq := fa.nextRequest()
 
-	histDone := make(chan []turnEvent, 1)
+	var events []turnEvent
+	var warning string
+	var histErr error
+	histDone := make(chan struct{})
 	go func() {
-		events, err := sess.History(context.Background())
-		require.NoError(t, err)
-		histDone <- events
+		defer close(histDone)
+		events, warning, histErr = sess.History(t.Context())
 	}()
 	histReq := fa.nextRequest()
 	require.NotNil(t, histReq.GetGetChatHistory())
@@ -302,7 +304,9 @@ func TestAgentSessionRoutesConcurrentResponses(t *testing.T) {
 			userItem("hi"), assistantItem("hello"),
 		}},
 	}})
-	events := <-histDone
+	<-histDone
+	require.NoError(t, histErr)
+	require.Empty(t, warning)
 	require.Len(t, events, 2)
 	require.Equal(t, "user", events[0].Role)
 	require.Equal(t, "assistant", events[1].Role)
@@ -798,11 +802,12 @@ func TestAgentSessionPartialHistory(t *testing.T) {
 		fa, sess := newFakeAgent(t)
 		warning := "Earlier history omitted"
 		var events []turnEvent
+		var gotWarning string
 		var err error
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			events, err = sess.History(t.Context())
+			events, gotWarning, err = sess.History(t.Context())
 		}()
 		req := fa.nextRequest()
 		resp := &agent.SessionResponse{RequestId: req.RequestId, Error: &warning}
@@ -818,13 +823,19 @@ func TestAgentSessionPartialHistory(t *testing.T) {
 		if !partial {
 			require.ErrorContains(t, err, warning)
 			require.Empty(t, events)
+			require.Empty(t, gotWarning)
 			continue
 		}
 		require.NoError(t, err)
-		require.Len(t, events, 3)
-		require.Equal(t, turnEvent{Type: "log", Text: warning}, events[0])
-		require.Contains(t, renderTurnEvent(events[0], renderOptions{}), warning)
-		require.Equal(t, "hi", events[1].Text)
-		require.Equal(t, "hello", events[2].Text)
+		require.Equal(t, warning, gotWarning)
+		require.Len(t, events, 2)
+		require.Equal(t, "hi", events[0].Text)
+		require.Equal(t, "hello", events[1].Text)
+
+		stdout, stderr := captureOut(t)
+		printSessionHistory(&controlReply{Events: events, Warning: gotWarning}, renderOptions{})
+		require.Contains(t, stderr.String(), warning)
+		require.NotContains(t, stdout.String(), warning)
+		require.Contains(t, stdout.String(), "hello")
 	}
 }

@@ -461,9 +461,10 @@ func (d *sessionDaemon) handleSay(conn *controlConn, req controlRequest) {
 func (d *sessionDaemon) handleStop(conn *controlConn, req controlRequest) {
 	st := d.collectStatus()
 	var transcript []turnEvent
+	var warning string
 	if req.Transcript {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		transcript, _ = d.session.History(ctx)
+		transcript, warning, _ = d.session.History(ctx)
 		cancel()
 	}
 	if req.Lines != 0 {
@@ -477,18 +478,18 @@ func (d *sessionDaemon) handleStop(conn *controlConn, req controlRequest) {
 	case <-d.exited:
 	case <-time.After(8 * time.Second):
 	}
-	_ = conn.reply(controlReply{Done: true, Status: st, Events: transcript})
+	_ = conn.reply(controlReply{Done: true, Status: st, Events: transcript, Warning: warning})
 }
 
 func (d *sessionDaemon) handleHistory(conn *controlConn) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	events, err := d.session.History(ctx)
+	events, warning, err := d.session.History(ctx)
 	if err != nil {
 		_ = conn.reply(controlReply{Done: true, Error: err.Error()})
 		return
 	}
-	_ = conn.reply(controlReply{Events: events, Done: true})
+	_ = conn.reply(controlReply{Events: events, Warning: warning, Done: true})
 }
 
 // handleEvents replays the recent event ring and then taps the live stream

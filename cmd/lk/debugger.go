@@ -228,7 +228,8 @@ be piped on stdin:
 			Usage:   "Print the conversation so far, as the agent recorded it",
 			Description: `Fetches the agent's own chat history, so it reflects exactly what the LLM has
 seen: user and agent messages, tool calls with results, handoffs, and
-instruction/tool changes. Works while a turn is in progress.`,
+instruction/tool changes. Works while a turn is in progress. If the agent
+returns partial history, --json includes a top-level "warning" field.`,
 			Flags:  []cli.Flag{sessionPortFlag, jsonFlagWithUsage("Print the chat history as one JSON document."), sessionMetricsFlag},
 			Action: runSessionHistory,
 		},
@@ -696,20 +697,30 @@ func runSessionHistory(ctx context.Context, cmd *cli.Command) error {
 		if events == nil {
 			events = []turnEvent{}
 		}
-		return printJSON(map[string]any{"events": events})
+		doc := map[string]any{"events": events}
+		if reply.Warning != "" {
+			doc["warning"] = reply.Warning
+		}
+		return printJSON(doc)
 	}
 	if len(reply.Events) == 0 {
 		out.Status("No conversation yet.")
 		return nil
 	}
-	opts := renderFlags(cmd)
+	printSessionHistory(reply, renderFlags(cmd))
+	return nil
+}
+
+func printSessionHistory(reply *controlReply, opts renderOptions) {
+	if reply.Warning != "" {
+		out.Warnf("%s", reply.Warning)
+	}
 	for _, e := range reply.Events {
 		if line := renderTurnEvent(e, opts); line != "" {
 			out.Result(line)
 		}
 	}
 	out.Result("")
-	return nil
 }
 
 func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
@@ -818,8 +829,9 @@ func runSessionLogs(ctx context.Context, cmd *cli.Command) error {
 // stopJSON is the --json document `stop` prints.
 type stopJSON struct {
 	*sessionStatus
-	Events []turnEvent `json:"events,omitempty"`
-	Logs   []string    `json:"logs,omitempty"`
+	Events  []turnEvent `json:"events,omitempty"`
+	Warning string      `json:"warning,omitempty"`
+	Logs    []string    `json:"logs,omitempty"`
 }
 
 func runSessionStop(ctx context.Context, cmd *cli.Command) error {
@@ -834,17 +846,11 @@ func runSessionStop(ctx context.Context, cmd *cli.Command) error {
 	st := final.Status
 
 	if cmd.Bool("json") {
-		return printJSON(stopJSON{sessionStatus: st, Events: final.Events, Logs: logs})
+		return printJSON(stopJSON{sessionStatus: st, Events: final.Events, Warning: final.Warning, Logs: logs})
 	}
 
 	if cmd.Bool("chat-history") && len(final.Events) > 0 {
-		opts := renderFlags(cmd)
-		for _, e := range final.Events {
-			if line := renderTurnEvent(e, opts); line != "" {
-				out.Result(line)
-			}
-		}
-		out.Result("")
+		printSessionHistory(final, renderFlags(cmd))
 	}
 	if cmd.Bool("logs") {
 		for _, line := range logs {
@@ -1024,9 +1030,10 @@ type controlReply struct {
 	Line       string         `json:"line,omitempty"` // logs: one log line
 	Done       bool           `json:"done,omitempty"`
 	Error      string         `json:"error,omitempty"`
-	Reply      string         `json:"reply,omitempty"`  // say: concatenated assistant text
-	Heard      string         `json:"heard,omitempty"`  // say: what the agent took the user to say
-	Silent     bool           `json:"silent,omitempty"` // say: the agent produced no output
+	Warning    string         `json:"warning,omitempty"` // partial chat history
+	Reply      string         `json:"reply,omitempty"`   // say: concatenated assistant text
+	Heard      string         `json:"heard,omitempty"`   // say: what the agent took the user to say
+	Silent     bool           `json:"silent,omitempty"`  // say: the agent produced no output
 	DurationMs int64          `json:"duration_ms,omitempty"`
 }
 
