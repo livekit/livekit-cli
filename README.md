@@ -503,8 +503,8 @@ Once the specified duration is over (or if the load test is manually stopped), t
 ## Agent access tokens
 
 `lk token create` accepts three independent [agent grants](https://docs.livekit.io/reference/api/projects/keys/#token-grants).
-Pass each grant as a JSON object, a path to a JSON file, or `-` for stdin. The same flags work
-when signed in and with `--legacy-auth`.
+Pass each grant as a JSON object, a path to a JSON file, or `-` for stdin. Only one grant per
+command can read from stdin. The same flags work when signed in and with `--legacy-auth`.
 
 To send the first text message to the `support` agent on deployment `dev`, grant access to
 its HTTP endpoints and permission to create and write a thread in the user's scope.

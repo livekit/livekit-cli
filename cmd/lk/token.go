@@ -45,6 +45,7 @@ const (
 	usageIngress   = "Ability to interact with Ingress services"
 	usageMetadata  = "Ability to update their own name and metadata"
 	usageInference = "Ability to perform inference (AI endpoints)"
+	usageGrantJSON = " as a `JSON` literal, file path or \"-\" for stdin"
 )
 
 var (
@@ -140,17 +141,17 @@ var (
 						},
 						&cli.StringFlag{
 							Name:     "agent-endpoint-grant",
-							Usage:    "Agent HTTP access as `JSON`, e.g. '{\"call\":true,\"agentName\":\"support\"}'. Omitted agentName or deployment matches all",
+							Usage:    "Agent HTTP access" + usageGrantJSON + ", e.g. '{\"call\":true,\"agentName\":\"support\"}'. Omitted agentName or deployment matches all",
 							OnlyOnce: true,
 						},
 						&cli.StringFlag{
 							Name:     "agent-thread-grant",
-							Usage:    "Thread permissions as `JSON`, e.g. '{\"scope\":\"user:42\",\"create\":true,\"write\":true}'",
+							Usage:    "Thread permissions" + usageGrantJSON + ", e.g. '{\"scope\":\"user:42\",\"create\":true,\"write\":true}'",
 							OnlyOnce: true,
 						},
 						&cli.StringFlag{
 							Name:     "agent-database-grant",
-							Usage:    "Standalone database permissions as `JSON`, e.g. '{\"databaseIds\":[\"DB_123\"],\"read\":true}'",
+							Usage:    "Standalone database permissions" + usageGrantJSON + ", e.g. '{\"databaseIds\":[\"DB_123\"],\"read\":true}'",
 							OnlyOnce: true,
 						},
 						&cli.StringFlag{
@@ -182,14 +183,25 @@ var (
 // a call to an agent or thread doesn't give the caller access to its data.
 func agentTokenGrants(c *cli.Command) (*auth.ClaimGrants, error) {
 	var grants auth.ClaimGrants
-	for _, flag := range []struct {
+	flags := []struct {
 		name string
 		dest any
 	}{
 		{"agent-endpoint-grant", &grants.AgentEndpoint},
 		{"agent-thread-grant", &grants.AgentThread},
 		{"agent-database-grant", &grants.AgentDatabase},
-	} {
+	}
+	var stdinFlag string
+	for _, flag := range flags {
+		if c.String(flag.name) != "-" {
+			continue
+		}
+		if stdinFlag != "" {
+			return nil, fmt.Errorf("stdin can only be used once. Use '-' for either --%s or --%s", stdinFlag, flag.name)
+		}
+		stdinFlag = flag.name
+	}
+	for _, flag := range flags {
 		if !c.IsSet(flag.name) {
 			continue
 		}

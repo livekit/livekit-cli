@@ -1,3 +1,6 @@
+exec lk token create --help
+stdout -count=3 '--agent-(endpoint|thread|database)-grant .*literal.*file path.*stdin'
+
 # Malformed grants fail before minting. A misspelled filter must not
 # silently turn a restricted endpoint grant into a project-wide grant.
 mint st_1
@@ -15,6 +18,14 @@ stderr 'dispatch requires --join and --agent'
 stderr 'dispatch requires --join and --agent'
 ! exec lk token create --agent-thread-grant thread.json --agent-thread-grant '{"all":true,"write":true}'
 stderr 'duplicate this flag'
+
+# Detect competing readers before trying to parse anything from stdin.
+! exec lk token create --agent-endpoint-grant - --agent-thread-grant -
+! stdout .
+stderr 'stdin can only be used once.*--agent-endpoint-grant.*--agent-thread-grant'
+! exec lk token create --agent-thread-grant - --agent-database-grant -
+! stdout .
+stderr 'stdin can only be used once.*--agent-thread-grant.*--agent-database-grant'
 requests
 ! stdout .
 
