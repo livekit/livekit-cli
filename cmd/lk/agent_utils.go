@@ -112,7 +112,7 @@ func consoleExitDetail(ap *AgentProcess, endpoint string) string {
 	detail := agentExitDetail(ap)
 	if endpoint != "" && (strings.Contains(detail, "unexpected argument '--endpoint'") ||
 		strings.Contains(detail, "unrecognized arguments: --endpoint")) {
-		detail += "\n\nUse an Agents SDK version that supports named endpoints, or omit --endpoint."
+		detail += "\n\nUpgrade to Agents SDK 2.0.0 or newer, or omit --endpoint."
 	}
 	return detail
 }
@@ -133,8 +133,11 @@ func validateConsoleEndpoint(cmd *cli.Command, projectType agentfs.ProjectType) 
 	if !projectType.IsPython() {
 		return fmt.Errorf("--endpoint requires a Python Agents 2.0 project")
 	}
-	if cmd.Bool("audio") || cmd.Bool("record") {
-		return fmt.Errorf("--endpoint is text-only and cannot be used with --audio or --record")
+	if cmd.Bool("audio") {
+		return fmt.Errorf("--endpoint is text-only and cannot be used with --audio")
+	}
+	if cmd.Bool("record") {
+		return fmt.Errorf("--endpoint is text-only and cannot be used with --record")
 	}
 	return nil
 }

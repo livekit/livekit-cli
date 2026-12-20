@@ -771,10 +771,10 @@ func TestConsoleEndpointValidation(t *testing.T) {
 	}{
 		{"voice", agentfs.ProjectTypeNode, []string{"--audio"}, ""},
 		{"text", agentfs.ProjectTypePythonUV, []string{"--endpoint", "chat"}, ""},
-		{"empty", agentfs.ProjectTypePythonPip, []string{"--endpoint="}, "requires a name"},
-		{"unsupported SDK", agentfs.ProjectTypeNode, []string{"--endpoint", "chat"}, "Python"},
-		{"audio", agentfs.ProjectTypePythonPip, []string{"--endpoint", "chat", "--audio"}, "text-only"},
-		{"record", agentfs.ProjectTypePythonUV, []string{"--record", "--endpoint", "chat"}, "text-only"},
+		{"empty", agentfs.ProjectTypePythonPip, []string{"--endpoint="}, "--endpoint requires a name"},
+		{"unsupported SDK", agentfs.ProjectTypeNode, []string{"--endpoint", "chat"}, "--endpoint requires a Python Agents 2.0 project"},
+		{"audio", agentfs.ProjectTypePythonPip, []string{"--endpoint", "chat", "--audio"}, "--endpoint is text-only and cannot be used with --audio"},
+		{"record", agentfs.ProjectTypePythonUV, []string{"--record", "--endpoint", "chat"}, "--endpoint is text-only and cannot be used with --record"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			endpoint, audio := *consoleEndpointFlag, *sessionAudioFlag
@@ -787,7 +787,7 @@ func TestConsoleEndpointValidation(t *testing.T) {
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 			} else {
-				require.ErrorContains(t, err, tt.wantErr)
+				require.EqualError(t, err, tt.wantErr)
 			}
 		})
 	}

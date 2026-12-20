@@ -268,14 +268,22 @@ func (m consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// An error may carry only the request ID. A late response to an
 		// audio switch must not release a pending text turn.
 		id := msg.resp.GetRequestId()
-		if m.pendingInputID != "" && (id == m.pendingInputID || (id == "" && msg.resp.GetRunInput() != nil)) {
+		matchesInput := m.pendingInputID != "" && (id == m.pendingInputID || (id == "" && msg.resp.GetRunInput() != nil))
+		if matchesInput {
 			m.pendingInputID = ""
 			if m.textMode {
 				m.textInput.Focus()
 			}
 		}
 		if err := msg.resp.GetError(); err != "" {
-			return m, tea.Batch(tea.Println(redStyle().Render(err)), pollResponsesCmd(m.pipeline))
+			var line string
+			if matchesInput || msg.resp.GetRunInput() != nil {
+				line = renderTurnEvent(turnEvent{Type: "error", Text: err}, renderOptions{})
+			} else {
+				// An audio switch failure is separate from the conversation.
+				line = redStyle().Render(err)
+			}
+			return m, tea.Batch(tea.Println(line), pollResponsesCmd(m.pipeline))
 		}
 		return m, pollResponsesCmd(m.pipeline)
 

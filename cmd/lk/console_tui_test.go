@@ -128,7 +128,7 @@ func TestConsoleWaitsForInputResponse(t *testing.T) {
 }
 
 func TestConsoleExitDetail(t *testing.T) {
-	const hint = "Use an Agents SDK version"
+	const hint = "Upgrade to Agents SDK 2.0.0 or newer, or omit --endpoint."
 	for _, tc := range []struct {
 		endpoint, output string
 		hint             bool
@@ -143,6 +143,21 @@ func TestConsoleExitDetail(t *testing.T) {
 		require.Contains(t, detail, tc.output)
 		require.Equal(t, tc.hint, strings.Contains(detail, hint), detail)
 	}
+}
+
+func TestConsoleInputErrorUsesTranscript(t *testing.T) {
+	m := consoleFixture(true)
+	m.pendingInputID = "console-3"
+	m.pipeline.Responses = make(chan *agent.SessionResponse)
+	close(m.pipeline.Responses)
+	failure := "turn failed"
+	next, cmd := m.Update(sessionResponseMsg{resp: &agent.SessionResponse{
+		RequestId: "console-3", Error: &failure,
+	}})
+	require.Empty(t, next.(consoleModel).pendingInputID)
+	line := renderTurnEvent(turnEvent{Type: "error", Text: failure}, renderOptions{})
+	require.Contains(t, line, "✗ agent error: turn failed")
+	require.Equal(t, []tea.Msg{tea.Println(line)()}, consoleResponseMessages(cmd))
 }
 
 func TestConsoleAudioErrorsHaveOneDisplay(t *testing.T) {
@@ -160,11 +175,15 @@ func TestConsoleAudioErrorsHaveOneDisplay(t *testing.T) {
 		Response: &agent.SessionResponse_UpdateIo{UpdateIo: &agent.SessionResponse_UpdateIOResponse{}},
 	}})
 	require.NotContains(t, next.(consoleModel).render(), failure)
+	require.Equal(t, []tea.Msg{tea.Println(redStyle().Render(failure))()}, consoleResponseMessages(cmd))
+}
+
+func consoleResponseMessages(cmd tea.Cmd) []tea.Msg {
 	var prints []tea.Msg
 	for _, send := range cmd().(tea.BatchMsg) {
 		if msg := send(); msg != nil {
 			prints = append(prints, msg)
 		}
 	}
-	require.Equal(t, []tea.Msg{tea.Println(redStyle().Render(failure))()}, prints)
+	return prints
 }
