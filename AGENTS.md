@@ -9,8 +9,8 @@ Working on `lk` needs no access to LiveKit's private repositories.
 ## Build and test
 
 - Build: `make`, which also fetches the PortAudio submodule that a fresh clone lacks; after that, `go build ./cmd/lk` works too. The build uses cgo. `README.md` ("Build from source") and the `Makefile` say what each platform needs.
-- `go test ./...` runs the tests. CI runs it with `-race` and lints with golangci-lint (`.github/workflows/test.yaml`). Some suites skip without extra setup, such as `TestAgentSDKScripts`, which needs `LK_AGENT_SDKS`.
-- **Script tests** (`cmd/lk/testdata/script/*.txtar`) run the real `lk` binary against a fake LiveKit Cloud. The comment at the top of `cmd/lk/script_test.go` explains the fake and its script commands. Run one with `go test ./cmd/lk -run TestScripts/<name>`.
+- `go test ./...` runs the tests. CI runs it with `-race` and lints with golangci-lint (`.github/workflows/test.yaml`). Some suites skip without extra setup, such as `TestAgentSDKScripts`, which needs `LK_AGENT_SDKS`. Stop any local LiveKit server first: `TestCredentialResolution` listens on `localhost:7880` itself and fails when the port is taken.
+- **Script tests** (`cmd/lk/testdata/script/*.txtar`) run the real `lk` binary against a fake LiveKit Cloud. The comment at the top of `cmd/lk/script_test.go` explains the fake and its script commands. Run one with `go test ./cmd/lk -run TestScripts/<name>`. `UPDATE_LK_SCRIPTS=1` rewrites a script's expected output: use it only for an output change you intended, and review the diff it makes. A new Public API route also needs a row in `publicAPIRoutes` in `script_test.go` before the fake answers it.
 - **TUI reference frames** (`cmd/lk/testdata/vrt`): after an intentional UI change, run `make update-vrt` and commit the diff.
 
 ## Authentication and credentials
@@ -31,9 +31,9 @@ Keep two kinds of credentials apart:
 
 Which client a command uses is a separate question from which auth mode it runs in.
 
-- **LiveKit server operations** (rooms, participants, egress, ingress, agent dispatch) use server-sdk-go in both modes. As a signed-in user, the same SDK clients are authorized with tokens that the Public API issues: the token bridge in `cmd/lk/session_auth.go` (`loadProjectForSDK`, `requireProjectForSDK`).
-- **LiveKit Cloud operations** (projects, members, keys, hosted agents, telephony configuration, analytics, evals) call the Public API through `pkg/public` as a signed-in user. Where an operation also has an API-key path, it uses what accepts the key, usually server-sdk-go.
-- The token bridge solves authorization for server operations. It is not a way around a Cloud operation that the Public API lacks: add the operation to the Public API instead. Some signed-in Cloud operations still go through the bridge. Don't copy them: before a change extends the bridge to another Cloud operation, find out what the Public API is missing.
+- **LiveKit server operations** (rooms and their participants, egress, ingress, agent dispatch) use server-sdk-go in both modes. As a signed-in user, the same SDK clients are authorized with tokens that the Public API issues: the token bridge in `cmd/lk/session_auth.go` (`loadProjectForSDK`, `requireProjectForSDK`).
+- **LiveKit Cloud operations** (projects, members, keys, hosted agents, telephony (`lk sip`, `lk number`), analytics, evals) call the Public API through `pkg/public` as a signed-in user. Where an operation also has an API-key path, it uses what accepts the key, usually server-sdk-go.
+- The token bridge solves authorization for server operations. It is not a way around a Cloud operation that the Public API lacks: that operation belongs in the Public API. The Public API is not open source, so raise the missing capability in an issue, or in your pull request when it already explains the need, and a maintainer adds it there. Some signed-in Cloud operations still go through the bridge. Don't copy them: before a change extends the bridge to another Cloud operation, find out what the Public API is missing.
 
 ## Commands
 
@@ -42,8 +42,9 @@ Which client a command uses is a separate question from which auth mode it runs 
 - **Mode-specific flags:** a flag valid in only one mode is declared with `authModeFlags` (`cmd/lk/user_auth.go`), and the command calls its `validate(cmd)`, so the other mode refuses the flag instead of ignoring it.
 - **Output:**
   - Write through the shared `Printer` in `pkg/util/printer.go`. Results go to stdout. Status, warnings and diagnostics go to stderr, and `--quiet` silences status. `--json` output on stdout is the data alone.
-  - Ask a question only when `SkipPrompts` (`cmd/lk/utils.go`) allows it: `--yes` or a stdin that is not a terminal skips it.
-  - Keep existing flags, aliases and output working for scripts. A renamed flag keeps its old name as an alias, as `--user-auth` keeps `--experimental-auth`.
+  - Ask a question only when `SkipPrompts` (`cmd/lk/utils.go`) allows it: `--yes` or a stdin that is not a terminal skips it, and the command goes on with the default.
+  - A change that can't be undone, or that spends money, is the exception: not being asked isn't agreeing. It confirms through `confirmAction`, with `requireYesIfCantAsk` ahead of any work, so a run that can't ask fails unless it has `--yes`. Add its case to `cmd/lk/testdata/script/destructive-needs-yes.txtar`, which also checks that a refused command sends no request.
+  - Keep existing command names, flags, aliases and machine-readable output compatible with scripts. This includes JSON, output intended for piping or redirection, and dedicated flags such as `--token-only`. Human-readable tables and the wording of status messages can evolve; which stream a line goes to does not. A renamed flag keeps its old name as an alias, as `--user-auth` keeps `--experimental-auth`.
   - Don't put credentials in errors, logs or `--verbose` output. When a command prints a URL that grants access, its help says to treat the URL as a secret, as `lk sip call pcap` does.
 - **Tests:** test what the user sees, refusals and failures included, with a script test per auth mode the command supports: `<command>-with-user-auth.txtar`, `<command>-with-api-key.txtar`.
 
@@ -55,14 +56,14 @@ Which client a command uses is a separate question from which auth mode it runs 
 2. A wrapper in `pkg/public/<area>.go` that takes plain Go values. An error status from the API comes back as `*public.APIError`, which helpers such as `public.IsNotFound` test; other failures, such as a network error or a response `lk` can't use, are ordinary errors.
 3. The command in `cmd/lk`, which prints through `pkg/public/render` or `--json`.
 
-The helpers in `cmd/lk/user_auth.go` and `cmd/lk/analytics.go` gate a command to signed-in users and add hints to API errors. Their comments say when to use each one, for example `requireCloudClient`, `actionWithID`, `cloudAPIError` and `readAPIError`. Use the one that the closest existing command uses. Help text describes what the API documents, not what one example response showed.
+The helpers in `cmd/lk/user_auth.go` and `cmd/lk/analytics.go` gate a command to signed-in users and add hints to API errors. Their comments say when to use each one, for example `requireCloudClient`, `actionWithID`, `cloudAPIError` and `readAPIError`. Use the one that the closest existing command uses. A signed-in-only command also carries `Metadata: userAuthOnly`, as its neighbours do. It only marks the command, for readers and tests; the helpers above are what refuse an API key. Help text describes what the API documents, not what one example response showed.
 
 ## Regenerating the Public API client
 
 `pkg/public/gen.go` explains how to regenerate. The rules:
 
 - Commit a regeneration on its own, naming the public-api-server commit it came from, as `gen.go` describes. Merged code names a commit on public-api-server's main.
-- Without access to public-api-server, regenerate from production. That works only once production serves what your change needs. A maintainer confirms which public-api-server commit the spec came from before the pull request merges.
+- Without access to public-api-server, regenerate from production. That works only once production serves what your change needs. Say in the pull request that the client came from production, and don't write a `Generated from` line you can't fill in: a maintainer supplies the public-api-server commit before the pull request merges.
 - When `oapi.gen.go` conflicts in a rebase, regenerate it instead of merging by hand.
 
 ## Commits, pull requests and releases
