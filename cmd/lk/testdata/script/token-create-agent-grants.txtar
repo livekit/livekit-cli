@@ -1,0 +1,142 @@
+exec lk token create --help
+stdout -count=3 '--agent-(endpoint|thread|database)-grant .*literal.*file path.*stdin'
+
+# Invalid input fails before minting. A misspelled filter must not
+# silently turn a restricted endpoint grant into a project-wide grant.
+! exec lk token create --agent-endpoint-grant '{"call":true,"agent":"desk"}'
+! stdout .
+stderr 'unknown field "agent"'
+! exec lk token create --agent-thread-grant '{"read":true}' --join
+! stdout .
+stderr 'requires scope, threadIds or all'
+! exec lk token create --agent desk --agent-endpoint-grant '{"call":true}'
+! stdout .
+stderr 'dispatch requires --join and --agent'
+! exec lk token create --join --thread-id AT_1 --agent-thread-grant thread.json
+! stdout .
+stderr 'dispatch requires --join and --agent'
+! exec lk token create --open console --agent desk --thread-id AT_1 --agent-thread-grant thread.json
+! stdout .
+stderr 'dispatch requires --join and --agent'
+! exec lk token create --agent-thread-grant thread.json --agent-thread-grant '{"all":true,"write":true}'
+stderr 'duplicate this flag'
+
+# Detect competing readers before trying to parse anything from stdin.
+! exec lk token create --agent-endpoint-grant - --agent-thread-grant -
+! stdout .
+stderr 'stdin can only be used once.*--agent-endpoint-grant.*--agent-thread-grant'
+! exec lk token create --agent-thread-grant - --agent-database-grant -
+! stdout .
+stderr 'stdin can only be used once.*--agent-thread-grant.*--agent-database-grant'
+
+# Meet needs a joinable token, even when a room was named explicitly.
+! exec lk token create --open meet --agent-endpoint-grant endpoint.json
+! stdout .
+stderr '--open meet requires a room join grant'
+! exec lk token create --open meet --room demo --agent-thread-grant thread.json
+! stdout .
+stderr '--open meet requires a room join grant'
+! exec lk token create --open meet --join --grant '{"roomJoin":false}' --agent-thread-grant thread.json
+! stdout .
+stderr '--open meet requires a room join grant'
+! exec lk token create --open meet --join --grant '{"room":""}' --agent-thread-grant thread.json
+! stdout .
+stderr '--open meet requires a room join grant'
+requests
+! stdout .
+
+# Start a conversation with an agent, then resume it with just its thread ID.
+# Neither operation needs a room. The fake signs the requested claims and
+# lk checks the returned JWT against them.
+mint st_1
+exec lk token create --identity me --agent-endpoint-grant endpoint.json --agent-thread-grant '{"scope":"user:42","create":true,"write":true}' --valid-for 15m --token-only
+stdout '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\n$'
+! stderr 'generated room|valid for'
+stdin thread.json
+exec lk token create --identity me --agent-endpoint-grant endpoint.json --agent-thread-grant - --json
+stdout '"access_token"'
+stdout '"agentThread"'
+stdout '"room": *""'
+! stdout '"video"|"roomConfig"'
+! stderr 'generated room|valid for'
+
+# An explicit room keeps video.room without granting permission to join.
+exec lk token create --identity me --room demo --agent-thread-grant thread.json --json
+stdout '"room": *"demo"'
+stdout '"video"'
+! stdout '"roomJoin"'
+
+# Existing room grants and dispatch work with and without explicit grants.
+exec lk token create --identity me --join --room demo --agent desk --thread-id AT_1 --grant '{"canPublish":false}'
+! stdout '"agent(Thread|Endpoint|Database)"'
+exec lk token create --identity me --join --room demo --agent desk --deployment dev --thread-id AT_1 --agent-endpoint-grant endpoint.json --agent-thread-grant thread.json --inference
+stdout '"roomConfig"'
+stdout '"agentThread"'
+
+# A standalone database is independent of the agent and its threads.
+exec lk token create --identity me --agent-database-grant '{"databaseIds":["DB_1","DB_2"],"read":true}'
+! stderr 'generated room'
+! stdout '"video"|"agentThread"|"agentEndpoint"'
+
+# With an API key, the CLI signs locally and makes no additional request.
+exec lk --legacy-auth token create --agent-endpoint-grant '{"call":true}' --inference --json
+stdout '"agentEndpoint"'
+stdout '"inference"'
+! stdout '"video"|"agentThread"|"roomConfig"'
+exec lk --legacy-auth token create --agent-thread-grant '{"all":true,"list":true}' --json
+stdout '"all": *true'
+stdout '"list": *true'
+! stdout '"video"|"read"|"write"|"agentEndpoint"'
+exec lk --legacy-auth token create --identity me --agent-endpoint-grant endpoint.json --agent-thread-grant '{"threadIds":["AT_1","AT_2"],"sql":true}' --agent-database-grant '{"create":true,"list":true}' --json
+stdout '"agentEndpoint"'
+stdout '"sql": *true'
+stdout '"agentDatabase"'
+! stdout '"video"|"roomConfig"'
+
+# Console takes the agent and deployment from the URL. Stop at minting
+# so we can check the request without launching a browser.
+respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"message":"permission denied: cannot mint tokens"}'
+! exec lk token create --identity me --open console --agent desk --deployment dev --agent-thread-grant thread.json
+! stdout .
+stderr 'permission denied: cannot mint tokens'
+requests -v
+cmp stdout want-requests
+
+-- endpoint.json --
+{"call":true,"agentName":"desk","deployment":"dev"}
+-- thread.json --
+{"threadIds":["AT_1"],"read":true,"write":true}
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentEndpoint":{"agentName":"desk","call":true,"deployment":"dev"},"agentThread":{"create":true,"scope":"user:42","write":true},"identity":"me","name":"me"},"ttlSeconds":900}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentEndpoint":{"agentName":"desk","call":true,"deployment":"dev"},"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","name":"me"},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","name":"me","video":{"room":"demo"}},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"identity":"me","name":"me","roomConfig":{"agents":[{"agentName":"desk","threadId":"AT_1"}]},"video":{"canPublish":false,"room":"demo","roomJoin":true}},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentEndpoint":{"agentName":"desk","call":true,"deployment":"dev"},"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","inference":{"perform":true},"name":"me","roomConfig":{"agents":[{"agentName":"desk","deployment":"dev","threadId":"AT_1"}]},"video":{"room":"demo","roomJoin":true}},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentDatabase":{"databaseIds":["DB_1","DB_2"],"read":true},"identity":"me","name":"me"},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","name":"me"},"ttlSeconds":300}

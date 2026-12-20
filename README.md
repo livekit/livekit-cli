@@ -500,6 +500,51 @@ The above simulates 5 concurrent rooms, where each room has:
 Once the specified duration is over (or if the load test is manually stopped), the load test statistics will be displayed in the form of a table.
 
 
+## Agent access tokens
+
+`lk token create` accepts three independent [agent grants](https://docs.livekit.io/reference/api/projects/keys/#token-grants).
+Pass each grant as a JSON object, a path to a JSON file, or `-` for stdin. Only one grant per
+command can read from stdin. The same flags work when signed in and with `--legacy-auth`.
+
+To send the first text message to the `support` agent on deployment `dev`, grant access to
+its HTTP endpoints and permission to create and write a thread in the user's scope.
+
+```shell
+lk token create --identity alice --token-only \
+  --agent-endpoint-grant '{"call":true,"agentName":"support","deployment":"dev"}' \
+  --agent-thread-grant '{"scope":"user:alice","create":true,"write":true}'
+```
+
+For the next turn, use the thread ID returned as `contextId` to restrict access to that conversation.
+
+```shell
+lk token create --identity alice --token-only \
+  --agent-endpoint-grant '{"call":true,"agentName":"support","deployment":"dev"}' \
+  --agent-thread-grant '{"threadIds":["AT_123"],"read":true,"write":true}'
+```
+
+- An **endpoint grant** alone can fetch the agent card. Omitting `agentName` matches every agent
+  in the project. Omitting `deployment` matches every deployment.
+- A **thread grant** can use `scope` with `list`, `create`, `read`, `write` (send messages), or `delete`.
+  For example, `--agent-thread-grant '{"scope":"user:alice","read":true}'` lets the caller read
+  threads whose scope is `user:alice`. Set the scope explicitly, even when you pass `--identity`.
+- To limit access to **specific threads**, use `threadIds` without `scope`. If you supply both,
+  a thread matching either selector is included. Setting `"all":true` extends the requested
+  permissions to the whole project.
+- Updating **thread metadata** requires `write`. Running **SQL** requires `sql`. For either operation,
+  specify `threadIds` or `"all":true`. For example, use `--agent-thread-grant '{"threadIds":["AT_123"],"sql":true}'`
+  for a thread's database.
+- For a **standalone database**, use `--agent-database-grant '{"databaseIds":["DB_123"],"read":true}'`.
+  Keep database and SQL access on the backend.
+
+With `--open console`, `--agent support --deployment dev` selects the agent in the browser without
+requiring `--join`. These flags don't restrict the token. Set access limits in the grants themselves.
+
+To join a room and dispatch a call on a thread, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.
+The `--thread-id` flag applies only to room dispatch. The existing `--grant` flag sets video permissions.
+Use `--join` with `--open meet`. Specifying `--room` alone includes the room name in the video grant
+without giving the token permission to join.
+
 ## Agent console
 
 `lk agent console` runs your agent locally and connects it straight to your microphone and speakers, so you can talk to it the way a user would without joining a LiveKit room. It is the interactive, human-facing way to test an agent. The terminal shows the live transcript, tool calls with their results, handoffs, and per-turn latency metrics.
