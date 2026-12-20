@@ -839,3 +839,31 @@ func TestAgentSessionPartialHistory(t *testing.T) {
 		require.Contains(t, stdout.String(), "hello")
 	}
 }
+
+func TestSessionStatusTools(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		endpoint string
+		tools    []string
+		want     string
+	}{
+		{"voice without tools", "", nil, "none"},
+		{"named endpoint without tool metadata", "chat", nil, ""},
+		{"named endpoint with tools", "chat", []string{"lookup", "book"}, "lookup, book"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdout, _ := captureOut(t)
+			printSessionStatus(&sessionStatus{Endpoint: tt.endpoint, Tools: tt.tools})
+			if tt.endpoint != "" {
+				require.Contains(t, stdout.String(), "Endpoint:")
+				require.Contains(t, stdout.String(), tt.endpoint)
+			}
+			if tt.want == "" {
+				require.NotContains(t, stdout.String(), "Tools:")
+			} else {
+				require.Contains(t, stdout.String(), "Tools:")
+				require.Contains(t, stdout.String(), tt.want)
+			}
+		})
+	}
+}

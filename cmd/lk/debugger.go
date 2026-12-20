@@ -743,6 +743,11 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 			*sessionStatus
 		}{true, st})
 	}
+	printSessionStatus(st)
+	return nil
+}
+
+func printSessionStatus(st *sessionStatus) {
 	label := func(s string) string { return util.Dimmed(fmt.Sprintf("  %-14s", s)) }
 	out.Resultf("Session running on %s (pid %d, up %s)\n", sessionAddr(st.Port), st.Pid, (time.Duration(st.UptimeSeconds) * time.Second).String())
 	out.Resultf("%s%s (%s, %s)\n", label("Project:"), st.ProjectDir, agentfs.ProjectType(st.ProjectType).Lang(), st.Entrypoint)
@@ -761,7 +766,8 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 	out.Resultf("%s%s (state: %s)\n", label("Agent:"), agentLine, state)
 	if len(st.Tools) > 0 {
 		out.Resultf("%s%s\n", label("Tools:"), strings.Join(st.Tools, ", "))
-	} else {
+	} else if st.Endpoint == "" {
+		// Named endpoints don't report a tool inventory.
 		out.Resultf("%s%s\n", label("Tools:"), util.Dimmed("none"))
 	}
 	if st.Instructions != "" {
@@ -788,7 +794,6 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 	if st.Error != "" {
 		out.Resultf("%s%s\n", label("Warning:"), st.Error)
 	}
-	return nil
 }
 
 func runSessionLogs(ctx context.Context, cmd *cli.Command) error {
