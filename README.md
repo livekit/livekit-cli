@@ -537,8 +537,11 @@ lk token create --identity alice --token-only \
 - For a **standalone database**, use `--agent-database-grant '{"databaseIds":["DB_123"],"read":true}'`.
   Keep database and SQL access on the backend.
 
-To also join a room and dispatch a call, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.
-These dispatch flags don't set or restrict agent grants. The existing `--grant` flag sets video permissions.
+With `--open console`, `--agent support --deployment dev` selects the agent in the browser without
+requiring `--join`. These flags don't restrict the token. Set access limits in the grants themselves.
+
+To join a room and dispatch a call on a thread, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.
+The `--thread-id` flag applies only to room dispatch. The existing `--grant` flag sets video permissions.
 Use `--join` with `--open meet`. Specifying `--room` alone includes the room name in the video grant
 without giving the token permission to join.
 

@@ -156,11 +156,11 @@ var (
 						},
 						&cli.StringFlag{
 							Name:  "agent",
-							Usage: "Agent to dispatch to the room (identified by agent_name)",
+							Usage: "Agent name for room dispatch or --open console",
 						},
 						&cli.StringFlag{
 							Name:    "deployment",
-							Usage:   "deployment of the agent to dispatch to (leave empty for production)",
+							Usage:   "Agent deployment for room dispatch or --open console (leave empty for production)",
 							Aliases: []string{"d"},
 						},
 						&cli.StringFlag{
@@ -363,14 +363,19 @@ func createToken(ctx context.Context, c *cli.Command) error {
 		}
 	}
 
-	// Dispatch flags left unused can look like restrictions on a grant.
-	dispatch := c.IsSet("agent") || c.IsSet("deployment") || c.IsSet("thread-id")
-	if agentGrants != nil && dispatch && (grant == nil || !grant.RoomJoin || c.String("agent") == "") {
-		return errors.New("agent dispatch requires --join and --agent. Set access restrictions in --agent-endpoint-grant or --agent-thread-grant")
-	}
-	if agentGrants != nil && c.String("open") == string(util.OpenTargetMeet) &&
-		(grant == nil || !grant.RoomJoin || grant.Room == "") {
-		return errors.New("--open meet requires a room join grant. Add --join or omit --open meet")
+	if agentGrants != nil {
+		// Console takes the agent and deployment from the URL. Only room
+		// dispatch uses --thread-id. None of these flags restrict a grant.
+		open := c.String("open")
+		canJoin := grant != nil && grant.RoomJoin && grant.Room != ""
+		target := c.IsSet("agent") || c.IsSet("deployment")
+		needsDispatch := c.IsSet("thread-id") || (target && open != string(util.OpenTargetConsole))
+		if needsDispatch && (!canJoin || c.String("agent") == "") {
+			return errors.New("agent dispatch requires --join and --agent. Set access restrictions in --agent-endpoint-grant or --agent-thread-grant")
+		}
+		if open == string(util.OpenTargetMeet) && !canJoin {
+			return errors.New("--open meet requires a room join grant. Add --join or omit --open meet")
+		}
 	}
 
 	if !hasVideo && !inferenceGrant && agentGrants == nil {

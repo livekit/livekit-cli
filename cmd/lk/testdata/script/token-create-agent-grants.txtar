@@ -15,6 +15,9 @@ stderr 'dispatch requires --join and --agent'
 ! exec lk token create --join --thread-id AT_1 --agent-thread-grant thread.json
 ! stdout .
 stderr 'dispatch requires --join and --agent'
+! exec lk token create --open console --agent desk --thread-id AT_1 --agent-thread-grant thread.json
+! stdout .
+stderr 'dispatch requires --join and --agent'
 ! exec lk token create --agent-thread-grant thread.json --agent-thread-grant '{"all":true,"write":true}'
 stderr 'duplicate this flag'
 
@@ -89,6 +92,13 @@ stdout '"agentEndpoint"'
 stdout '"sql": *true'
 stdout '"agentDatabase"'
 ! stdout '"video"|"roomConfig"'
+
+# Console takes the agent and deployment from the URL. Stop at minting
+# so we can check the request without launching a browser.
+respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"message":"permission denied: cannot mint tokens"}'
+! exec lk token create --identity me --open console --agent desk --deployment dev --agent-thread-grant thread.json
+! stdout .
+stderr 'permission denied: cannot mint tokens'
 requests -v
 cmp stdout want-requests
 
@@ -128,3 +138,5 @@ POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
   {"grants":{"agentEndpoint":{"agentName":"desk","call":true,"deployment":"dev"},"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","inference":{"perform":true},"name":"me","roomConfig":{"agents":[{"agentName":"desk","deployment":"dev","threadId":"AT_1"}]},"video":{"room":"demo","roomJoin":true}},"ttlSeconds":300}
 POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
   {"grants":{"agentDatabase":{"databaseIds":["DB_1","DB_2"],"read":true},"identity":"me","name":"me"},"ttlSeconds":300}
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1
+  {"grants":{"agentThread":{"read":true,"threadIds":["AT_1"],"write":true},"identity":"me","name":"me"},"ttlSeconds":300}
