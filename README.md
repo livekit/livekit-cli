@@ -525,10 +525,16 @@ lk token create --identity alice --token-only \
 
 - An **endpoint grant** alone can fetch the agent card. Omitting `agentName` matches every agent
   in the project. Omitting `deployment` matches every deployment.
-- For **threads**, use `scope` to list or create threads and `threadIds` to target existing threads.
-  Selectors are additive. Setting `"all":true` extends the requested permissions to the whole project.
+- A **thread grant** can use `scope` with `list`, `create`, `read`, `write` (send messages), or `delete`.
+  For example, `--agent-thread-grant '{"scope":"user:alice","read":true}'` lets the caller read
+  threads whose scope is `user:alice`. Set the scope explicitly, even when you pass `--identity`.
+- To limit access to **specific threads**, use `threadIds` without `scope`. If you supply both,
+  a thread matching either selector is included. Setting `"all":true` extends the requested
+  permissions to the whole project.
+- Updating **thread metadata** requires `write`. Running **SQL** requires `sql`. For either operation,
+  specify `threadIds` or `"all":true`. For example, use `--agent-thread-grant '{"threadIds":["AT_123"],"sql":true}'`
+  for a thread's database.
 - For a **standalone database**, use `--agent-database-grant '{"databaseIds":["DB_123"],"read":true}'`.
-  For a thread's own database, use `--agent-thread-grant '{"threadIds":["AT_123"],"sql":true}'`.
   Keep database and SQL access on the backend.
 
 To also join a room and dispatch a call, add `--join --room demo --agent support --deployment dev --thread-id AT_123`.

@@ -58,6 +58,24 @@ func TestInvalidAgentTokenGrants(t *testing.T) {
 	}
 }
 
+func TestScopedAgentThreadGrants(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  auth.AgentThreadGrant
+	}{
+		{`{"scope":"user:42","read":true}`, auth.AgentThreadGrant{Scope: "user:42", Read: true}},
+		{`{"scope":"user:42","write":true}`, auth.AgentThreadGrant{Scope: "user:42", Write: true}},
+		{`{"scope":"user:42","delete":true}`, auth.AgentThreadGrant{Scope: "user:42", Delete: true}},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			flags := []cli.Flag{&cli.StringFlag{Name: "agent-thread-grant"}}
+			grants, err := cmdOptions(t, flags, agentTokenGrants, "--agent-thread-grant", tc.input)
+			require.NoError(t, err)
+			require.Equal(t, &auth.ClaimGrants{AgentThread: &tc.want}, grants)
+		})
+	}
+}
+
 func TestTokenOutputFlagsAreMutuallyExclusive(t *testing.T) {
 	var actionCalled bool
 	app := &cli.Command{
