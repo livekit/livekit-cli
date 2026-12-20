@@ -251,22 +251,6 @@ var authFreeCommands = map[string]bool{
 // without a subcommand, one only prints its help. main fills it in.
 var helpOnlyGroups = map[*cli.Command]bool{}
 
-// skipAuthMigration reports whether the selected command skips the sign-in question.
-func skipAuthMigration(cmd *cli.Command) bool {
-	name := commandName(cmd)
-	top, _, _ := strings.Cut(name, " ")
-	if top == "" || top == cmd.Root().Name || authFreeCommands[top] {
-		return true
-	}
-	leaf := leafCommand(cmd)
-	// The debugger has an action for --endpoint, but otherwise the group
-	// only shows help. "dbg" resolves to "debugger", "daemon" is a hidden copy.
-	if name == "agent debugger" || name == "agent daemon" {
-		return !leaf.IsSet("endpoint")
-	}
-	return helpOnlyGroups[leaf]
-}
-
 // canAskToSignIn reports whether lk can ask a person about signing in: there
 // is a terminal, --yes wasn't passed, and the run isn't CI. A CI job can run
 // on a terminal (docker run -t, script), where a question that nobody answers
@@ -295,7 +279,11 @@ func offerToKeepAPIKeys(ctx context.Context, cmd *cli.Command) error {
 	if d := resolveAuthMode(cmd); !d.userAuth || d.explicit {
 		return nil
 	}
-	if skipAuthMigration(cmd) || !canAskToSignIn(cmd) {
+	top, _, _ := strings.Cut(commandName(cmd), " ")
+	if top == "" || top == cmd.Root().Name || authFreeCommands[top] {
+		return nil
+	}
+	if helpOnlyGroups[leafCommand(cmd)] || !canAskToSignIn(cmd) {
 		return nil
 	}
 	if conf := authConfig(); hasSignedInUser(conf) || !hasSavedKey(conf) {

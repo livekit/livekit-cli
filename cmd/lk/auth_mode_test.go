@@ -16,7 +16,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -170,42 +169,4 @@ func TestDecideAuthMode(t *testing.T) {
 	t.Setenv(legacyAuthEnv, "maybe")
 	_, err := legacyAuthFromEnv()
 	assert.EqualError(t, err, `LIVEKIT_LEGACY_AUTH="maybe": set it to true or false`)
-}
-
-func TestDebuggerAuthMigration(t *testing.T) {
-	for _, tc := range []struct {
-		args []string
-		skip bool
-	}{
-		{[]string{"debugger"}, true},
-		{[]string{"dbg"}, true},
-		{[]string{"daemon"}, true},
-		{[]string{"debugger", "--endpoint", "chat"}, false},
-		{[]string{"dbg", "--endpoint=chat"}, false},
-		{[]string{"daemon", "--endpoint", "chat"}, false},
-		{[]string{"debugger", "start"}, false},
-		{[]string{"debugger", "status"}, false},
-	} {
-		// The root Before runs before the debugger's own hook or action.
-		// Stop there so the test never prompts or launches a daemon.
-		group := *agentDaemonCommand
-		group.Flags = debuggerEndpointFlags()
-		if tc.args[0] == "daemon" {
-			group.Name = "daemon"
-		}
-		group.Commands = []*cli.Command{{Name: "start"}, {Name: "status"}}
-		var skip bool
-		stop := errors.New("stop after startup check")
-		app := &cli.Command{
-			Name: "lk",
-			Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-				skip = skipAuthMigration(cmd)
-				return ctx, stop
-			},
-			Commands: []*cli.Command{{Name: "agent", Commands: []*cli.Command{&group}}},
-		}
-		err := app.Run(t.Context(), append([]string{"lk", "agent"}, tc.args...))
-		require.ErrorIs(t, err, stop, "%v", tc.args)
-		assert.Equal(t, tc.skip, skip, "%v", tc.args)
-	}
 }

@@ -111,34 +111,6 @@ func init() {
 	AgentCommands[0].Commands = append(AgentCommands[0].Commands, agentDaemonCommand, &alias)
 }
 
-// Keep the shorthand flags local so commands like "say" never accept --endpoint.
-func debuggerEndpointFlags() []cli.Flag {
-	endpoint, port, idle, audio := *consoleEndpointFlag, *sessionPortFlag, *sessionIdleFlag, *sessionAudioFlag
-	// Resolve LK_SESSION_PORT only when running the shorthand. Otherwise
-	// an inherited port looks like a flag supplied before a subcommand.
-	port.Sources = cli.ValueSourceChain{}
-	json := jsonFlagWithUsage("Print the session status as JSON.")
-	endpoint.Local, port.Local, idle.Local, audio.Local, json.Local = true, true, true, true, true
-	return []cli.Flag{&endpoint, &port, &idle, &audio, json}
-}
-
-// Local flags on the group belong to the --endpoint shorthand. A child
-// command parses its own flags, so accepting them here would drop them.
-func checkDebuggerFlags(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	if cmd.IsSet("endpoint") && cmd.Command(cmd.Args().First()) == nil {
-		if port := os.Getenv(envSessionPort); port != "" && !cmd.IsSet("port") {
-			return ctx, cmd.Set("port", port)
-		}
-		return ctx, nil
-	}
-	for _, flag := range cmd.Flags {
-		if flag.IsSet() {
-			return ctx, fmt.Errorf("place --%s after the debugger subcommand", flag.Names()[0])
-		}
-	}
-	return ctx, nil
-}
-
 var agentDaemonCommand = &cli.Command{
 	Name:    "debugger",
 	Aliases: []string{"dbg"},
@@ -188,17 +160,6 @@ output: each turn is a document with "text", "reply", "duration_ms", and an
 Exit codes are non-zero when a turn fails or times out, or no session is
 running. Use --port to run several agents side by side (one session per port).
 "lk agent dbg" is short for "lk agent debugger".`,
-	Flags:  debuggerEndpointFlags(),
-	Before: checkDebuggerFlags,
-	Action: func(ctx context.Context, cmd *cli.Command) error {
-		if !cmd.IsSet("endpoint") {
-			if cmd.Args().Present() {
-				return cli.ShowCommandHelp(ctx, cmd, cmd.Args().First())
-			}
-			return cli.ShowSubcommandHelp(cmd)
-		}
-		return runSessionStart(ctx, cmd)
-	},
 	Commands: []*cli.Command{
 		{
 			Name:      "start",

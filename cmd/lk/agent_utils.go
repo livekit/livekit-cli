@@ -118,7 +118,7 @@ func consoleExitDetail(ap *AgentProcess, endpoint string) string {
 }
 
 var consoleEndpointFlag = &cli.StringFlag{
-	Hidden: true, // Keep available for testing until the SDK ships endpoint support.
+	Hidden: true, // Keep hidden until the Agents 2.0 launch.
 	Name:   "endpoint",
 	Usage:  "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
 }
