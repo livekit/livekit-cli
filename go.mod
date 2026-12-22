@@ -24,7 +24,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/joho/godotenv v1.5.1
 	github.com/klauspost/compress v1.20.2
-	github.com/livekit/protocol v1.56.0
+	github.com/livekit/protocol v1.56.1-0.20261222191739-5224b68651cf
 	github.com/livekit/server-sdk-go/v2 v2.20.0
 	github.com/mattn/go-isatty v0.0.22
 	github.com/moby/moby/client v0.4.1

@@ -115,7 +115,7 @@ var simulateCommand = &cli.Command{
 		},
 		&cli.StringFlag{
 			Name:  "persona-model",
-			Usage: "`NAME` of the model that plays the simulated caller. Defaults to general. See https://docs.livekit.io/testing/simulations/#persona-model.",
+			Usage: "`NAME` of the simulated caller model for the whole run. Overrides persona_model in the scenarios file. Otherwise each scenario inherits the file’s persona_model, which defaults to general. See https://docs.livekit.io/testing/simulations/#persona-model.",
 		},
 	},
 }
@@ -527,13 +527,14 @@ func scenarioSessionNotFoundError(project, sessionID string) error {
 // scenarioGroupToYAML renders a ScenarioGroup as a scenarios.yaml document, the
 // inverse of loadScenarioGroup.
 func scenarioGroupToYAML(group *livekit.ScenarioGroup) ([]byte, error) {
-	f := scenariosFile{ID: group.GetId(), Name: group.GetName()}
+	f := scenariosFile{ID: group.GetId(), Name: group.GetName(), PersonaModel: group.GetPersonaModel()}
 	if f.ID == "" {
 		f.ID = utils.NewGuid(utils.ScenarioGroupPrefix)
 	}
 	for _, s := range group.GetScenarios() {
 		ys := yamlScenario{
 			ID:                s.GetId(),
+			PersonaModel:      s.GetPersonaModel(),
 			Label:             s.GetLabel(),
 			Instructions:      s.GetInstructions(),
 			AgentExpectations: s.GetAgentExpectations(),
@@ -557,9 +558,10 @@ func scenarioGroupToYAML(group *livekit.ScenarioGroup) ([]byte, error) {
 // scenariosFile mirrors a scenarios.yaml; `userdata` is a nested mapping here
 // and JSON-encoded into the proto's string field.
 type scenariosFile struct {
-	ID        string         `yaml:"id"`
-	Name      string         `yaml:"name,omitempty"`
-	Scenarios []yamlScenario `yaml:"scenarios"`
+	ID           string         `yaml:"id"`
+	Name         string         `yaml:"name,omitempty"`
+	PersonaModel string         `yaml:"persona_model,omitempty"`
+	Scenarios    []yamlScenario `yaml:"scenarios"`
 }
 
 type yamlScenario struct {
@@ -567,6 +569,7 @@ type yamlScenario struct {
 	Label             string            `yaml:"label"`
 	Instructions      string            `yaml:"instructions"`
 	AgentExpectations string            `yaml:"agent_expectations"`
+	PersonaModel      string            `yaml:"persona_model,omitempty"`
 	Tags              map[string]string `yaml:"tags,omitempty"`
 	Userdata          map[string]any    `yaml:"userdata,omitempty"`
 }
@@ -608,7 +611,7 @@ type simulateConfig struct {
 	// named deployment of agentName to dispatch to; empty is production
 	deployment string
 
-	// the persona's model; empty is the default
+	// --persona-model overrides the file and all of its scenarios
 	personaModel string
 }
 
@@ -644,7 +647,7 @@ func loadScenarioGroup(path string) (*livekit.ScenarioGroup, error) {
 	if f.ID == "" {
 		return nil, fmt.Errorf("scenarios file has no id")
 	}
-	group := &livekit.ScenarioGroup{Id: f.ID, Name: f.Name}
+	group := &livekit.ScenarioGroup{Id: f.ID, Name: f.Name, PersonaModel: f.PersonaModel}
 	seen := map[string]bool{}
 	for _, s := range f.Scenarios {
 		if s.ID == "" {
@@ -664,6 +667,7 @@ func loadScenarioGroup(path string) (*livekit.ScenarioGroup, error) {
 		}
 		group.Scenarios = append(group.Scenarios, &livekit.Scenario{
 			Id:                s.ID,
+			PersonaModel:      s.PersonaModel,
 			Label:             s.Label,
 			Instructions:      s.Instructions,
 			AgentExpectations: s.AgentExpectations,
