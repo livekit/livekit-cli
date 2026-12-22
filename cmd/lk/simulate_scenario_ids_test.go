@@ -198,6 +198,33 @@ func TestScenarioGroupToYAMLFillsIDs(t *testing.T) {
 	require.Equal(t, "fixed", loaded.GetScenarios()[1].GetId())
 }
 
+func TestScenarioPersonaModelsRoundTrip(t *testing.T) {
+	const input = `
+id: g1
+persona_model: usim-v1
+scenarios:
+  - id: s1
+    label: English
+    instructions: Order a coffee
+    agent_expectations: Take the order
+  - id: s2
+    label: French
+    instructions: Order a coffee in French
+    agent_expectations: Take the order in French
+    persona_model: general
+`
+	group, err := loadScenarioGroup(writeScenariosFile(t, input))
+	require.NoError(t, err)
+	require.Equal(t, "usim-v1", group.GetPersonaModel())
+	require.Len(t, group.Scenarios, 2)
+	require.Empty(t, group.Scenarios[0].GetPersonaModel())
+	require.Equal(t, "general", group.Scenarios[1].GetPersonaModel())
+
+	out, err := scenarioGroupToYAML(group)
+	require.NoError(t, err)
+	require.YAMLEq(t, input, string(out))
+}
+
 func TestScenarioGroupToYAMLOmitsEmptyFields(t *testing.T) {
 	out, err := scenarioGroupToYAML(&livekit.ScenarioGroup{
 		Scenarios: []*livekit.Scenario{{Label: "a", Instructions: "x"}},
@@ -206,4 +233,5 @@ func TestScenarioGroupToYAMLOmitsEmptyFields(t *testing.T) {
 	require.NotContains(t, string(out), "name:")
 	require.NotContains(t, string(out), "tags:")
 	require.NotContains(t, string(out), "userdata:")
+	require.NotContains(t, string(out), "persona_model:")
 }

@@ -15,6 +15,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -372,6 +373,7 @@ func (m *simulateModel) copyScenario(jobID string) (string, bool) {
 	group := &livekit.ScenarioGroup{
 		Scenarios: []*livekit.Scenario{{
 			Label:             job.GetLabel(),
+			PersonaModel:      cmp.Or(job.GetPersonaModel(), m.run.GetPersonaModel()),
 			Instructions:      job.GetInstructions(),
 			AgentExpectations: job.GetAgentExpectations(),
 		}},
