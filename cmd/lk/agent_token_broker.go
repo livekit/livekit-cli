@@ -19,12 +19,14 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"time"
 
+	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 	"github.com/livekit/protocol/auth"
 )
@@ -37,8 +39,10 @@ func startDevTokenBroker(cfg *AgentStartConfig, worker *workerToken) (func(), er
 		return nil, err
 	}
 	secret, proof := rand.Text(), rand.Text()
+	// Cache per grant for this run only. Worker registration always fetches a fresh token.
+	source := tokenauth.NewCachingTokenSource(worker.source)
 	server := &http.Server{
-		Handler:        &devTokenBroker{secret: secret, proof: proof, source: worker.source, project: worker.url},
+		Handler:        &devTokenBroker{secret: secret, proof: proof, source: source, project: worker.url},
 		ReadTimeout:    5 * time.Second,
 		WriteTimeout:   15 * time.Second,
 		IdleTimeout:    30 * time.Second,
@@ -135,7 +139,18 @@ func (b *devTokenBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	token, _, err := b.source.Fetch(ctx, grants, tokenauth.DefaultTTL)
 	if err != nil || token == "" {
-		w.WriteHeader(http.StatusBadGateway)
+		status := http.StatusBadGateway
+		var api *public.APIError
+		if errors.As(err, &api) && api.Status >= 400 && api.Status < 500 {
+			status = api.Status
+		}
+		// Keep Cloud diagnostics in the CLI, outside the child protocol.
+		if err != nil {
+			out.Warnf("Couldn't issue an agent dev token: %v", err)
+		} else {
+			out.Warnf("Cloud returned an empty agent dev token")
+		}
+		w.WriteHeader(status)
 		return
 	}
 	w.Header().Set("X-LiveKit-Broker", b.proof)

@@ -16,11 +16,14 @@ package main
 
 import (
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/protocol/auth"
 	"github.com/stretchr/testify/require"
 )
@@ -79,4 +82,43 @@ func TestDevTokenBrokerRefusesInvalidRequestsBeforeMinting(t *testing.T) {
 		require.Empty(t, w.Header().Get("X-LiveKit-Broker"))
 	}
 	require.Equal(t, 1, src.calls)
+}
+
+func TestDevTokenBrokerCachesByGrant(t *testing.T) {
+	src := &fakeTokenSource{now: time.Now, results: []error{nil, nil, nil}}
+	cfg := &AgentStartConfig{}
+	worker := newWorkerToken(src, "project")
+	closeBroker, err := startDevTokenBroker(cfg, worker)
+	require.NoError(t, err)
+	defer closeBroker()
+	parts := strings.Split(strings.TrimPrefix(cfg.Env[0], "LIVEKIT_DEV_TOKEN_BROKER="), ":")
+	fetch := func(id string) string {
+		body := strings.NewReader(`{"project":"project","databaseId":"` + id + `"}`)
+		req, err := http.NewRequestWithContext(t.Context(), "POST", "http://127.0.0.1:"+parts[0]+"/v1/token", body)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+parts[1])
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return string(data)
+	}
+	require.Equal(t, "t1", fetch("DB_one"))
+	require.Equal(t, "t1", fetch("DB_one"))
+	require.Equal(t, "t2", fetch("DB_two"))
+	require.Equal(t, 2, src.calls)
+}
+
+func TestDevTokenBrokerReturnsCloudRefusalWithoutDetails(t *testing.T) {
+	_, stderr := captureOut(t)
+	src := &fakeTokenSource{now: time.Now, results: []error{&public.APIError{Status: 403, Message: "missing permission"}}}
+	b := &devTokenBroker{secret: "secret", project: "project", source: src}
+	req := httptest.NewRequest("POST", "/v1/token", strings.NewReader(`{"project":"project","databaseId":"DB_one"}`))
+	req.Header.Set("Authorization", "Bearer secret")
+	w := httptest.NewRecorder()
+	b.ServeHTTP(w, req)
+	require.Equal(t, 403, w.Code)
+	require.Empty(t, w.Body.String())
+	require.Contains(t, stderr.String(), "missing permission")
 }
