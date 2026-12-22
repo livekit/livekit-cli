@@ -104,7 +104,9 @@ func (r devTokenRequest) grants() *auth.ClaimGrants {
 			if t.All == (t.Scope != "") || len(t.ThreadIDs) != 0 || t.Read || t.Write || t.Delete || t.SQL {
 				return nil
 			}
-		} else if t.All || t.Scope != "" || len(t.ThreadIDs) != 1 || t.ThreadIDs[0] == "" || !(t.Read || t.Write || t.Delete || t.SQL) {
+		} else if t.All || t.Scope != "" || len(t.ThreadIDs) != 1 || t.ThreadIDs[0] == "" {
+			return nil
+		} else if !t.Read && !t.Write && !t.Delete && !t.SQL {
 			return nil
 		}
 		return &auth.ClaimGrants{AgentThread: t}
