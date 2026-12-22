@@ -622,13 +622,15 @@ const (
 
 const numSimulationsIgnoredWarning = "--num-simulations has no effect when --scenarios is provided (it only controls scenario generation); did you mean --concurrency?"
 
-// simulateConfigWarnings flags configurations that silently do nothing, so the
-// user learns before the run burns quota.
-func simulateConfigWarnings(mode simulateMode, numSimulations int32) []string {
+func simulateConfigWarnings(mode simulateMode, numSimulations int32, personaModel string) []string {
+	var warnings []string
 	if mode == modeScenarios && numSimulations > 0 {
-		return []string{numSimulationsIgnoredWarning}
+		warnings = append(warnings, numSimulationsIgnoredWarning)
 	}
-	return nil
+	if personaModel == "usim-v1" {
+		warnings = append(warnings, "usim-v1 only supports English. Scenarios where the caller or agent speaks another language will use general.")
+	}
+	return warnings
 }
 
 func loadScenarioGroup(path string) (*livekit.ScenarioGroup, error) {
@@ -856,6 +858,7 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 
 	simClient := newSimulationClient(pc)
 
+	personaModel := cmd.String("persona-model")
 	simCfg := &simulateConfig{
 		ctx:            ctx,
 		client:         simClient,
@@ -868,7 +871,7 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		simulationMode: simulationMode,
 		agentName:      agentName,
 		deployment:     deployment,
-		personaModel:   cmd.String("persona-model"),
+		personaModel:   personaModel,
 		projectDir:     projectDir,
 		projectType:    projectType,
 		entrypoint:     entrypoint,
@@ -876,7 +879,7 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		scenariosPath:  scenariosPath,
 		liveAgent:      liveAgent,
 		agentCreds:     agentCreds,
-		warnings:       simulateConfigWarnings(mode, numSimulations),
+		warnings:       simulateConfigWarnings(mode, numSimulations, personaModel),
 	}
 	if generatedForLiveAgent {
 		simCfg.warnings = append(simCfg.warnings, fmt.Sprintf(

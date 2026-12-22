@@ -22,6 +22,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSimulateConfigWarnings(t *testing.T) {
+	const fallback = "usim-v1 only supports English. Scenarios where the caller or agent speaks another language will use general."
+	for _, tc := range []struct {
+		mode simulateMode
+		n    int32
+		want []string
+	}{
+		{modeGenerateFromSource, 0, nil},
+		{modeGenerateFromSource, 2, nil},
+		{modeScenarios, 0, nil},
+		{modeScenarios, 2, []string{numSimulationsIgnoredWarning}},
+	} {
+		for _, model := range []string{"", "general"} {
+			require.Equal(t, tc.want, simulateConfigWarnings(tc.mode, tc.n, model))
+		}
+		require.Equal(t, append(tc.want, fallback), simulateConfigWarnings(tc.mode, tc.n, "usim-v1"))
+	}
+}
+
 func TestSimLogQuotaExceeded_NoteAndClosingLine(t *testing.T) {
 	var buf bytes.Buffer
 	l := newSimLog(&buf, &buf)
