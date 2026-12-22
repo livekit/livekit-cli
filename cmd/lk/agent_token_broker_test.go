@@ -34,6 +34,7 @@ func TestDevTokenBroker(t *testing.T) {
 		name, request string
 		want          *auth.ClaimGrants
 	}{
+		{"unnamed", `"delegate":{"agent":"dentist","deployment":"_","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: &auth.AgentEndpointGrant{Call: true, AgentName: "dentist"}}},
 		{"card", `"delegate":{"agent":"dentist","deployment":"dev-1","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint}},
 		{"new thread", `"delegate":{"agent":"dentist","deployment":"dev-1","scope":"dev-session"}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint, AgentThread: &auth.AgentThreadGrant{Scope: "dev-session", Create: true, Read: true, Write: true}}},
 		{"shared thread", `"delegate":{"agent":"dentist","deployment":"dev-1","threadId":"AT_one"}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint, AgentThread: &auth.AgentThreadGrant{ThreadIDs: []string{"AT_one"}, Read: true, Write: true}}},

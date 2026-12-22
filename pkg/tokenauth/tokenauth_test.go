@@ -302,3 +302,39 @@ func TestTransport(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type stalledMint struct{ started, release chan struct{} }
+
+func (s stalledMint) Fetch(ctx context.Context, g *auth.ClaimGrants, ttl time.Duration) (string, time.Time, error) {
+	if g.Identity == "slow" {
+		close(s.started)
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return "", time.Time{}, ctx.Err()
+		}
+	}
+	return g.Identity, time.Now().Add(ttl), nil
+}
+
+func TestCacheIsolatesMintsAndDropsExpiredGrants(t *testing.T) {
+	mint := stalledMint{make(chan struct{}), make(chan struct{})}
+	src := NewCachingTokenSource(mint)
+	slow := &auth.ClaimGrants{Identity: "slow"}
+	done := make(chan struct{})
+	go func() { defer close(done); _, _, _ = src.Fetch(t.Context(), slow, time.Minute) }()
+	<-mint.started
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _, err := src.Fetch(ctx, slow, time.Minute)
+	require.ErrorIs(t, err, context.Canceled)
+	token, _, err := src.Fetch(t.Context(), &auth.ClaimGrants{Identity: "fast"}, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, "fast", token)
+	close(mint.release)
+	<-done
+	src.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	_, _, err = src.Fetch(t.Context(), &auth.ClaimGrants{Identity: "new"}, time.Hour)
+	require.NoError(t, err)
+	require.Len(t, src.cache, 1)
+}

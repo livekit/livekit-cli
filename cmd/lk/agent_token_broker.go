@@ -79,9 +79,15 @@ func (r devTokenRequest) grants() *auth.ClaimGrants {
 		if r.Thread != nil || r.DatabaseID != "" || d.Agent == "" || d.Deployment == "" {
 			return nil
 		}
+		// The gateway maps _ to the unnamed deployment. An empty deployment
+		// grant covers every deployment of this named agent.
+		deployment := d.Deployment
+		if deployment == "_" {
+			deployment = ""
+		}
 		grants := &auth.ClaimGrants{
 			Identity:      "delegate",
-			AgentEndpoint: &auth.AgentEndpointGrant{Call: true, AgentName: d.Agent, Deployment: d.Deployment},
+			AgentEndpoint: &auth.AgentEndpointGrant{Call: true, AgentName: d.Agent, Deployment: deployment},
 		}
 		if d.Card && d.Scope == "" && d.ThreadID == "" {
 			return grants
