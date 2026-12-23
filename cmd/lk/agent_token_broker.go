@@ -62,11 +62,10 @@ type devTokenBroker struct {
 
 // Accept only the operations the SDK needs, never arbitrary JWT claims.
 type devTokenRequest struct {
-	Inference  bool                   `json:"inference"`
-	Project    string                 `json:"project"`
-	Thread     *auth.AgentThreadGrant `json:"thread"`
-	DatabaseID string                 `json:"databaseId"`
-	Delegate   *struct {
+	Inference bool                   `json:"inference"`
+	Project   string                 `json:"project"`
+	Thread    *auth.AgentThreadGrant `json:"thread"`
+	Delegate  *struct {
 		Agent      string `json:"agent"`
 		Card       bool   `json:"card"`
 		Deployment string `json:"deployment"`
@@ -77,13 +76,13 @@ type devTokenRequest struct {
 
 func (r devTokenRequest) grants() *auth.ClaimGrants {
 	if r.Inference {
-		if r.Thread != nil || r.DatabaseID != "" || r.Delegate != nil {
+		if r.Thread != nil || r.Delegate != nil {
 			return nil
 		}
 		return &auth.ClaimGrants{Identity: "agent", Inference: &auth.InferenceGrant{Perform: true}}
 	}
 	if d := r.Delegate; d != nil {
-		if r.Thread != nil || r.DatabaseID != "" || d.Agent == "" || d.Deployment == "" {
+		if r.Thread != nil || d.Agent == "" || d.Deployment == "" {
 			return nil
 		}
 		// The gateway maps _ to the unnamed deployment. An empty deployment
@@ -112,23 +111,22 @@ func (r devTokenRequest) grants() *auth.ClaimGrants {
 		grants.AgentThread = thread
 		return grants
 	}
-	if r.DatabaseID != "" && r.Thread == nil {
-		return &auth.ClaimGrants{AgentDatabase: &auth.AgentDatabaseGrant{DatabaseIDs: []string{r.DatabaseID}, Read: true, Write: true}}
+	t := r.Thread
+	if t == nil || t.All || t.List || t.Delete {
+		return nil
 	}
-	if t := r.Thread; t != nil && r.DatabaseID == "" {
-		// Scope and all are only needed for creation and listing. Data operations name one thread.
-		if t.Create || t.List {
-			if t.All == (t.Scope != "") || len(t.ThreadIDs) != 0 || t.Read || t.Write || t.Delete || t.SQL {
-				return nil
-			}
-		} else if t.All || t.Scope != "" || len(t.ThreadIDs) != 1 || t.ThreadIDs[0] == "" {
-			return nil
-		} else if !t.Read && !t.Write && !t.Delete && !t.SQL {
+	if t.Create {
+		if t.Scope == "" || len(t.ThreadIDs) != 0 || t.Read || t.Write || t.SQL {
 			return nil
 		}
-		return &auth.ClaimGrants{AgentThread: t}
+		return &auth.ClaimGrants{AgentThread: &auth.AgentThreadGrant{Scope: t.Scope, Create: true}}
 	}
-	return nil
+	if t.Scope != "" || len(t.ThreadIDs) != 1 || t.ThreadIDs[0] == "" || !(t.Read || t.Write || t.SQL) {
+		return nil
+	}
+	return &auth.ClaimGrants{AgentThread: &auth.AgentThreadGrant{
+		ThreadIDs: t.ThreadIDs, Read: t.Read, Write: t.Write, SQL: t.SQL,
+	}}
 }
 
 func (b *devTokenBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
