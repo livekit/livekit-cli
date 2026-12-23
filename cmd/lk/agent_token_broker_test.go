@@ -34,7 +34,6 @@ func TestDevTokenBroker(t *testing.T) {
 		name, request string
 		want          *auth.ClaimGrants
 	}{
-		{"inference", `"inference":true`, &auth.ClaimGrants{Identity: "agent", Inference: &auth.InferenceGrant{Perform: true}}},
 		{"unnamed", `"delegate":{"agent":"dentist","deployment":"_","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: &auth.AgentEndpointGrant{Call: true, AgentName: "dentist"}}},
 		{"card", `"delegate":{"agent":"dentist","deployment":"dev-1","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint}},
 		{"new thread", `"delegate":{"agent":"dentist","deployment":"dev-1","scope":"dev-session"}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint, AgentThread: &auth.AgentThreadGrant{Scope: "dev-session", Create: true, Read: true, Write: true}}},
@@ -74,7 +73,7 @@ func TestDevTokenBrokerRefusesInvalidRequestsBeforeMinting(t *testing.T) {
 		{"secret", `{"project":"project","thread":{"all":true,"list":true}}`, 400},
 		{"secret", `{"project":"project","thread":{"threadIds":["AT_one"],"delete":true}}`, 400},
 		{"secret", `{"project":"project","thread":{"threadIds":["AT_one"],"read":true,"delete":true}}`, 400},
-		{"secret", `{"project":"project","inference":true,"databaseId":"DB_one"}`, 400},
+		{"secret", `{"project":"project","inference":true}`, 400},
 		{"secret", `{"project":"project","inference":true,"thread":{"all":true,"create":true}}`, 400},
 		{"secret", `{"project":"project","inference":true,"delegate":{"agent":"a","deployment":"d","card":true}}`, 400},
 		{"secret", strings.Replace(valid, "project\",", "wrong\",", 1), 400},
@@ -126,7 +125,7 @@ func TestDevTokenBrokerReturnsCloudRefusalWithoutDetails(t *testing.T) {
 	_, stderr := captureOut(t)
 	src := &fakeTokenSource{now: time.Now, results: []error{&public.APIError{Status: 403, Message: "missing permission"}}}
 	b := &devTokenBroker{secret: "secret", project: "project", source: src}
-	req := httptest.NewRequest("POST", "/v1/token", strings.NewReader(`{"project":"project","inference":true}`))
+	req := httptest.NewRequest("POST", "/v1/token", strings.NewReader(`{"project":"project","thread":{"threadIds":["AT_one"],"read":true}}`))
 	req.Header.Set("Authorization", "Bearer secret")
 	w := httptest.NewRecorder()
 	b.ServeHTTP(w, req)
