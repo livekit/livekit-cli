@@ -26,7 +26,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
 	"github.com/livekit/livekit-cli/v3/pkg/console"
 	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 
@@ -769,22 +768,20 @@ func TestConsoleEndpointArgs(t *testing.T) {
 func TestConsoleEndpointValidation(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
-		project agentfs.ProjectType
 		args    []string
 		wantErr string
 	}{
-		{"voice", agentfs.ProjectTypeNode, []string{"--audio"}, ""},
-		{"text", agentfs.ProjectTypePythonUV, []string{"--endpoint", "chat"}, ""},
-		{"empty", agentfs.ProjectTypePythonPip, []string{"--endpoint="}, "--endpoint requires a name"},
-		{"unsupported SDK", agentfs.ProjectTypeNode, []string{"--endpoint", "chat"}, "--endpoint requires a Python Agents 2.0 project"},
-		{"audio", agentfs.ProjectTypePythonPip, []string{"--endpoint", "chat", "--audio"}, "--endpoint is text-only and cannot be used with --audio"},
-		{"record", agentfs.ProjectTypePythonUV, []string{"--record", "--endpoint", "chat"}, "--endpoint is text-only and cannot be used with --record"},
+		{"voice", []string{"--audio"}, ""},
+		{"text", []string{"--endpoint", "chat"}, ""},
+		{"empty", []string{"--endpoint="}, "--endpoint requires a name"},
+		{"audio", []string{"--endpoint", "chat", "--audio"}, "--endpoint is text-only and cannot be used with --audio"},
+		{"record", []string{"--record", "--endpoint", "chat"}, "--endpoint is text-only and cannot be used with --record"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			endpoint, audio := *consoleEndpointFlag, *sessionAudioFlag
 			cmd := &cli.Command{Name: "test", Flags: []cli.Flag{&endpoint, &audio, &cli.BoolFlag{Name: "record"}},
 				Action: func(_ context.Context, cmd *cli.Command) error {
-					return validateConsoleEndpoint(cmd, tt.project)
+					return validateConsoleEndpoint(cmd)
 				},
 			}
 			err := cmd.Run(context.Background(), append([]string{"test"}, tt.args...))

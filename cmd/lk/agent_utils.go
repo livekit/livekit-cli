@@ -111,7 +111,8 @@ var consoleCrashSignals = []string{
 func consoleExitDetail(ap *AgentProcess, endpoint string) string {
 	detail := agentExitDetail(ap)
 	if endpoint != "" && (strings.Contains(detail, "unexpected argument '--endpoint'") ||
-		strings.Contains(detail, "unrecognized arguments: --endpoint")) {
+		strings.Contains(detail, "unrecognized arguments: --endpoint") ||
+		strings.Contains(detail, "unknown option '--endpoint'")) {
 		detail += "\n\nUpgrade to Agents SDK 2.0.0 or newer, or omit --endpoint."
 	}
 	return detail
@@ -120,18 +121,17 @@ func consoleExitDetail(ap *AgentProcess, endpoint string) string {
 var consoleEndpointFlag = &cli.StringFlag{
 	Hidden: true, // Keep hidden until the Agents 2.0 launch.
 	Name:   "endpoint",
-	Usage:  "Run the named Python Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
+	Usage:  "Run the named Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
 }
 
-func validateConsoleEndpoint(cmd *cli.Command, projectType agentfs.ProjectType) error {
+// validateConsoleEndpoint checks only what lk decides. Whether the SDK has
+// named endpoints is the launcher's answer: see consoleExitDetail.
+func validateConsoleEndpoint(cmd *cli.Command) error {
 	if !cmd.IsSet("endpoint") {
 		return nil
 	}
 	if strings.TrimSpace(cmd.String("endpoint")) == "" {
 		return fmt.Errorf("--endpoint requires a name")
-	}
-	if !projectType.IsPython() {
-		return fmt.Errorf("--endpoint requires a Python Agents 2.0 project")
 	}
 	if cmd.Bool("audio") {
 		return fmt.Errorf("--endpoint is text-only and cannot be used with --audio")

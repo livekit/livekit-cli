@@ -335,7 +335,7 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := validateConsoleEndpoint(cmd, projectType); err != nil {
+	if err := validateConsoleEndpoint(cmd); err != nil {
 		return err
 	}
 	port := int(cmd.Int("port"))

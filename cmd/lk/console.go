@@ -164,7 +164,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := validateConsoleEndpoint(cmd, projectType); err != nil {
+	if err := validateConsoleEndpoint(cmd); err != nil {
 		return err
 	}
 	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))

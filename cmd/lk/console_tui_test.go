@@ -135,6 +135,7 @@ func TestConsoleExitDetail(t *testing.T) {
 	}{
 		{"chat", "error: unrecognized arguments: --endpoint chat", true},
 		{"chat", "error: unexpected argument '--endpoint' found", true},
+		{"chat", "error: unknown option '--endpoint'", true},
 		{"missing", "unknown text endpoint 'missing'. Available endpoints: chat", false},
 		{"chat", "error: unexpected argument '--other' found", false},
 		{"", "error: unexpected argument '--endpoint' found", false},
