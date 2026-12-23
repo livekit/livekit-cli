@@ -703,12 +703,18 @@ func runSessionHistory(ctx context.Context, cmd *cli.Command) error {
 		}
 		return printJSON(doc)
 	}
-	if len(reply.Events) == 0 {
+	if !hasSessionHistory(reply) {
 		out.Status("No conversation yet.")
 		return nil
 	}
 	printSessionHistory(reply, renderFlags(cmd))
 	return nil
+}
+
+// hasSessionHistory reports whether a chat history has anything to print: its
+// items, or the warning that says why there are none.
+func hasSessionHistory(reply *controlReply) bool {
+	return len(reply.Events) > 0 || reply.Warning != ""
 }
 
 func printSessionHistory(reply *controlReply, opts renderOptions) {
@@ -854,7 +860,7 @@ func runSessionStop(ctx context.Context, cmd *cli.Command) error {
 		return printJSON(stopJSON{sessionStatus: st, Events: final.Events, Warning: final.Warning, Logs: logs})
 	}
 
-	if cmd.Bool("chat-history") && len(final.Events) > 0 {
+	if cmd.Bool("chat-history") && hasSessionHistory(final) {
 		printSessionHistory(final, renderFlags(cmd))
 	}
 	if cmd.Bool("logs") {

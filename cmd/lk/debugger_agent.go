@@ -742,13 +742,13 @@ func (s *agentSession) History(ctx context.Context) ([]turnEvent, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	events := chatItemsToTurnEvents(resp.GetGetChatHistory().GetItems())
-	// An error alongside recent items is a size warning, not a failed request.
-	warning := resp.GetError()
-	if warning != "" && len(events) == 0 {
+	history, warning := resp.GetGetChatHistory(), resp.GetError()
+	// An error beside a history, even an empty one, is a size warning. Only an
+	// error with no history is a failed request.
+	if history == nil && warning != "" {
 		return nil, "", fmt.Errorf("agent error: %s", warning)
 	}
-	return events, warning, nil
+	return chatItemsToTurnEvents(history.GetItems()), warning, nil
 }
 
 // AgentInfo fetches the current agent's id, instructions, and tool names.

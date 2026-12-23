@@ -794,46 +794,66 @@ func TestConsoleEndpointValidation(t *testing.T) {
 	}
 }
 
-func TestAgentSessionPartialHistory(t *testing.T) {
-	for _, partial := range []bool{true, false} {
-		fa, sess := newFakeAgent(t)
-		warning := "Earlier history omitted"
-		var events []turnEvent
-		var gotWarning string
-		var err error
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			events, gotWarning, err = sess.History(t.Context())
-		}()
-		req := fa.nextRequest()
-		resp := &agent.SessionResponse{RequestId: req.RequestId, Error: &warning}
-		if partial {
-			resp.Response = &agent.SessionResponse_GetChatHistory{
-				GetChatHistory: &agent.SessionResponse_GetChatHistoryResponse{Items: []*agent.ChatContext_ChatItem{
-					userItem("hi"), assistantItem("hello"),
-				}},
+func TestAgentSessionHistoryWarning(t *testing.T) {
+	items := []*agent.ChatContext_ChatItem{userItem("hi"), assistantItem("hello")}
+	for _, tt := range []struct {
+		name    string
+		items   []*agent.ChatContext_ChatItem
+		payload bool
+		message string
+		wantErr bool
+	}{
+		{"recent items", items, true, "Earlier history omitted.", false},
+		{"nothing fits", nil, true, "History omitted.", false},
+		{"no conversation", nil, true, "", false},
+		{"failed request", nil, false, "unsupported request", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fa, sess := newFakeAgent(t)
+			var events []turnEvent
+			var warning string
+			var err error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				events, warning, err = sess.History(t.Context())
+			}()
+			resp := &agent.SessionResponse{RequestId: fa.nextRequest().RequestId}
+			if tt.message != "" {
+				resp.Error = &tt.message
 			}
-		}
-		fa.respond(resp)
-		<-done
-		if !partial {
-			require.ErrorContains(t, err, warning)
-			require.Empty(t, events)
-			require.Empty(t, gotWarning)
-			continue
-		}
-		require.NoError(t, err)
-		require.Equal(t, warning, gotWarning)
-		require.Len(t, events, 2)
-		require.Equal(t, "hi", events[0].Text)
-		require.Equal(t, "hello", events[1].Text)
+			if tt.payload {
+				resp.Response = &agent.SessionResponse_GetChatHistory{
+					GetChatHistory: &agent.SessionResponse_GetChatHistoryResponse{Items: tt.items},
+				}
+			}
+			fa.respond(resp)
+			<-done
+			if tt.wantErr {
+				require.EqualError(t, err, "agent error: "+tt.message)
+				require.Empty(t, events)
+				require.Empty(t, warning)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.message, warning)
+			require.Len(t, events, len(tt.items))
 
-		stdout, stderr := captureOut(t)
-		printSessionHistory(&controlReply{Events: events, Warning: gotWarning}, renderOptions{})
-		require.Contains(t, stderr.String(), warning)
-		require.NotContains(t, stdout.String(), warning)
-		require.Contains(t, stdout.String(), "hello")
+			// The warning goes to stderr, with or without items to show.
+			reply := &controlReply{Events: events, Warning: warning}
+			require.Equal(t, len(tt.items) > 0 || tt.message != "", hasSessionHistory(reply))
+			stdout, stderr := captureOut(t)
+			printSessionHistory(reply, renderOptions{})
+			if tt.message == "" {
+				require.Empty(t, stderr.String())
+			} else {
+				require.Contains(t, stderr.String(), tt.message)
+				require.NotContains(t, stdout.String(), tt.message)
+			}
+			if len(tt.items) > 0 {
+				require.Contains(t, stdout.String(), "hello")
+			}
+		})
 	}
 }
 
