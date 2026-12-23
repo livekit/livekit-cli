@@ -74,10 +74,8 @@ type CachingTokenSource struct {
 	source TokenSource
 	now    func() time.Time
 
-	mu        sync.Mutex
-	cache     map[string]cachedToken
-	fetching  map[string]chan struct{}
-	nextSweep time.Time
+	mu    sync.Mutex
+	cache map[string]cachedToken
 }
 
 type cachedToken struct {
@@ -89,7 +87,7 @@ var _ TokenSource = (*CachingTokenSource)(nil)
 
 // NewCachingTokenSource returns a CachingTokenSource fetching from source.
 func NewCachingTokenSource(source TokenSource) *CachingTokenSource {
-	return &CachingTokenSource{source: source, now: time.Now, cache: map[string]cachedToken{}, fetching: make(map[string]chan struct{})}
+	return &CachingTokenSource{source: source, now: time.Now, cache: map[string]cachedToken{}}
 }
 
 // Fetch returns a cached token for grants and ttl while it is still
@@ -101,46 +99,16 @@ func (s *CachingTokenSource) Fetch(ctx context.Context, grants *auth.ClaimGrants
 	}
 	key := fmt.Sprintf("%d:%s", ttl, grantsJSON)
 
-	for {
-		s.mu.Lock()
-		now := s.now()
-		if !now.Before(s.nextSweep) {
-			for k, c := range s.cache {
-				if !now.Before(c.expiresAt) {
-					delete(s.cache, k)
-				}
-			}
-			s.nextSweep = now.Add(time.Minute)
-		}
-		if c, ok := s.cache[key]; ok && now.Add(refreshMargin).Before(c.expiresAt) {
-			s.mu.Unlock()
-			return c.token, c.expiresAt, nil
-		}
-		// Only callers requesting this exact grant wait for its mint.
-		done := s.fetching[key]
-		if done == nil {
-			s.fetching[key] = make(chan struct{})
-			s.mu.Unlock()
-			break
-		}
-		s.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return "", time.Time{}, ctx.Err()
-		case <-done:
-		}
-	}
-	token, expiresAt, err := s.source.Fetch(ctx, grants, ttl)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	close(s.fetching[key])
-	delete(s.fetching, key)
+	if c, ok := s.cache[key]; ok && s.now().Add(refreshMargin).Before(c.expiresAt) {
+		return c.token, c.expiresAt, nil
+	}
+	token, expiresAt, err := s.source.Fetch(ctx, grants, ttl)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("fetching API token: %w", err)
 	}
-	if token != "" {
-		s.cache[key] = cachedToken{token: token, expiresAt: expiresAt}
-	}
+	s.cache[key] = cachedToken{token: token, expiresAt: expiresAt}
 	return token, expiresAt, nil
 }
 

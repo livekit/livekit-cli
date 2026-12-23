@@ -463,11 +463,6 @@ func runDevAgent(ctx context.Context, cmd *cli.Command, cfg AgentStartConfig, cr
 	// In token mode, lk refreshes the worker token for as long as it runs.
 	var tokenMode *devTokenMode
 	if creds.workerToken != nil {
-		closeBroker, err := startDevTokenBroker(&cfg, creds.workerToken)
-		if err != nil {
-			return err
-		}
-		defer closeBroker()
 		tokenMode = newDevTokenMode(creds.workerToken, cfg)
 		logger.Debugw("token mode: the agent starts with LIVEKIT_TOKEN, and an empty LIVEKIT_API_KEY and LIVEKIT_API_SECRET")
 		refreshCtx, stopRefresh := context.WithCancel(ctx)
