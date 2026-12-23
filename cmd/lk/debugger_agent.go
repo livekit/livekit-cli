@@ -733,19 +733,22 @@ func (s *agentSession) awaitHandoffIntro(ctx context.Context, sub *eventSub, del
 	}
 }
 
-// History fetches the agent's authoritative chat history.
-func (s *agentSession) History(ctx context.Context) ([]turnEvent, error) {
+// History fetches the agent's chat history and any warning about omitted items.
+func (s *agentSession) History(ctx context.Context) ([]turnEvent, string, error) {
 	resp, err := s.request(ctx, &agent.SessionRequest{
 		RequestId: s.nextRequestID("history"),
 		Request:   &agent.SessionRequest_GetChatHistory_{GetChatHistory: &agent.SessionRequest_GetChatHistory{}},
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if msg := resp.GetError(); msg != "" {
-		return nil, fmt.Errorf("agent error: %s", msg)
+	history, warning := resp.GetGetChatHistory(), resp.GetError()
+	// An error beside a history, even an empty one, is a size warning. Only an
+	// error with no history is a failed request.
+	if history == nil && warning != "" {
+		return nil, "", fmt.Errorf("agent error: %s", warning)
 	}
-	return chatItemsToTurnEvents(resp.GetGetChatHistory().GetItems()), nil
+	return chatItemsToTurnEvents(history.GetItems()), warning, nil
 }
 
 // AgentInfo fetches the current agent's id, instructions, and tool names.

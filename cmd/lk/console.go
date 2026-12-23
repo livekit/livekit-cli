@@ -100,6 +100,7 @@ conversation one command at a time, use "lk agent debugger" instead.
 			Aliases: []string{"t"},
 			Usage:   "Start in text mode instead of audio mode.",
 		},
+		consoleEndpointFlag,
 		&cli.BoolFlag{
 			Name:  "record",
 			Usage: "Record audio and a session report to console-recordings/.",
@@ -109,7 +110,8 @@ conversation one command at a time, use "lk agent debugger" instead.
 }
 
 func runConsole(ctx context.Context, cmd *cli.Command) error {
-	textMode := cmd.Bool("text")
+	endpoint := cmd.String("endpoint")
+	textMode := cmd.Bool("text") || cmd.IsSet("endpoint")
 
 	var inputDev, outputDev *portaudio.DeviceInfo
 	if !textMode {
@@ -162,6 +164,9 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if err := validateConsoleEndpoint(cmd); err != nil {
+		return err
+	}
 	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 
 	// Resolve credentials before the TUI takes the terminal. Console runs the
@@ -180,7 +185,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		Entrypoint:  entrypoint,
 		ProjectType: projectType,
 		RuntimeArgs: forwardedArgs(cmd),
-		CLIArgs:     buildConsoleArgs(actualAddr, cmd.Bool("record")),
+		CLIArgs:     buildConsoleArgs(actualAddr, cmd.Bool("record"), endpoint),
 		FailSignals: consoleCrashSignals,
 		Env:         credsEnv,
 	})
@@ -215,17 +220,17 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 	case err := <-agentProc.Done():
 		stopSpinner()
 		if err != nil {
-			return fmt.Errorf("the agent exited before connecting: %w\n\n%s", err, agentExitDetail(agentProc))
+			return fmt.Errorf("the agent exited before connecting: %w\n\n%s", err, consoleExitDetail(agentProc, endpoint))
 		}
-		return fmt.Errorf("the agent exited before connecting.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("the agent exited before connecting.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-agentProc.Failed():
 		stopSpinner()
 		// The crash marker arrives mid-traceback; give trailing output a moment.
 		time.Sleep(500 * time.Millisecond)
-		return fmt.Errorf("the agent job crashed before connecting.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("the agent job crashed before connecting.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-time.After(60 * time.Second):
 		stopSpinner()
-		return fmt.Errorf("timed out waiting for the agent to connect.\n\n%s", agentExitDetail(agentProc))
+		return fmt.Errorf("timed out waiting for the agent to connect.\n\n%s", consoleExitDetail(agentProc, endpoint))
 	case <-ctx.Done():
 		stopSpinner()
 		return ctx.Err()
@@ -263,6 +268,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		outputDevName = outputDev.Name
 	}
 	model := newConsoleModel(pipeline, pipelineCancel, agentProc, inputDevName, outputDevName, textMode)
+	model.endpoint = endpoint
 	p := tea.NewProgram(model, tea.WithoutSignalHandler())
 
 	if _, err := p.Run(); err != nil {

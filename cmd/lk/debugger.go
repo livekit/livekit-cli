@@ -49,6 +49,7 @@ const (
 	envSessionPType     = "LK_SESSION_PTYPE"        // agentfs.ProjectType string
 	envSessionReadyFile = "LK_SESSION_READY_FILE"   // path the daemon writes its status to
 	envSessionIdle      = "LK_SESSION_IDLE_TIMEOUT" // stop after this long without commands (0 = never)
+	envSessionEndpoint  = "LK_SESSION_ENDPOINT"     // named A2A endpoint, empty for the voice entrypoint
 	envSessionAudio     = "LK_SESSION_AUDIO"        // set: speak turns instead of sending text
 
 	// The project credentials an audio session speaks the user's turns with.
@@ -180,7 +181,7 @@ help). Without a key, a text session warns and starts anyway; --audio needs one.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
+			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, consoleEndpointFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
 		{
@@ -227,7 +228,8 @@ be piped on stdin:
 			Usage:   "Print the conversation so far, as the agent recorded it",
 			Description: `Fetches the agent's own chat history, so it reflects exactly what the LLM has
 seen: user and agent messages, tool calls with results, handoffs, and
-instruction/tool changes. Works while a turn is in progress.`,
+instruction/tool changes. Works while a turn is in progress. If the agent
+returns partial history, --json includes a top-level "warning" field.`,
 			Flags:  []cli.Flag{sessionPortFlag, jsonFlagWithUsage("Print the chat history as one JSON document."), sessionMetricsFlag},
 			Action: runSessionHistory,
 		},
@@ -333,8 +335,11 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	if err := validateConsoleEndpoint(cmd); err != nil {
+		return err
+	}
 	port := int(cmd.Int("port"))
-	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"))
+	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"), cmd.String("endpoint"))
 	if err != nil {
 		return err
 	}
@@ -355,7 +360,7 @@ func sessionMode(audio bool) string {
 // key is asked for or reported before the daemon and agent start. A text
 // session runs without a LiveKit key when there's none (with a warning); an
 // audio session speaks the user's turns with LiveKit Inference and needs one.
-func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
+func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool, endpoint string) ([]string, error) {
 	resolve := resolveOptionalCredentials
 	if audio {
 		resolve = resolveCredentials
@@ -364,7 +369,7 @@ func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) (
 	if err != nil {
 		return nil, err
 	}
-	var env []string
+	env := []string{envSessionEndpoint + "=" + endpoint}
 	if audio {
 		env = append(env, envSessionAudio+"=1")
 	}
@@ -456,7 +461,9 @@ func startSessionDaemon(port int, projectDir string, projectType agentfs.Project
 	if st != nil && st.Status != nil {
 		s := st.Status
 		summary = fmt.Sprintf("Session started in %s mode. Listening on %s, agent pid %d.", sessionMode(s.Audio), sessionAddr(s.Port), s.Pid)
-		if s.AgentID != "" {
+		if s.Endpoint != "" {
+			summary += fmt.Sprintf(" Endpoint %q.", s.Endpoint)
+		} else if s.AgentID != "" {
 			summary += fmt.Sprintf(" Agent %q", s.AgentID)
 			if len(s.Tools) > 0 {
 				summary += fmt.Sprintf(" with %d tool(s): %s", len(s.Tools), strings.Join(s.Tools, ", "))
@@ -690,20 +697,36 @@ func runSessionHistory(ctx context.Context, cmd *cli.Command) error {
 		if events == nil {
 			events = []turnEvent{}
 		}
-		return printJSON(map[string]any{"events": events})
+		doc := map[string]any{"events": events}
+		if reply.Warning != "" {
+			doc["warning"] = reply.Warning
+		}
+		return printJSON(doc)
 	}
-	if len(reply.Events) == 0 {
+	if !hasSessionHistory(reply) {
 		out.Status("No conversation yet.")
 		return nil
 	}
-	opts := renderFlags(cmd)
+	printSessionHistory(reply, renderFlags(cmd))
+	return nil
+}
+
+// hasSessionHistory reports whether a chat history has anything to print: its
+// items, or the warning that says why there are none.
+func hasSessionHistory(reply *controlReply) bool {
+	return len(reply.Events) > 0 || reply.Warning != ""
+}
+
+func printSessionHistory(reply *controlReply, opts renderOptions) {
+	if reply.Warning != "" {
+		out.Warnf("%s", reply.Warning)
+	}
 	for _, e := range reply.Events {
 		if line := renderTurnEvent(e, opts); line != "" {
 			out.Result(line)
 		}
 	}
 	out.Result("")
-	return nil
 }
 
 func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
@@ -726,10 +749,18 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 			*sessionStatus
 		}{true, st})
 	}
+	printSessionStatus(st)
+	return nil
+}
+
+func printSessionStatus(st *sessionStatus) {
 	label := func(s string) string { return util.Dimmed(fmt.Sprintf("  %-14s", s)) }
 	out.Resultf("Session running on %s (pid %d, up %s)\n", sessionAddr(st.Port), st.Pid, (time.Duration(st.UptimeSeconds) * time.Second).String())
 	out.Resultf("%s%s (%s, %s)\n", label("Project:"), st.ProjectDir, agentfs.ProjectType(st.ProjectType).Lang(), st.Entrypoint)
 	out.Resultf("%s%s\n", label("Mode:"), sessionMode(st.Audio))
+	if st.Endpoint != "" {
+		out.Resultf("%s%s\n", label("Endpoint:"), st.Endpoint)
+	}
 	agentLine := st.AgentID
 	if agentLine == "" {
 		agentLine = util.Dimmed("(unknown)")
@@ -741,7 +772,8 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 	out.Resultf("%s%s (state: %s)\n", label("Agent:"), agentLine, state)
 	if len(st.Tools) > 0 {
 		out.Resultf("%s%s\n", label("Tools:"), strings.Join(st.Tools, ", "))
-	} else {
+	} else if st.Endpoint == "" {
+		// Named endpoints don't report a tool inventory.
 		out.Resultf("%s%s\n", label("Tools:"), util.Dimmed("none"))
 	}
 	if st.Instructions != "" {
@@ -768,7 +800,6 @@ func runSessionStatus(ctx context.Context, cmd *cli.Command) error {
 	if st.Error != "" {
 		out.Resultf("%s%s\n", label("Warning:"), st.Error)
 	}
-	return nil
 }
 
 func runSessionLogs(ctx context.Context, cmd *cli.Command) error {
@@ -809,8 +840,9 @@ func runSessionLogs(ctx context.Context, cmd *cli.Command) error {
 // stopJSON is the --json document `stop` prints.
 type stopJSON struct {
 	*sessionStatus
-	Events []turnEvent `json:"events,omitempty"`
-	Logs   []string    `json:"logs,omitempty"`
+	Events  []turnEvent `json:"events,omitempty"`
+	Warning string      `json:"warning,omitempty"`
+	Logs    []string    `json:"logs,omitempty"`
 }
 
 func runSessionStop(ctx context.Context, cmd *cli.Command) error {
@@ -825,17 +857,11 @@ func runSessionStop(ctx context.Context, cmd *cli.Command) error {
 	st := final.Status
 
 	if cmd.Bool("json") {
-		return printJSON(stopJSON{sessionStatus: st, Events: final.Events, Logs: logs})
+		return printJSON(stopJSON{sessionStatus: st, Events: final.Events, Warning: final.Warning, Logs: logs})
 	}
 
-	if cmd.Bool("chat-history") && len(final.Events) > 0 {
-		opts := renderFlags(cmd)
-		for _, e := range final.Events {
-			if line := renderTurnEvent(e, opts); line != "" {
-				out.Result(line)
-			}
-		}
-		out.Result("")
+	if cmd.Bool("chat-history") && hasSessionHistory(final) {
+		printSessionHistory(final, renderFlags(cmd))
 	}
 	if cmd.Bool("logs") {
 		for _, line := range logs {
@@ -898,7 +924,7 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 	}
 	// Before stopping: when no key can be found (one given only by flag to
 	// start, say), the running session stays up.
-	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio)
+	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio, st.Endpoint)
 	if err != nil {
 		return err
 	}
@@ -1015,9 +1041,10 @@ type controlReply struct {
 	Line       string         `json:"line,omitempty"` // logs: one log line
 	Done       bool           `json:"done,omitempty"`
 	Error      string         `json:"error,omitempty"`
-	Reply      string         `json:"reply,omitempty"`  // say: concatenated assistant text
-	Heard      string         `json:"heard,omitempty"`  // say: what the agent took the user to say
-	Silent     bool           `json:"silent,omitempty"` // say: the agent produced no output
+	Warning    string         `json:"warning,omitempty"` // partial chat history
+	Reply      string         `json:"reply,omitempty"`   // say: concatenated assistant text
+	Heard      string         `json:"heard,omitempty"`   // say: what the agent took the user to say
+	Silent     bool           `json:"silent,omitempty"`  // say: the agent produced no output
 	DurationMs int64          `json:"duration_ms,omitempty"`
 }
 
