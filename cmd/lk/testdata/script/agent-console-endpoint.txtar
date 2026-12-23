@@ -18,7 +18,8 @@ stdout 'chat-history'
 ! stdout '--endpoint'
 ! stdout '--port PORT|--idle-timeout DURATION|--audio  |--json, -j'
 exec lk generate-docs agent debugger
-! stdout 'Options for .agent debugger'
+stdout 'chat-history'
+! stdout '^Options for '
 ! stdout '--endpoint'
 
 ! exec lk agent debugger --endpoint chat
