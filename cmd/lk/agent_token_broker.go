@@ -62,6 +62,7 @@ type devTokenBroker struct {
 
 // Accept only the operations the SDK needs, never arbitrary JWT claims.
 type devTokenRequest struct {
+	Inference  bool                   `json:"inference"`
 	Project    string                 `json:"project"`
 	Thread     *auth.AgentThreadGrant `json:"thread"`
 	DatabaseID string                 `json:"databaseId"`
@@ -75,6 +76,12 @@ type devTokenRequest struct {
 }
 
 func (r devTokenRequest) grants() *auth.ClaimGrants {
+	if r.Inference {
+		if r.Thread != nil || r.DatabaseID != "" || r.Delegate != nil {
+			return nil
+		}
+		return &auth.ClaimGrants{Identity: "agent", Inference: &auth.InferenceGrant{Perform: true}}
+	}
 	if d := r.Delegate; d != nil {
 		if r.Thread != nil || r.DatabaseID != "" || d.Agent == "" || d.Deployment == "" {
 			return nil

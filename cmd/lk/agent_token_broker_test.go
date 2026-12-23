@@ -34,6 +34,7 @@ func TestDevTokenBroker(t *testing.T) {
 		name, request string
 		want          *auth.ClaimGrants
 	}{
+		{"inference", `"inference":true`, &auth.ClaimGrants{Identity: "agent", Inference: &auth.InferenceGrant{Perform: true}}},
 		{"unnamed", `"delegate":{"agent":"dentist","deployment":"_","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: &auth.AgentEndpointGrant{Call: true, AgentName: "dentist"}}},
 		{"card", `"delegate":{"agent":"dentist","deployment":"dev-1","card":true}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint}},
 		{"new thread", `"delegate":{"agent":"dentist","deployment":"dev-1","scope":"dev-session"}`, &auth.ClaimGrants{Identity: "delegate", AgentEndpoint: endpoint, AgentThread: &auth.AgentThreadGrant{Scope: "dev-session", Create: true, Read: true, Write: true}}},
@@ -66,6 +67,9 @@ func TestDevTokenBrokerRefusesInvalidRequestsBeforeMinting(t *testing.T) {
 		status       int
 	}{
 		{"wrong", valid, 401},
+		{"secret", `{"project":"project","inference":true,"databaseId":"DB_one"}`, 400},
+		{"secret", `{"project":"project","inference":true,"thread":{"all":true,"create":true}}`, 400},
+		{"secret", `{"project":"project","inference":true,"delegate":{"agent":"a","deployment":"d","card":true}}`, 400},
 		{"secret", strings.Replace(valid, "project\",", "wrong\",", 1), 400},
 		{"secret", `{"project":"project","video":{"roomAdmin":true}}`, 400},
 		{"secret", `{"project":"project","thread":{"all":true,"sql":true}}`, 400},
