@@ -63,12 +63,12 @@ const (
 	tokenModeMinNode   = "1.11.1"
 )
 
-// workerTokenGrants are the grants of a worker token: the worker uses it only
-// to register. Jobs get their own tokens from the server
-// (CreateJobTokenRequest), the ones for LiveKit Inference and telemetry too.
+// The worker registers and serves jobless inference requests. RTC jobs
+// still get their own inference and telemetry tokens from the server.
 func workerTokenGrants() *auth.ClaimGrants {
 	return &auth.ClaimGrants{
-		Video: &auth.VideoGrant{Agent: true},
+		Video:     &auth.VideoGrant{Agent: true},
+		Inference: &auth.InferenceGrant{Perform: true},
 	}
 }
 
