@@ -166,7 +166,13 @@ var simulateTextCommand = &cli.Command{
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		return runSimulate(ctx, cmd, livekit.SimulationMode_SIMULATION_MODE_TEXT)
 	},
-	Flags: []cli.Flag{simulateRunJSONFlag},
+	Flags: []cli.Flag{
+		simulateRunJSONFlag,
+		&cli.StringFlag{
+			Name:  "endpoint",
+			Usage: "Named A2A text `ENDPOINT` of the agent to message over HTTP instead of joining a room (e.g. chat).",
+		},
+	},
 }
 
 // simulateRunJSONFlag is --json of the commands that run a simulation.
@@ -608,6 +614,9 @@ type simulateConfig struct {
 	// named deployment of agentName to dispatch to; empty is production
 	deployment string
 
+	// named A2A text endpoint of agentName to message over HTTP; empty joins a room
+	endpoint string
+
 	// the persona's model; empty is the default
 	personaModel string
 }
@@ -724,6 +733,13 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 	deployment := cmd.String("deployment")
 	if deployment != "" && !cmd.IsSet("agent-name") {
 		return fmt.Errorf("--deployment requires --agent-name")
+	}
+	var endpoint string
+	if simulationMode == livekit.SimulationMode_SIMULATION_MODE_TEXT {
+		endpoint = cmd.String("endpoint")
+	}
+	if err := validateEndpointFlag(endpoint, cmd.IsSet("agent-name"), liveAgentName); err != nil {
+		return err
 	}
 	var callTo, trunkID, callFrom string
 	if simulationMode == livekit.SimulationMode_SIMULATION_MODE_AUDIO {
@@ -868,6 +884,7 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		simulationMode: simulationMode,
 		agentName:      agentName,
 		deployment:     deployment,
+		endpoint:       endpoint,
 		personaModel:   cmd.String("persona-model"),
 		projectDir:     projectDir,
 		projectType:    projectType,
@@ -1057,10 +1074,24 @@ func ciFromEnv() *livekit.SimulationRun_CI {
 	}
 }
 
-func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livekit.PresignedPostRequest, error) {
+func validateEndpointFlag(endpoint string, agentNameSet bool, agentName string) error {
+	if endpoint == "" {
+		return nil
+	}
+	if agentNameSet && agentName == "" {
+		return fmt.Errorf("--endpoint requires a non-empty --agent-name")
+	}
+	if strings.ContainsAny(endpoint, "/\\ \t\r\n") || endpoint == "." || endpoint == ".." {
+		return fmt.Errorf("--endpoint must be a single path segment (got %q)", endpoint)
+	}
+	return nil
+}
+
+func buildCreateSimulationRunRequest(c *simulateConfig) *livekit.SimulationRun_Create_Request {
 	req := &livekit.SimulationRun_Create_Request{
 		AgentName:            c.agentName,
 		Deployment:           c.deployment,
+		Endpoint:             c.endpoint,
 		NumSimulations:       c.numSimulations,
 		Mode:                 c.simulationMode,
 		BackgroundNoise:      c.backgroundNoise,
@@ -1081,6 +1112,11 @@ func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livek
 			req.Sampling = &livekit.SimulationRun_SamplingOptions{Samples: c.samples, PassRate: c.passRate}
 		}
 	}
+	return req
+}
+
+func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livekit.PresignedPostRequest, error) {
+	req := buildCreateSimulationRunRequest(c)
 
 	resp, err := c.client.CreateSimulationRun(ctx, req)
 	if err != nil {
