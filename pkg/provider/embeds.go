@@ -30,6 +30,13 @@ const (
 	vp8Codec  = "vp8"
 )
 
+// Orientations a built-in video can be filtered by. Every set of specs is one
+// shape or the other, so the filter is matched against the set, not per layer.
+const (
+	OrientationLandscape = "landscape"
+	OrientationPortrait  = "portrait"
+)
+
 type videoSpec struct {
 	codec  string
 	prefix string
@@ -62,6 +69,13 @@ func (v *videoSpec) ToVideoLayer(quality livekit.VideoQuality) *livekit.VideoLay
 
 func (v *videoSpec) bitrate() uint32 {
 	return uint32(v.kbps * 1000)
+}
+
+func (v *videoSpec) orientation() string {
+	if v.height > v.width {
+		return OrientationPortrait
+	}
+	return OrientationLandscape
 }
 
 func circlesSpec(width, kbps, fps int) *videoSpec {
@@ -128,19 +142,33 @@ func init() {
 	}
 }
 
-func randomVideoSpecsForCodec(videoCodec string) []*videoSpec {
+// randomVideoSpecs picks the next set of built-in video specs matching the
+// filters, which each match everything when empty. Successive calls rotate
+// through the matching sets, so publishers in one room don't all play the same
+// video.
+func randomVideoSpecs(codecFilter, orientationFilter string) ([]*videoSpec, error) {
 	filtered := make([][]*videoSpec, 0)
 	for _, specs := range videoSpecs {
-		if videoCodec == "" || specs[0].codec == videoCodec {
-			filtered = append(filtered, specs)
+		if codecFilter != "" && specs[0].codec != codecFilter {
+			continue
 		}
+		if orientationFilter != "" && specs[0].orientation() != orientationFilter {
+			continue
+		}
+		filtered = append(filtered, specs)
+	}
+	if len(filtered) == 0 {
+		return nil, fmt.Errorf("no built-in video matches codec %q and orientation %q", codecFilter, orientationFilter)
 	}
 	chosen := int(videoIndex.Inc()) % len(filtered)
-	return filtered[chosen]
+	return filtered[chosen], nil
 }
 
-func CreateVideoLoopers(resolution string, codecFilter string, simulcast bool) ([]VideoLooper, error) {
-	specs := randomVideoSpecsForCodec(codecFilter)
+func CreateVideoLoopers(resolution string, codecFilter string, orientationFilter string, simulcast bool) ([]VideoLooper, error) {
+	specs, err := randomVideoSpecs(codecFilter, orientationFilter)
+	if err != nil {
+		return nil, err
+	}
 	numToKeep := 0
 	switch resolution {
 	case "medium":

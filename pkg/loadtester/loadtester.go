@@ -180,13 +180,13 @@ func (t *LoadTester) PublishAudioTrack(name string) (string, error) {
 	return p.SID(), nil
 }
 
-func (t *LoadTester) PublishVideoTrack(name, resolution, codec string) (string, error) {
+func (t *LoadTester) PublishVideoTrack(name, resolution, codec, orientation string) (string, error) {
 	if !t.IsRunning() {
 		return "", nil
 	}
 
 	util.Status("publishing video track -", t.room.LocalParticipant.Identity())
-	loopers, err := provider2.CreateVideoLoopers(resolution, codec, false)
+	loopers, err := provider2.CreateVideoLoopers(resolution, codec, orientation, false)
 	if err != nil {
 		return "", err
 	}
@@ -207,11 +207,11 @@ func (t *LoadTester) PublishVideoTrack(name, resolution, codec string) (string, 
 	return p.SID(), nil
 }
 
-func (t *LoadTester) PublishSimulcastTrack(name, resolution, codec string) (string, error) {
+func (t *LoadTester) PublishSimulcastTrack(name, resolution, codec, orientation string) (string, error) {
 	var tracks []*lksdk.LocalTrack
 
 	util.Status("publishing simulcast video track -", t.room.LocalParticipant.Identity())
-	loopers, err := provider2.CreateVideoLoopers(resolution, codec, true)
+	loopers, err := provider2.CreateVideoLoopers(resolution, codec, orientation, true)
 	if err != nil {
 		return "", err
 	}

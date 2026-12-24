@@ -146,6 +146,10 @@ var (
 							Usage:    "`NAME` of the room",
 							Required: false,
 						},
+						&cli.StringFlag{
+							Name:  "video-orientation",
+							Usage: "`ORIENTATION` \"landscape\" or \"portrait\", both will be used when unset",
+						},
 					},
 				},
 				{
@@ -491,6 +495,10 @@ func testEgressTemplate(ctx context.Context, cmd *cli.Command) error {
 		roomName = fmt.Sprintf("layout-demo-%v", time.Now().Unix())
 	}
 
+	// A template is laid out for the aspect ratio it expects, so every publisher
+	// plays video of the one orientation under test.
+	orientation := cmd.String("video-orientation")
+
 	pc, err := loadProjectForSDK(ctx, cmd)
 	if err != nil {
 		return err
@@ -519,7 +527,7 @@ func testEgressTemplate(ctx context.Context, cmd *cli.Command) error {
 		}
 
 		testers = append(testers, lt)
-		if _, err = lt.PublishSimulcastTrack("demo-video", "high", ""); err != nil {
+		if _, err = lt.PublishSimulcastTrack("demo-video", "high", "", orientation); err != nil {
 			return err
 		}
 	}
