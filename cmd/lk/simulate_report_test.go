@@ -22,23 +22,123 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSimulateConfigWarnings(t *testing.T) {
-	const fallback = "usim-v1 only supports English. Scenarios where the caller or agent speaks another language will use general."
-	for _, tc := range []struct {
-		mode simulateMode
-		n    int32
-		want []string
-	}{
-		{modeGenerateFromSource, 0, nil},
-		{modeGenerateFromSource, 2, nil},
-		{modeScenarios, 0, nil},
-		{modeScenarios, 2, []string{numSimulationsIgnoredWarning}},
-	} {
-		for _, model := range []string{"", "general"} {
-			require.Equal(t, tc.want, simulateConfigWarnings(tc.mode, tc.n, model))
+func TestPersonaModelFallbackWarning(t *testing.T) {
+	jobWithModel := func(model string) *livekit.SimulationRun_Job {
+		if model == "" {
+			return &livekit.SimulationRun_Job{Id: "SRJ_1"}
 		}
-		require.Equal(t, append(tc.want, fallback), simulateConfigWarnings(tc.mode, tc.n, "usim-v1"))
+		return &livekit.SimulationRun_Job{
+			Id:      "SRJ_1",
+			Metrics: &livekit.SimulationRun_JobMetrics{PersonaModel: model},
+		}
 	}
+
+	for _, tc := range []struct {
+		name string
+		run  *livekit.SimulationRun
+		want string
+	}{
+		{name: "nil run", run: nil, want: ""},
+		{
+			name: "no requested model",
+			run:  &livekit.SimulationRun{Jobs: []*livekit.SimulationRun_Job{jobWithModel("general")}},
+			want: "",
+		},
+		{
+			name: "english only usim run",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs:         []*livekit.SimulationRun_Job{jobWithModel("usim-v1"), jobWithModel("usim-v1")},
+			},
+			want: "",
+		},
+		{
+			name: "metrics predate persona_model",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs:         []*livekit.SimulationRun_Job{jobWithModel(""), jobWithModel("usim-v1")},
+			},
+			want: "",
+		},
+		{
+			name: "single scenario fell back",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs:         []*livekit.SimulationRun_Job{jobWithModel("general")},
+			},
+			want: "1 scenario used general instead of usim-v1.",
+		},
+		{
+			name: "all scenarios fell back",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs:         []*livekit.SimulationRun_Job{jobWithModel("general"), jobWithModel("general")},
+			},
+			want: "All 2 scenarios used general instead of usim-v1.",
+		},
+		{
+			name: "one of three fell back",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithModel("usim-v1"),
+					jobWithModel("general"),
+					jobWithModel("usim-v1"),
+				},
+			},
+			want: "1 of 3 scenarios used general instead of usim-v1.",
+		},
+		{
+			name: "two of three fell back",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithModel("general"),
+					jobWithModel("usim-v1"),
+					jobWithModel("general"),
+				},
+			},
+			want: "2 of 3 scenarios used general instead of usim-v1.",
+		},
+		{
+			name: "multi-sample run names samples",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Sampling:     &livekit.SimulationRun_SamplingOptions{Samples: 3},
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithModel("general"),
+					jobWithModel("general"),
+					jobWithModel("usim-v1"),
+				},
+			},
+			want: "2 of 3 samples used general instead of usim-v1.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, personaModelFallbackWarning(tc.run))
+		})
+	}
+}
+
+func TestSimLogResults_PersonaModelFallbackWarning(t *testing.T) {
+	var english bytes.Buffer
+	newSimLog(&english, &english).Results(&livekit.SimulationRun{
+		PersonaModel: "usim-v1",
+		Jobs: []*livekit.SimulationRun_Job{
+			{Id: "SRJ_1", Status: livekit.SimulationRun_Job_STATUS_COMPLETED, Metrics: &livekit.SimulationRun_JobMetrics{PersonaModel: "usim-v1"}},
+		},
+	}, nil)
+	require.NotContains(t, english.String(), "instead of usim-v1")
+
+	var mixed bytes.Buffer
+	newSimLog(&mixed, &mixed).Results(&livekit.SimulationRun{
+		PersonaModel: "usim-v1",
+		Jobs: []*livekit.SimulationRun_Job{
+			{Id: "SRJ_1", Status: livekit.SimulationRun_Job_STATUS_COMPLETED, Metrics: &livekit.SimulationRun_JobMetrics{PersonaModel: "usim-v1"}},
+			{Id: "SRJ_2", Status: livekit.SimulationRun_Job_STATUS_COMPLETED, Metrics: &livekit.SimulationRun_JobMetrics{PersonaModel: "general"}},
+		},
+	}, nil)
+	require.Contains(t, mixed.String(), "⚠ 1 of 2 scenarios used general instead of usim-v1.")
 }
 
 func TestSimLogQuotaExceeded_NoteAndClosingLine(t *testing.T) {

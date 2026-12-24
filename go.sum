@@ -364,8 +364,8 @@ github.com/livekit/mageutil v0.0.0-20250511045019-0f1ff63f7731 h1:9x+U2HGLrSw5AT
 github.com/livekit/mageutil v0.0.0-20250511045019-0f1ff63f7731/go.mod h1:Rs3MhFwutWhGwmY1VQsygw28z5bWcnEYmS1OG9OxjOQ=
 github.com/livekit/mediatransportutil v0.0.0-20261014192331-dd8e31a0adc0 h1:BSLyHr3Lsl71bHGHsfiYNmbohugR2yoaf9HjAZeFJnc=
 github.com/livekit/mediatransportutil v0.0.0-20261014192331-dd8e31a0adc0/go.mod h1:o8CFmAdrVwzJNOCsQCLUzXRjokkufNshnQHOe4fRaqU=
-github.com/livekit/protocol v1.56.0 h1:fytY4Yb/iZmk98WSY9axA3I0jSSRAMS5KnV2tYZYOyY=
-github.com/livekit/protocol v1.56.0/go.mod h1:6m5E+VWHwDO5rY0+C4NavQPAV6TC+Fa392MU/n911mc=
+github.com/livekit/protocol v1.56.1-0.20261223144813-79bf8f2f393f h1:SnlzXgC9T6Yyk3W+9mk8S6/1pScbnB2yGvPJeei/Iyg=
+github.com/livekit/protocol v1.56.1-0.20261223144813-79bf8f2f393f/go.mod h1:ECaMnMnvv3DbXPvgn6177D6InL8JqRbz9Fnvu1Femns=
 github.com/livekit/psrpc v0.8.2 h1:7tbkhBJoYlK5Csfkdv1XYbZjyAQeaEZgupvIXNCv7Dc=
 github.com/livekit/psrpc v0.8.2/go.mod h1:6KnU8vULoizX0Er9NNfeKJDV8ug87j3fuo19M0bhj6Q=
 github.com/livekit/server-sdk-go/v2 v2.20.0 h1:c6GbM615QgLfBq9lsGiHiGaDniqeRlV9rv5PKMXs9+U=

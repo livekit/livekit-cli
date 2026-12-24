@@ -264,6 +264,61 @@ func writeRunResults(w io.Writer, run *livekit.SimulationRun, ap *AgentProcess) 
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "⚠ "+msg)
 	}
+
+	if warning := personaModelFallbackWarning(run); warning != "" {
+		fmt.Fprintf(w, "\n⚠ %s\n", warning)
+	}
+}
+
+// personaModelFallbackWarning reports when any finished job played with a
+// different caller model than the run requested (e.g. non-English scenarios
+// falling back from usim-v1 to general). Empty when every job used the
+// requested model or when job metrics predate persona_model.
+func personaModelFallbackWarning(run *livekit.SimulationRun) string {
+	if run == nil {
+		return ""
+	}
+	requested := run.GetPersonaModel()
+	if requested == "" {
+		return ""
+	}
+	var switched int
+	var actual string
+	multipleActual := false
+	for _, job := range run.GetJobs() {
+		got := job.GetMetrics().GetPersonaModel()
+		if got == "" || got == requested {
+			continue
+		}
+		switched++
+		if actual == "" {
+			actual = got
+		} else if actual != got {
+			multipleActual = true
+		}
+	}
+	if switched == 0 {
+		return ""
+	}
+	target := actual
+	if multipleActual {
+		target = "another model"
+	}
+	singular, plural := "scenario", "scenarios"
+	if runSamples(run) > 1 {
+		singular, plural = "sample", "samples"
+	}
+	total := len(run.GetJobs())
+	if switched == total {
+		if total == 1 {
+			return fmt.Sprintf("1 %s used %s instead of %s.", singular, target, requested)
+		}
+		return fmt.Sprintf("All %d %s used %s instead of %s.", total, plural, target, requested)
+	}
+	if switched == 1 {
+		return fmt.Sprintf("1 of %d %s used %s instead of %s.", total, plural, target, requested)
+	}
+	return fmt.Sprintf("%d of %d %s used %s instead of %s.", switched, total, plural, target, requested)
 }
 
 func writeRunSummary(w io.Writer, run *livekit.SimulationRun, summary *livekit.SimulationRunSummary) {
