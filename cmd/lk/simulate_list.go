@@ -21,10 +21,10 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
-	lksdk "github.com/livekit/server-sdk-go/v2"
 )
 
 var simulateListCommand = &cli.Command{
@@ -35,7 +35,7 @@ var simulateListCommand = &cli.Command{
 		if err := simulateListModeFlags.validate(cmd); err != nil {
 			return nil, err
 		}
-		if experimentalAuthEnabled(cmd) {
+		if userAuthEnabled(cmd) {
 			return nil, nil
 		}
 		return loadSimulateProject(ctx, cmd)
@@ -44,19 +44,17 @@ var simulateListCommand = &cli.Command{
 	Flags: []cli.Flag{
 		&cli.IntFlag{
 			Name:  "limit",
-			Usage: "maximum number of runs to return. If unset, defaults to API page size",
+			Usage: "Number `N` of runs to return. If unset, defaults to the API page size.",
 		},
-		// experimental-auth only: the Public API filters by status and is
+		// user-auth only: the Public API filters by status and is
 		// cursor-paginated.
 		&cli.StringFlag{
-			Name:   "status",
-			Usage:  "Filter by `STATUS` (running, completed, failed, cancelled, ...) (requires --experimental-auth)",
-			Hidden: true,
+			Name:  "status",
+			Usage: "Filter by `STATUS` (running, completed, failed, cancelled, ...) (signed-in users only; not with an API key)",
 		},
 		&cli.StringFlag{
-			Name:   "cursor",
-			Usage:  "Page `CURSOR` from a prior --json listing (requires --experimental-auth)",
-			Hidden: true,
+			Name:  "cursor",
+			Usage: "Page `CURSOR` from a prior --json listing (signed-in users only; not with an API key)",
 		},
 		jsonFlag,
 	},
@@ -65,19 +63,19 @@ var simulateListCommand = &cli.Command{
 // simulateListModeFlags: --limit walks the API-key endpoint's pages; the Public
 // API list instead takes --status and a --cursor.
 var simulateListModeFlags = authModeFlags{
-	legacyOnly:       []string{"limit"},
-	experimentalOnly: []string{"status", "cursor"},
+	legacyOnly:   []string{"limit"},
+	userAuthOnly: []string{"status", "cursor"},
 }
 
 // listSimulationRuns prints runs newest first, without jobs. Pass/fail detail
 // lives in `view`.
 func listSimulationRuns(ctx context.Context, cmd *cli.Command) error {
-	if experimentalAuthEnabled(cmd) {
+	if userAuthEnabled(cmd) {
 		return cloudListSimulationRuns(ctx, cmd)
 	}
 
 	pc := simulateProjectConfig
-	client := lksdk.NewAgentSimulationClient(serverURL, pc.APIKey, pc.APISecret)
+	client := newSimulationClient(pc)
 
 	limit := cmd.Int("limit")
 	var runs []*livekit.SimulationRun
@@ -118,11 +116,12 @@ func listSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 			strings.TrimPrefix(run.GetStatus().String(), "STATUS_"),
 			strings.TrimPrefix(run.GetMode().String(), "SIMULATION_MODE_"),
 			run.GetAgentName(),
+			run.GetPersonaModel(),
 		})
 	}
 
 	t := util.CreateTable().
-		Headers("ID", "Created At", "Status", "Mode", "Agent").
+		Headers("ID", "Created At", "Status", "Mode", "Agent", "Persona Model").
 		Rows(rows...)
 	out.Result(t)
 	fmt.Fprintf(out.StatusWriter(), "To open a run: %s\n", viewCommandHint("<run-id>"))
@@ -134,9 +133,46 @@ func cloudListSimulationRuns(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	runs, nextCursor, err := client.ListSimulationRuns(ctx, projectID, cmd.String("status"), cmd.String("cursor"))
+	params := &oapi.SimulationServiceListSimulationRunsParams{}
+	if status := cmd.String("status"); status != "" {
+		s, err := parseSimulationRunStatus(status)
+		if err != nil {
+			return err
+		}
+		params.Status = &s
+	}
+	if cursor := cmd.String("cursor"); cursor != "" {
+		params.PageCursor = &cursor
+	}
+	runs, nextCursor, err := client.ListSimulationRuns(ctx, projectID, params)
 	if err != nil {
 		return cloudAPIError(err)
 	}
 	return render.SimulationRunsPage(out, cmd.Bool("json"), runs, nextCursor)
+}
+
+// simulationRunStatuses is only the hint in the --status error; Valid decides
+// what is accepted.
+var simulationRunStatuses = []oapi.LivekitSimulationRunStatus{
+	oapi.LivekitSimulationRunStatusSTATUSPENDINGUPLOAD,
+	oapi.LivekitSimulationRunStatusSTATUSGENERATING,
+	oapi.LivekitSimulationRunStatusSTATUSRUNNING,
+	oapi.LivekitSimulationRunStatusSTATUSSUMMARIZING,
+	oapi.LivekitSimulationRunStatusSTATUSCOMPLETED,
+	oapi.LivekitSimulationRunStatusSTATUSFAILED,
+	oapi.LivekitSimulationRunStatusSTATUSCANCELLED,
+}
+
+// parseSimulationRunStatus parses a --status value, such as running or
+// STATUS_RUNNING.
+func parseSimulationRunStatus(name string) (oapi.LivekitSimulationRunStatus, error) {
+	status := oapi.LivekitSimulationRunStatus("STATUS_" + strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(name)), "STATUS_"))
+	if status.Valid() {
+		return status, nil
+	}
+	valid := make([]string, len(simulationRunStatuses))
+	for i, s := range simulationRunStatuses {
+		valid[i] = strings.ToLower(strings.TrimPrefix(string(s), "STATUS_"))
+	}
+	return "", fmt.Errorf("invalid simulation status %q (expected one of: %s)", name, strings.Join(valid, ", "))
 }

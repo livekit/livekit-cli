@@ -29,7 +29,7 @@ import (
 	"github.com/moby/patternmatcher"
 	"github.com/moby/patternmatcher/ignorefile"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 //go:embed examples/*
@@ -137,6 +137,15 @@ func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreConten
 		if err != nil {
 			return err
 		}
+		// The container's working directory is dir, and the patterns of the
+		// .dockerignore are relative to it, so the path is too: one that
+		// kept dir, as in "apps/agent/src/agent.py" for a run from the
+		// repository root, names no file in the image.
+		path, err = filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		path = filepath.ToSlash(path)
 		if ignored, err := matcher.MatchesOrParentMatches(path); ignored {
 			return nil
 		} else if err != nil {
@@ -199,7 +208,7 @@ func validateEntrypoint(dir string, dockerfileContent []byte, dockerignoreConten
 		if err := form.Run(); err != nil {
 			return nil, err
 		}
-		newEntrypoint = util.ToUnixPath(selected)
+		newEntrypoint = selected
 	}
 
 	util.Statusf("Using entrypoint file [%s]", util.Accented(newEntrypoint))

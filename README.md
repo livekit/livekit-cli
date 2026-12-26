@@ -35,6 +35,8 @@ brew install livekit-cli
 curl -sSL https://get.livekit.io/cli | bash
 ```
 
+The script installs `lk` to `/usr/local/bin`. Set `LK_INSTALL_PATH` to install somewhere else.
+
 Or download a precompiled binary for the [latest release](https://github.com/livekit/livekit-cli/releases/latest)
 
 ## Windows
@@ -77,34 +79,76 @@ goreleaser build --single-target --snapshot --clean
 
 See `lk --help` for a complete list of subcommands. The `--help` flag can also be used on any subcommand for more information.
 
-## Set up your project
+## Sign in
 
-The quickest way to get started is to authenticate with your LiveKit Cloud account and link an existing project. If you haven't created an account or project yet, head [here](https://cloud.livekit.io) first. Then run the following:
+Sign in with your LiveKit Cloud account. If you haven't created an account or project yet, head [here](https://cloud.livekit.io) first. Then run the following:
 
 ```shell
 lk cloud auth
 ```
 
-Follow the URL to login in the browser and choose your project to link. When you return to your terminal, you'll have the option to use this project as the default.
+Open the printed URL in a browser to approve the sign-in. Commands then act as you, on the projects your account can access, so you don't pass `url`, `api-key`, or `api-secret`. A session lasts 30 days.
 
-When a default project is set up, you can omit `url`, `api-key`, and `api-secret` when using the CLI. You can also set up multiple projects, and temporarily switch the active project used with the `--project` flag, or persistently using `lk project set-default`.
-
-### Adding a project manually
-
-```shell
-lk project add --api-key <key> --api-secret <secret> <project_name>
-```
-### Listing projects
+With several projects, pick the one a command acts on with `--project`, or set a default:
 
 ```shell
 lk project list
-```
-
-### Switching defaults
-    
-```shell
 lk project set-default <project_name>
 ```
+
+### Using API keys
+
+Self-hosted servers, CI, and scripts use an API key instead of a sign-in. `lk` uses one only when you choose it: pass `--legacy-auth`, or set `LIVEKIT_LEGACY_AUTH=1`:
+
+```shell
+export LIVEKIT_LEGACY_AUTH=1
+export LIVEKIT_URL=<url> LIVEKIT_API_KEY=<key> LIVEKIT_API_SECRET=<secret>
+lk room list
+```
+
+You can also save a key under a name, and select it with `--project`:
+
+```shell
+lk project add --url <url> --api-key <key> --api-secret <secret> <project_name>
+```
+
+`lk` never switches to an API key by itself. When nobody is signed in, or a session has expired, a command fails and says how to sign in, even if an API key is saved or exported, and even for a self-hosted server. Commands that pass `--api-key` or `--api-secret` on the command line, or `--dev`, use the key. On a machine that has API keys saved from 2.x, the first command in a terminal asks whether to sign in or to keep using API keys, and saves the second as `auth_mode: legacy` in the CLI config.
+
+### Upgrading from 2.x
+
+Before 3.0, API keys were the default and signing in was behind `--user-auth`. See the [migration guide](https://docs.livekit.io/reference/developer-tools/livekit-cli/migrate-to-v3/).
+
+Scripts and CI also need `--yes` on commands that delete for good: without a terminal, `lk agent delete`, `lk agent update-secrets --overwrite`, and the project, workspace, API key, webhook and Agent Builder deletes now stop instead of going ahead unasked. `lk number purchase` and `lk number release`, which had no confirmation, now ask in a terminal and need `--yes` without one. So do `lk project member remove` and `lk workspace member delete`, which asked only about a member who owned API keys.
+
+`lk analytics` now runs only as a signed-in user. Reading sessions with an API key (`lk analytics --experimental session list` and `get`) is gone, along with `session list --page`: sign in, and page with `--cursor`. `--experimental` is still accepted and does nothing.
+
+JSON is printed only with `--json`. `lk room create` and `lk room update` now print the room as a table, like `lk room list`, `lk room participants get` prints the participant's details, and `lk room participants update` prints a line where it printed its request. Pass `--json` for JSON. `--verbose` no longer turns the table of `lk ingress list` into JSON, and the request that the SIP, ingress and dispatch commands print with `--verbose` goes to stderr.
+
+More commands take `--json`: the room, egress and ingress commands that change something, `lk sip participant transfer`, `lk number release`, `lk agent create` and `lk agent deploy`, and `lk agent simulate text` and `audio`, which print the finished run as `lk agent simulate export` does. A command whose change the server answers with nothing prints what it changed, such as `{"room": "demo", "deleted": true}`. The output is one JSON document: a SIP create given several request files, or a SIP delete given several IDs, prints an array of the results, and when one fails, those before it. `lk agent delete --deployment` names the deployment it deleted.
+
+With `--json`, a list that is empty is `[]`, in the shape of a full one: `lk room list --json` prints `{"rooms": []}` where it printed `{}`, and `lk egress list --json` prints `[]` where it printed `null`.
+
+`lk` is no longer also installed as `livekit-cli`, its name in 1.x: `install-cli.sh` and `make install` don't create that link, and `install-cli.sh` removes the one an earlier run made. Call `lk`.
+
+A SIP request file that sets `media` can't be combined with `--media-enc`, `--codecs` or `--no-default-codecs`: set media in the file or with the flags. A file's `display_name` and `media`, which `lk sip participant create` dropped when no flag gave them, are now sent.
+
+The commands of `livekit-cli` 1.x, long hidden from help, are removed. Use the command that replaced each one:
+
+| Removed | Use |
+| --- | --- |
+| `create-room`, `list-rooms`, `list-room`, `update-room-metadata` | `lk room create`, `lk room list`, `lk room update` |
+| `list-participants`, `get-participant`, `remove-participant`, `update-participant` | `lk room participants list`, `get`, `remove`, `update` |
+| `mute-track`, `update-subscriptions`, `send-data`, `join-room` | `lk room mute-track`, `update-subscriptions`, `send-data`, `join` |
+| `create-token` | `lk token create` |
+| `start-room-composite-egress`, `start-web-egress`, `start-participant-egress`, `start-track-composite-egress`, `start-track-egress` | `lk egress start --type room-composite`, `web`, `participant`, `track-composite`, `track` |
+| `list-egress`, `stop-egress`, `update-layout`, `update-stream`, `test-egress-template` | `lk egress list`, `stop`, `update-layout`, `update-stream`, `test-template` |
+| `create-ingress`, `update-ingress`, `list-ingress`, `delete-ingress` | `lk ingress create`, `update`, `list`, `delete` |
+| `list-sip-trunk`, `delete-sip-trunk` | `lk sip inbound list` and `delete`, `lk sip outbound list` and `delete` |
+| `create-sip-dispatch-rule`, `list-sip-dispatch-rule`, `delete-sip-dispatch-rule` | `lk sip dispatch create`, `list`, `delete` |
+| `create-sip-participant` | `lk sip participant create` |
+| `load-test` | `lk perf load-test` |
+
+Some arguments changed with the names: `lk ingress delete ID` where `delete-ingress` took `--id`, and a request file as an argument where the old commands took `--request`. `lk <command> --help` shows each one.
 
 ## Bootstrapping an application
 
@@ -250,7 +294,7 @@ gst-launch-1.0 -e -v \
       tcpserversink host=0.0.0.0 port=5007 sync=false async=false
 ```
 
-Use `livekit-cli` to publish the 3 resolution streams to a single Simulcast track.
+Use `lk` to publish the 3 resolution streams to a single Simulcast track.
 
 ```shell
 lk room join --identity <name> --url "<url>" --api-key "<key>" --api-secret "<secret>" \
@@ -296,7 +340,7 @@ lk egress start --type track <path/to/request.json>
 
 ### Testing egress templates
 
-In order to speed up the development cycle of your recording templates, we provide a sub-command `test-egress-template` that
+In order to speed up the development cycle of your recording templates, we provide a sub-command `lk egress test-template` that
 helps you to validate your templates.
 
 The command will spin up a few virtual publishers, and then simulate them joining your room
@@ -318,14 +362,14 @@ This command will launch a browser pointed at `http://localhost:3000`, while sim
 
 Load testing utility for LiveKit. This tool is quite versatile and is able to simulate various types of load.
 
-Note: `livekit-load-tester` has been renamed to sub-command `lk load-test`
+Note: `livekit-load-tester` has been renamed to sub-command `lk perf load-test`
 
 ### Quickstart
 
 This guide requires a LiveKit server instance to be set up. You can start a load tester with:
 
 ```shell
-lk load-test \
+lk perf load-test \
   --room test-room \
   --video-publishers 8
 ```
@@ -337,7 +381,7 @@ This simulates 8 video publishers to the room, with no subscribers. Video tracks
 To test audio capabilities in your app, you can also simulate simultaneous speakers to the room.
 
 ```shell
-lk load-test \
+lk perf load-test \
   --room test-room \
   --audio-publishers 5
 ```
@@ -392,7 +436,7 @@ of data sent to its subscribers.
 Use this command to simulate a load test of 5 publishers, and 500 subscribers:
 
 ```shell
-lk load-test \
+lk perf load-test \
   --duration 1m \
   --video-publishers 5 \
   --subscribers 500
@@ -500,7 +544,7 @@ lk agent debugger status                      # active agent, its tools, state, 
 lk agent debugger stop --chat-history         # closing summary, plus the whole conversation
 ```
 
-`start` takes an optional entrypoint (`lk agent debugger start src/my_agent.py`) when the project doesn't use the default `agent.py`/`src/agent.py` or `main.ts`/`src/main.ts`; arguments after `--` go to the interpreter.
+`start` takes an optional entrypoint (`lk agent debugger start src/my_agent.py`) when the project doesn't use the default `agent.py`/`main.py` or `main.ts`/`main.js` (at the root or under `src/`); arguments after `--` go to the interpreter.
 
 Useful options:
 
@@ -585,6 +629,8 @@ Skills are copied (not symlinked) into each agent's skills directory; agents tha
 
 `lk agent init` offers to install skills into new agent projects for the coding agents on your machine; pass `--skills=false` to skip.
 
+If a coding agent is on your machine but no LiveKit skills are installed, `lk` offers once, in a terminal, to install them globally (`lk skills install --global`). Runs without a terminal or with `--yes`, such as a coding agent calling `lk`, print a one-line tip instead and never wait for input. Neither appears in CI, with `--quiet` or `--json`, or when `LK_NO_SKILLS_PROMPT=1` is set.
+
 ## Additional notes
 
 ### Parameter precedence
@@ -623,23 +669,13 @@ lk token create --join \
   --room "room-%x"
 ```
 
-# Release
-
-This project shares the same **Major** and **minor** version as [`server-sdk-go`](https://github.com/livekit/server-sdk-go) for compatibility. The `livekit-cli` must always import `server-sdk-go` with  matching **major** and **minor** versions. When introducing breaking changes to `server-sdk-go`, increment its **minor** version and update `livekit-cli` to use the new version, releasing a matching CLI version accordingly.
-
-valid | livekit-cli | server-sdk-go | server constraint | explanation
----   | ---         | ---           | ---               | ---
-✅     | 2.2.2       | 2.2.0         | >= 2.2.0         | minor/major version match
-❌     | 2.3.2       | 2.2.2         | >= 2.2.0         | minor version ahead
-❌     | 3.2.2       | 2.2.2         | >= 2.2.0         | major version ahead
-❌     | 2.2.2       | 2.3.2         | >= 2.3.0         | minor version behind
-
 <!--BEGIN_REPO_NAV-->
 <br/><table>
 <thead><tr><th colspan="2">LiveKit Ecosystem</th></tr></thead>
 <tbody>
 <tr><td>Agents SDKs</td><td><a href="https://github.com/livekit/agents">Python</a> · <a href="https://github.com/livekit/agents-js">Node.js</a></td></tr><tr></tr>
 <tr><td>LiveKit SDKs</td><td><a href="https://github.com/livekit/client-sdk-js">Browser</a> · <a href="https://github.com/livekit/client-sdk-swift">Swift</a> · <a href="https://github.com/livekit/client-sdk-android">Android</a> · <a href="https://github.com/livekit/client-sdk-flutter">Flutter</a> · <a href="https://github.com/livekit/client-sdk-react-native">React Native</a> · <a href="https://github.com/livekit/rust-sdks">Rust</a> · <a href="https://github.com/livekit/node-sdks">Node.js</a> · <a href="https://github.com/livekit/python-sdks">Python</a> · <a href="https://github.com/livekit/client-sdk-unity">Unity</a> · <a href="https://github.com/livekit/client-sdk-unity-web">Unity (WebGL)</a> · <a href="https://github.com/livekit/client-sdk-esp32">ESP32</a> · <a href="https://github.com/livekit/client-sdk-cpp">C++</a></td></tr><tr></tr>
+<tr><td>Robotics</td><td><a href="https://github.com/livekit/portal">Portal</a> · <a href="https://github.com/livekit/ros-portal">Portal for ROS</a></td></tr><tr></tr>
 <tr><td>Starter Apps</td><td><a href="https://github.com/livekit-examples/agent-starter-python">Python Agent</a> · <a href="https://github.com/livekit-examples/agent-starter-node">TypeScript Agent</a> · <a href="https://github.com/livekit-examples/agent-starter-react">React App</a> · <a href="https://github.com/livekit-examples/agent-starter-swift">SwiftUI App</a> · <a href="https://github.com/livekit-examples/agent-starter-android">Android App</a> · <a href="https://github.com/livekit-examples/agent-starter-flutter">Flutter App</a> · <a href="https://github.com/livekit-examples/agent-starter-react-native">React Native App</a> · <a href="https://github.com/livekit-examples/agent-starter-embed">Web Embed</a></td></tr><tr></tr>
 <tr><td>UI Components</td><td><a href="https://github.com/livekit/components-js">React</a> · <a href="https://github.com/livekit/components-android">Android Compose</a> · <a href="https://github.com/livekit/components-swift">SwiftUI</a> · <a href="https://github.com/livekit/components-flutter">Flutter</a></td></tr><tr></tr>
 <tr><td>Server APIs</td><td><a href="https://github.com/livekit/node-sdks">Node.js</a> · <a href="https://github.com/livekit/server-sdk-go">Golang</a> · <a href="https://github.com/livekit/server-sdk-ruby">Ruby</a> · <a href="https://github.com/livekit/server-sdk-kotlin">Java/Kotlin</a> · <a href="https://github.com/livekit/python-sdks">Python</a> · <a href="https://github.com/livekit/rust-sdks">Rust</a> · <a href="https://github.com/agence104/livekit-server-sdk-php">PHP (community)</a> · <a href="https://github.com/pabloFuente/livekit-server-sdk-dotnet">.NET (community)</a></td></tr><tr></tr>

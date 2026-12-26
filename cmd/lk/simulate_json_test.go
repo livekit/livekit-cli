@@ -16,9 +16,13 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/livekit/protocol/livekit"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,4 +38,40 @@ func TestWriteSimulationRunJSONRejectsInvalidSummary(t *testing.T) {
 
 	require.ErrorContains(t, err, "decode simulation run summary")
 	require.Empty(t, output.String())
+}
+
+func TestAwaitTerminalRun(t *testing.T) {
+	running := &livekit.SimulationRun{Id: "SR_1", Status: livekit.SimulationRun_STATUS_RUNNING}
+	cancelled := &livekit.SimulationRun{Id: "SR_1", Status: livekit.SimulationRun_STATUS_CANCELLED}
+
+	t.Run("returns the run once it has ended", func(t *testing.T) {
+		fetches := 0
+		got := awaitTerminalRun(context.Background(), running, time.Second, time.Millisecond, func(context.Context) (*livekit.SimulationRun, error) {
+			fetches++
+			switch fetches {
+			case 1:
+				return nil, errors.New("unavailable")
+			case 2:
+				return running, nil
+			}
+			return cancelled, nil
+		})
+		assert.Same(t, cancelled, got)
+		assert.Equal(t, 3, fetches)
+	})
+
+	t.Run("gives up after the wait with the newest snapshot", func(t *testing.T) {
+		newer := &livekit.SimulationRun{Id: "SR_1", Status: livekit.SimulationRun_STATUS_RUNNING}
+		got := awaitTerminalRun(context.Background(), running, 20*time.Millisecond, time.Millisecond, func(context.Context) (*livekit.SimulationRun, error) {
+			return newer, nil
+		})
+		assert.Same(t, newer, got)
+	})
+
+	t.Run("keeps the last snapshot when no fetch succeeds", func(t *testing.T) {
+		got := awaitTerminalRun(context.Background(), running, 20*time.Millisecond, time.Millisecond, func(context.Context) (*livekit.SimulationRun, error) {
+			return nil, errors.New("unavailable")
+		})
+		assert.Same(t, running, got)
+	})
 }

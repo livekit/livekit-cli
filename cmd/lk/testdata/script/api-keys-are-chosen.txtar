@@ -1,0 +1,141 @@
+# lk runs with an API key only when asked to: with --legacy-auth,
+# LIVEKIT_LEGACY_AUTH, auth_mode: legacy in the CLI config, or --dev or
+# --api-key on the command line. Nothing else chooses one. A machine set up
+# before signing in was the default has API keys and no signed-in user: its
+# commands don't run with the key unasked. They fail, without calling
+# anything, and say how to sign in or how to choose API keys.
+! exec lk project list
+! stdout .
+cmp stderr want-not-signed-in
+! exec lk --quiet room list
+cmp stderr want-not-signed-in
+! exec lk --project one room list
+cmp stderr want-not-signed-in
+
+# Each way of choosing API keys runs the command with the saved key.
+exec lk --legacy-auth project list
+stdout 'one-abc'
+! stderr .
+
+env LIVEKIT_LEGACY_AUTH=1
+exec lk project list
+stdout 'one-abc'
+! stderr .
+env LIVEKIT_LEGACY_AUTH=
+
+# Commands that never authenticate, and a command group that only prints its
+# help, need neither.
+exec lk docs --help
+exec lk room
+! exec lk cloud auth --revoke
+stderr '^nobody is signed in, so there is no session to revoke\. To revoke a project''s API key, run `lk cloud auth --revoke --legacy-auth`$'
+
+# A key, secret and URL in the environment don't choose API keys: many shells
+# have them set for their agents and apps. Not for LiveKit Cloud,
+cp home/.livekit/cli-config.yaml cloud-config
+rm home/.livekit/cli-config.yaml
+env LIVEKIT_URL=wss://one-abc.livekit.cloud
+env LIVEKIT_API_KEY=APIone
+env LIVEKIT_API_SECRET=secretone
+! exec lk room list
+cmp stderr want-not-signed-in
+
+# and not for a self-hosted server, which lk no longer detects: it is used
+# with one of the choices above.
+env LIVEKIT_URL=ws://lab.test
+! exec lk room list
+cmp stderr want-not-signed-in
+! exec lk --url ws://lab.test room list
+cmp stderr want-not-signed-in
+respond POST http://lab.test/twirp/livekit.RoomService/ListRooms 200 ''
+exec lk --legacy-auth room list
+# --api-key on the command line is asking for that key.
+exec lk --url ws://lab.test --api-key APIone --api-secret secretone room list
+env LIVEKIT_URL=
+env LIVEKIT_API_KEY=
+env LIVEKIT_API_SECRET=
+
+# A saved self-hosted project isn't detected either, by default or by name.
+cp lab-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+! exec lk room list
+cmp stderr want-not-signed-in
+! exec lk --project lab room list
+cmp stderr want-not-signed-in
+exec lk --legacy-auth room list
+cmp stderr want-lab-stderr
+
+# auth_mode: legacy is the saved choice, which is how a machine that only
+# uses a self-hosted server is set up.
+cp lab-kept-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+exec lk room list
+cmp stderr want-lab-stderr
+
+# It holds even with a user signed in, until --user-auth or a new sign-in.
+cp kept-keys-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+exec lk project list
+stdout 'one-abc'
+! stderr .
+! exec lk project member list
+stderr '^this command isn''t available with an API key; auth_mode: legacy is saved in the CLI config: run `lk cloud auth` to sign in instead$'
+respond GET http://publicapi.test/v0/projects/p_1/members 200 '{"items":[]}'
+exec lk --user-auth project member list
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: wss://one-abc.livekit.cloud
+    api_key: APIone
+    api_secret: secretone
+-- lab-config --
+default_project: lab
+projects:
+  - name: lab
+    url: ws://lab.test
+    api_key: APIlab
+    api_secret: secretlab
+-- lab-kept-config --
+auth_mode: legacy
+default_project: lab
+projects:
+  - name: lab
+    url: ws://lab.test
+    api_key: APIlab
+    api_secret: secretlab
+-- kept-keys-config --
+auth_mode: legacy
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: wss://one-abc.livekit.cloud
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: wss://one-abc.livekit.cloud
+-- want-not-signed-in --
+no user is signed in. Sign in with `lk cloud auth`: it prints a link for a person to open in a browser. To use an API key instead, as a script, CI or a self-hosted server does, pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1
+-- want-lab-stderr --
+Using project [lab]
+-- want-requests --
+POST http://lab.test/twirp/livekit.RoomService/ListRooms apikey=APIone
+POST http://lab.test/twirp/livekit.RoomService/ListRooms apikey=APIone
+POST http://lab.test/twirp/livekit.RoomService/ListRooms apikey=APIlab
+POST http://lab.test/twirp/livekit.RoomService/ListRooms apikey=APIlab
+GET http://publicapi.test/v0/projects/p_1/members bearer=st_1 project=p_1

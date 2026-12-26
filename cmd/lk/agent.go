@@ -38,10 +38,9 @@ import (
 	"github.com/twitchtv/twirp"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	lkproto "github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	"github.com/livekit/server-sdk-go/v2/pkg/cloudagents"
@@ -128,14 +127,14 @@ var (
 	idFlag = func(required bool) *cli.StringFlag {
 		return &cli.StringFlag{
 			Name:     "id",
-			Usage:    fmt.Sprintf("`ID` of the agent. If unset, and the %s file is present, will use the id found there.", config.LiveKitTOMLFile),
+			Usage:    fmt.Sprintf("Agent `ID`. If unset, uses the ID in %s; without that file, the CLI prompts you to choose an agent.", config.LiveKitTOMLFile),
 			Required: required,
 		}
 	}
 
 	idSliceFlag = &cli.StringSliceFlag{
 		Name:     "id",
-		Usage:    "`IDs` of agent(s)",
+		Usage:    "Filter to one or more agent `IDs`. Repeatable.",
 		Required: false,
 	}
 
@@ -147,31 +146,41 @@ var (
 
 	attributeFlag = &cli.StringSliceFlag{
 		Name:     "attribute",
-		Usage:    "`KEY=VALUE` attribute pair, may be repeated. Merged with --attributes, taking precedence on conflicting keys.",
+		Usage:    "`KEY=VALUE` attribute to record on the new version. Repeatable. Merged with --attributes, taking precedence on conflicting keys.",
 		Required: false,
+	}
+
+	// versions filters by attributes instead of recording them.
+	versionsAttributesFlag = &cli.StringFlag{
+		Name:  "attributes",
+		Usage: "Show only versions that have every attribute in this `JSON` object of string key-value pairs, given as a literal or file path. Use \"-\" to read from stdin.",
+	}
+	versionsAttributeFlag = &cli.StringSliceFlag{
+		Name:  "attribute",
+		Usage: "Show only versions that have this `KEY=VALUE` attribute. Repeatable; a version must have all of them.",
 	}
 
 	noDefaultAttributesFlag = &cli.BoolFlag{
 		Name:  "no-default-attributes",
-		Usage: `Omit default git attributes from deployment.`,
+		Usage: "Don't record the default git_commit, git_branch, and git_tree attributes, which are added when the working directory is a git repository.",
 	}
 
 	secretsFileFlag = &cli.StringFlag{
 		Name:      "secrets-file",
-		Usage:     "`FILE` containing secret KEY=VALUE pairs, one per line. These will be injected as environment variables into the agent.",
+		Usage:     "`FILE` containing secret KEY=VALUE pairs, one per line. Injected as environment variables into the agent.",
 		TakesFile: true,
 		Required:  false,
 	}
 
 	secretsFlag = &cli.StringSliceFlag{
 		Name:     "secrets",
-		Usage:    "KEY=VALUE comma separated secrets. These will be injected as environment variables into the agent. These take precedence over secrets-file.",
+		Usage:    "One or more `KEY=VALUE` secrets. Repeat the flag for each secret. Injected as environment variables into the agent. Takes precedence over --secrets-file.",
 		Required: false,
 	}
 
 	secretsMountFlag = &cli.StringSliceFlag{
 		Name:     "secret-mount",
-		Usage:    "Local path to a secret file to be mounted on agent environment.",
+		Usage:    "Path to a `FILE` to load as a file-mounted secret in the agent container.",
 		Required: false,
 	}
 
@@ -184,32 +193,62 @@ var (
 
 	logTypeFlag = &cli.StringFlag{
 		Name:     "log-type",
-		Usage:    "Type of logs to retrieve. Valid values are 'deploy' and 'build'.",
+		Usage:    "Log `TYPE` to retrieve. Valid values: deploy, build.",
 		Value:    "deploy",
 		Required: false,
 	}
 
 	regionFlag = &cli.StringFlag{
 		Name:     "region",
-		Usage:    "Region to deploy the agent to. If unset, will deploy to the nearest region.",
+		Usage:    "`REGION` code to deploy the agent to. If unset, the CLI prompts you to select a region. Required in non-interactive mode.",
 		Required: false,
+	}
+
+	initRegionFlag = &cli.StringFlag{
+		Name:  "region",
+		Usage: "`REGION` code to deploy the agent to. Used only with --deploy. If unset, the CLI prompts you to select a region. Required in non-interactive mode.",
 	}
 
 	deploymentFlag = &cli.StringFlag{
 		Name:     "deployment",
-		Usage:    "Agent deployment",
+		Usage:    "`NAME` of the deployment. Defaults to production.",
 		Required: false,
+		Aliases:  []string{"d"},
+	}
+
+	// create always deploys to production and deploy keeps the region the agent
+	// was created in; both still accept these flags so existing scripts keep working.
+	ignoredDeploymentFlag = &cli.StringFlag{
+		Name:    "deployment",
+		Aliases: []string{"d"},
+		Hidden:  true,
+	}
+	ignoredRegionFlag = &cli.StringFlag{
+		Name:   "region",
+		Hidden: true,
+	}
+
+	deleteDeploymentFlag = &cli.StringFlag{
+		Name:    "deployment",
+		Usage:   "`NAME` of the non-production deployment to delete. If unset, deletes the entire agent, including production.",
+		Aliases: []string{"d"},
+	}
+
+	promoteDeploymentFlag = &cli.StringFlag{
+		Name:     "deployment",
+		Usage:    "`NAME` of the non-production deployment whose image is promoted to production.",
+		Required: true,
 		Aliases:  []string{"d"},
 	}
 
 	agentPrebuiltImageFlag = &cli.StringFlag{
 		Name:  "image",
-		Usage: "Pre-built image from the local Docker daemon (e.g. myimage:latest). Requires Docker.",
+		Usage: "Pre-built `IMAGE` from the local Docker daemon (e.g. myimage:latest). Requires Docker. lk agent deploy ignores --deployment with this flag.",
 	}
 
 	agentPrebuiltImageTarFlag = &cli.StringFlag{
 		Name:  "image-tar",
-		Usage: "Pre-built image from an OCI tar file (e.g. ./image.tar). No Docker daemon required.",
+		Usage: "Pre-built image from an OCI tar `FILE` (e.g. ./image.tar). No Docker daemon required. lk agent deploy ignores --deployment with this flag.",
 	}
 
 	skipSDKCheckFlag = &cli.BoolFlag{
@@ -220,10 +259,9 @@ var (
 
 	AgentCommands = []*cli.Command{
 		{
-			Name:            "agent",
-			Aliases:         []string{"a"},
-			Usage:           "Build, test, and deploy agents",
-			HideHelpCommand: true,
+			Name:    "agent",
+			Aliases: []string{"a"},
+			Usage:   "Build, test, and deploy agents",
 			Description: `Everything for LiveKit agents, from a new project to production.
 
 Locally: "init" scaffolds a project, "dev" runs it with hot reload, "console"
@@ -234,43 +272,30 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 "secrets", "versions", "rollback", and the rest manage it.`,
 			Commands: []*cli.Command{
 				{
-					Name:  "init",
-					Usage: "Create a new agent project from a template",
-					Before: func(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-						return createAgentClientWithOpts(ctx, cmd, confirmProject)
-					},
+					Name:   "init",
+					Usage:  "Create a new agent project from a template",
+					Before: createInitAgentClient,
 					Action: initAgent,
-					MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{{
-						Flags: [][]cli.Flag{{
-							&cli.StringFlag{
-								Name:  "lang",
-								Usage: "`LANGUAGE` of the starter template, one of \"python\", \"node\".",
-								Action: func(ctx context.Context, cmd *cli.Command, l string) error {
-									if _, ok := starterTemplateURLs[l]; !ok {
-										return fmt.Errorf("unsupported language: %s", l)
-									}
-									return nil
-								},
-							},
-							&cli.BoolFlag{
-								Name:  "deploy",
-								Usage: "If set, automatically deploys the agent to LiveKit Cloud after initialization.",
-								Value: false,
-							},
-							templateFlag,
-							templateURLFlag,
-						}, {
-							sandboxFlag,
-							&cli.BoolFlag{
-								Name:   "no-sandbox",
-								Usage:  "If set, will not create a sandbox for the project.",
-								Value:  true,
-								Hidden: true,
-							},
-						}},
-					}},
 					Flags: []cli.Flag{
-						regionFlag,
+						&cli.StringFlag{
+							Name:  "lang",
+							Usage: "`LANGUAGE` of the starter template. One of python, node. If unset, the CLI asks, with Python preselected. Defaults to Python in non-interactive mode. Ignored with --template or --template-url.",
+							Action: func(ctx context.Context, cmd *cli.Command, l string) error {
+								if _, ok := starterTemplateURLs[l]; !ok {
+									return fmt.Errorf("unsupported language: %s", l)
+								}
+								return nil
+							},
+						},
+						&cli.BoolFlag{
+							Name:  "deploy",
+							Usage: "Deploy the agent to LiveKit Cloud after initialization. Implies --install.",
+							Value: false,
+						},
+						templateFlag,
+						templateURLFlag,
+						templateBranchFlag,
+						initRegionFlag,
 						installFlag,
 						skillsSetupFlag,
 					},
@@ -288,7 +313,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						secretsMountFlag,
 						ignoreEmptySecretsFlag,
 						regionFlag,
-						deploymentFlag,
+						ignoredDeploymentFlag,
 						skipSDKCheckFlag,
 						agentPrebuiltImageFlag,
 						agentPrebuiltImageTarFlag,
@@ -309,7 +334,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Flags: []cli.Flag{
 						&cli.BoolFlag{
 							Name:     "overwrite",
-							Usage:    "Overwrite existing Dockerfile and/or .dockerignore if they exist.",
+							Usage:    "Overwrite existing Dockerfile and .dockerignore files.",
 							Required: false,
 							Value:    false,
 						},
@@ -339,7 +364,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						secretsFlag,
 						secretsFileFlag,
 						secretsMountFlag,
-						regionFlag,
+						ignoredRegionFlag,
 						deploymentFlag,
 						ignoreEmptySecretsFlag,
 						skipSDKCheckFlag,
@@ -358,7 +383,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Action: promoteAgent,
 					Flags: []cli.Flag{
 						idFlag(false),
-						deploymentFlag,
+						promoteDeploymentFlag,
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -407,8 +432,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Flags: []cli.Flag{
 						&cli.StringFlag{
 							Name:     "version",
-							Usage:    "Version to rollback to, defaults to most recent previous to current.",
-							Value:    "latest",
+							Usage:    "`VERSION` to roll back to, as listed by lk agent versions.",
 							Required: true,
 						},
 						idFlag(false),
@@ -425,6 +449,10 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						idFlag(false),
 						logTypeFlag,
 						deploymentFlag,
+						&cli.StringFlag{
+							Name:  "version",
+							Usage: "`VERSION` whose build log to print, as listed by lk agent versions, such as one whose build failed. With --log-type build (signed-in users only; not with an API key)",
+						},
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -436,7 +464,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Aliases: []string{"destroy"},
 					Flags: []cli.Flag{
 						idFlag(false),
-						deploymentFlag,
+						deleteDeploymentFlag,
 					},
 					ArgsUsage: "[working-dir]",
 				},
@@ -447,8 +475,8 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 					Action: listAgentVersions,
 					Flags: []cli.Flag{
 						idFlag(false),
-						attributeFlag,
-						attributesFlag,
+						versionsAttributeFlag,
+						versionsAttributesFlag,
 						jsonFlag,
 					},
 					ArgsUsage: "[working-dir]",
@@ -487,7 +515,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 						idFlag(false),
 						&cli.BoolFlag{
 							Name:     "overwrite",
-							Usage:    "If set, will overwrite existing secrets.",
+							Usage:    "Replace all of the agent's existing secrets with the ones given, instead of adding to and updating them. Asks for confirmation unless --yes.",
 							Required: false,
 							Value:    false,
 						},
@@ -502,7 +530,7 @@ On LiveKit Cloud: "create" and "deploy" ship it, then "status", "logs",
 		},
 	}
 	subdomainPattern = regexp.MustCompile(`^(?:https?|wss?)://([^.]+)\.`)
-	agentsClient     *cloudagents.Client
+	agentsClient     agentAPI
 	ignoredSecrets   = []string{
 		"LIVEKIT_API_KEY",
 		"LIVEKIT_API_SECRET",
@@ -517,21 +545,40 @@ func noAgentError() error {
 		"To get started, see: https://docs.livekit.io/agents/quickstart")
 }
 
+// createAgentClient is the Before of the commands whose argument is an
+// existing agent's directory. The directory comes first: resolving the
+// project reads (and caches, see requireConfig) the livekit.toml in it, which
+// must be that agent's rather than the current directory's.
 func createAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	return createAgentClientWithOpts(ctx, cmd)
-}
-
-func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
-	var err error
-
-	if _, err := requireProjectForSDK(ctx, cmd, opts...); err != nil {
-		return ctx, err
-	}
-
 	if cmd.NArg() > 0 {
 		workingDir = cmd.Args().First()
 	}
+	if _, err := requireProjectForSDK(ctx, cmd); err != nil {
+		return ctx, err
+	}
+	return createAgentClientForDir(ctx, cmd)
+}
 
+// createInitAgentClient is the Before of `agent init`, whose argument names
+// the directory it creates. The project comes from the current directory, as
+// for an agent made there; then the new agent's directory becomes the working
+// directory, without the current directory's livekit.toml, which belongs to
+// another agent.
+func createInitAgentClient(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if _, err := requireProjectForSDK(ctx, cmd, confirmProject); err != nil {
+		return ctx, err
+	}
+	if cmd.NArg() > 0 {
+		workingDir = cmd.Args().First()
+		lkConfig = nil
+	}
+	return createAgentClientForDir(ctx, cmd)
+}
+
+// createAgentClientForDir creates agentsClient and privateLinksClient for the
+// resolved project, once it's checked against the livekit.toml in workingDir,
+// if any. cmd picks their backend (see newAgentAPI).
+func createAgentClientForDir(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	// If a project has been manually selected that conflicts with the agent's config,
 	// or if the config file is malformed, this is an error. If the config does not exist,
 	// we assume it gets created later.
@@ -549,14 +596,7 @@ func createAgentClientWithOpts(ctx context.Context, cmd *cli.Command, opts ...lo
 		}
 	}
 
-	// cloudagents' registry transport signs image pushes itself and sends them
-	// through http.DefaultTransport, out of reach of the session transport.
-	// Refuse up front, before create registers an agent.
-	if isSessionProject(project) && (cmd.String("image") != "" || cmd.String("image-tar") != "") {
-		return ctx, errors.New("deploying a prebuilt image (--image, --image-tar) is not yet supported under --experimental-auth")
-	}
-
-	agentsClient, err = newAgentsClient(project)
+	agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 	if err != nil {
 		return ctx, err
 	}
@@ -571,8 +611,8 @@ var starterTemplateURLs = map[string]string{
 }
 
 // newAgentsClient returns a cloud agents client for pc. For a session project
-// its requests (twirp calls and the log/build streams alike) go through an
-// HTTP client that swaps in session tokens.
+// its requests (twirp calls, the log/build streams and image pushes alike) go
+// through an HTTP client that swaps in session tokens.
 func newAgentsClient(pc *config.ProjectConfig) (*cloudagents.Client, error) {
 	opts := []cloudagents.ClientOption{cloudagents.WithProject(pc.URL, pc.APIKey, pc.APISecret)}
 	if src := sessionTokenSource(pc); src != nil {
@@ -613,38 +653,6 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 		appName = project.Name
 	}
 
-	// Create sandbox only when not disabled by flag and we don't already have one
-	if !cmd.Bool("no-sandbox") && sandboxID == "" {
-		if err := out.Await("Creating sandbox app...", ctx, func(ctx context.Context) error {
-			token, err := requireToken(ctx, cmd)
-			if err != nil {
-				return err
-			}
-
-			// TODO: (@rektdeckard) figure out why AccessKeyProvider does not immediately
-			// have access to newly-created API keys, then remove this sleep
-			time.Sleep(4 * time.Second)
-			sandboxID, err = bootstrap.CreateSandbox(
-				ctx,
-				appName,
-				// NOTE: we may want to support embed sandbox in the future
-				"https://github.com/livekit-examples/agent-starter-react",
-				token,
-				serverURL,
-			)
-
-			// We set sandbox ID in env for use in template tasks
-			os.Setenv("LIVEKIT_SANDBOX_ID", sandboxID)
-
-			return err
-		}); err != nil {
-			return fmt.Errorf("failed to create sandbox: %w", err)
-		} else {
-			out.Status("Creating sandbox app...")
-			out.Statusf("Created sandbox app [%s]", util.Accented(sandboxID))
-		}
-	}
-
 	// Run template bootstrap
 	shouldDeploy := cmd.Bool("deploy")
 	if shouldDeploy {
@@ -659,6 +667,11 @@ func initAgent(ctx context.Context, cmd *cli.Command) error {
 	}); err != nil {
 		return err
 	}
+	// The new agent is in the directory just made (named by the argument, the
+	// project or the prompt), with its own livekit.toml: the current
+	// directory's, if any, is another agent's.
+	workingDir, lkConfig = appName, nil
+
 	// Deploy if requested
 	if shouldDeploy {
 		out.Status("Deploying agent...")
@@ -701,7 +714,7 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 			(&resolvedProject{project: project, source: sourceSelected}).announce()
 			var err error
 			// Recreate the client with the new project
-			agentsClient, err = newAgentsClient(project)
+			agentsClient, privateLinksClient, err = newAgentAPI(cmd, project)
 			if err != nil {
 				return err
 			}
@@ -722,6 +735,14 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 
 	if configExists && lkConfig.Agent != nil {
 		out.Statusf("Using agent configuration [%s]", util.Accented(tomlFilename))
+		// The agent is created in the project chosen above, so that's the
+		// project its livekit.toml must name once it holds the new agent's
+		// ID. They differ when a template brought its own livekit.toml, or
+		// another project was selected above.
+		if sub := subdomainMatches[1]; lkConfig.Project.Subdomain != sub {
+			out.Statusf("Setting the project in [%s] to [%s], was [%s]", util.Accented(tomlFilename), util.Accented(sub), lkConfig.Project.Subdomain)
+			lkConfig.Project.Subdomain = sub
+		}
 	} else {
 		lkConfig = config.NewLiveKitTOML(subdomainMatches[1]).WithDefaultAgent()
 	}
@@ -765,7 +786,10 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 		out.Statusf("Created agent with ID [%s]", util.Accented(agentID))
-		return deployPrebuiltImage(buildContext, agentID, imageRef, imageTar, attrs)
+		if err := deployPrebuiltImage(buildContext, agentID, imageRef, imageTar, attrs); err != nil {
+			return err
+		}
+		return renderAgentDone(cmd, agentID, "created")
 	}
 
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
@@ -798,11 +822,28 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 	excludeFiles := []string{fmt.Sprintf("**/%s", config.LiveKitTOMLFile)}
 	resp, err := agentsClient.CreateAgent(buildContext, os.DirFS(workingDir), secrets, regions, attrs, excludeFiles, os.Stderr)
 	if err != nil {
+		// For a signed-in user, CreateAgent can fail after it created the agent.
+		// Save its ID then, as the --image path does once it registers the
+		// agent, so that `lk agent deploy` and `lk agent status` find it.
+		var created *agentCreatedError
+		if errors.As(err, &created) {
+			lkConfig.Agent.ID = created.agentID
+			if saveErr := lkConfig.SaveTOMLFile(workingDir, tomlFilename); saveErr != nil {
+				return errors.Join(fmt.Errorf("unable to create agent: %w", err), saveErr)
+			}
+			out.Statusf("Created agent with ID [%s]", util.Accented(created.agentID))
+		}
 		if errors.Is(err, context.Canceled) {
-			// The client disconnected (Ctrl-C). The agent is registered and its build runs
-			// to completion on the server, so this is not a failure. The agent ID was not
-			// saved locally (resp is nil here), so point at `list` rather than `status`.
-			out.Status("Disconnected. The build continues on the server; run `lk agent list` to find it.")
+			// The client disconnected (Ctrl-C). A build that the server has started runs
+			// to completion, so this is not a failure. With an API key, lk can't tell
+			// whether the request got that far, so the line doesn't say that it did.
+			// When no agent ID was saved locally (created is nil), `lk agent status`
+			// finds no agent, so point at `list`.
+			check := "list"
+			if created != nil {
+				check = "status"
+			}
+			out.Statusf("Disconnected. If the build started, it continues on the server; run `lk agent %s` to check.", check)
 			return nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -823,6 +864,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 
 	out.Status("Build completed - You can view build logs later with `lk agent logs --log-type=build`")
 
+	// With --json the result is the agent, on stdout, so lk doesn't offer to
+	// follow the runtime log there.
+	if cmd.Bool("json") {
+		return renderAgentDone(cmd, resp.AgentId, "created")
+	}
 	if !SkipPrompts(cmd) {
 		viewLogs := true
 		if err := huh.NewForm(
@@ -836,8 +882,11 @@ func createAgent(ctx context.Context, cmd *cli.Command) error {
 		).Run(); err != nil {
 			return err
 		} else if viewLogs {
+			if len(resp.ServerRegions) == 0 {
+				return fmt.Errorf("agent [%s] was created, but no region was returned to stream its logs from; view them with `lk agent logs`", resp.AgentId)
+			}
 			out.Status("Tailing runtime logs...safe to exit at any time")
-			return agentsClient.StreamLogs(ctx, "deploy", lkConfig.Agent.ID, "", os.Stdout, resp.ServerRegions[0])
+			return tailCreatedAgentLogs(ctx, agentsClient, lkConfig.Agent.ID, resp.ServerRegions[0], os.Stdout)
 		}
 	}
 	return nil
@@ -960,7 +1009,9 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 			return fmt.Errorf("unable to deploy prebuilt image: %w", err)
 		}
 		out.Status("Deployed agent")
-		return nil
+		// No deployment in the result: a prebuilt image doesn't go to the
+		// one --deployment names (see the flag's help).
+		return renderAgentDone(cmd, agentId, "deployed")
 	}
 
 	projectType, err := agentfs.DetectProjectType(os.DirFS(workingDir))
@@ -1003,7 +1054,20 @@ func deployAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	reportDeployment(ctx, agentId, agentDeployment)
-	return nil
+	return renderAgentDone(cmd, agentId, "deployed", "deployment", deploymentName(agentDeployment))
+}
+
+// renderAgentDone is the --json result of lk agent create and deploy, which
+// say what they did on stderr as they go: the agent's ID and done, which is
+// true, with fields, as in {"id": "CA_1", "deployed": true, "deployment":
+// "production"}. Neither command gets the new version from the server, so
+// the result names none: lk agent versions --json lists it. Without --json
+// it prints nothing.
+func renderAgentDone(cmd *cli.Command, agentID, done string, fields ...any) error {
+	if !cmd.Bool("json") {
+		return nil
+	}
+	return renderDone(cmd, "", done, append([]any{"id", agentID}, fields...)...)
 }
 
 // reportDeployment prints a summary of a completed deployment — the agent name,
@@ -1082,8 +1146,8 @@ func promoteAgent(ctx context.Context, cmd *cli.Command) error {
 		}
 		return fmt.Errorf("unable to promote agent: %w", err)
 	}
-	out.Statusf("Promoted agent from deployment [%s] to production", util.Accented(agentDeployment))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "promoted",
+		fmt.Sprintf("Promoted agent from deployment [%s] to production", util.Accented(agentDeployment)))
 }
 
 // deployPrebuiltImage pushes a locally-built image through the cloud-agents OCI proxy.
@@ -1238,14 +1302,17 @@ func restartAgent(ctx context.Context, cmd *cli.Command) error {
 		AgentId: agentID,
 	})
 	if err != nil {
-		return err
+		if twerr, ok := err.(twirp.Error); ok {
+			return fmt.Errorf("unable to restart agent: %s", twerr.Msg())
+		}
+		return fmt.Errorf("unable to restart agent: %w", err)
 	}
 	if !resp.Success {
 		return fmt.Errorf("failed to restart agent: %s", resp.Message)
 	}
 
-	out.Statusf("Restarted agent [%s]", util.Accented(agentID))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "restarted",
+		fmt.Sprintf("Restarted agent [%s]", util.Accented(agentID)))
 }
 
 func updateAgent(ctx context.Context, cmd *cli.Command) error {
@@ -1286,9 +1353,11 @@ func updateAgent(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if resp.Success {
-		out.Statusf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID))
-		err = lkConfig.SaveTOMLFile("", tomlFilename)
-		return err
+		// The agent's config is unchanged, so there's nothing to save: saving
+		// it to the current directory would overwrite another agent's when
+		// the agent's directory was given.
+		return util.RenderAction(out, cmd.Bool("json"), "id", lkConfig.Agent.ID, "updated",
+			fmt.Sprintf("Updated agent [%s]", util.Accented(lkConfig.Agent.ID)))
 	}
 
 	return fmt.Errorf("failed to update agent: %s", resp.Message)
@@ -1321,15 +1390,41 @@ func rollbackAgent(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("failed to rollback agent %s", resp.Message)
 	}
 
-	out.Statusf("Rolled back agent [%s] to version [%s]", util.Accented(agentID), util.Accented(cmd.String("version")))
-
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "rolledBack",
+		fmt.Sprintf("Rolled back agent [%s] to version [%s]", util.Accented(agentID), util.Accented(cmd.String("version"))))
 }
 
+// agentLogsModeFlags: only the Public API reads a build log by its version.
+// With an API key, cloud agents streams the log of the version that a
+// deployment runs.
+var agentLogsModeFlags = authModeFlags{userAuthOnly: []string{"version"}}
+
 func getLogs(ctx context.Context, cmd *cli.Command) error {
+	if err := agentLogsModeFlags.validate(cmd); err != nil {
+		return err
+	}
+	logType, version := cmd.String("log-type"), cmd.String("version")
+	switch {
+	case cmd.IsSet("version") && version == "":
+		return errors.New("--version needs a version, as listed by `lk agent versions`")
+	case version != "" && logType != buildLogType:
+		return errors.New("--version names a build, so it needs --log-type build: a runtime log is the log of a deployment")
+	case version != "" && cmd.String("deployment") != "":
+		return errors.New("pass --version or --deployment, not both: --deployment prints the build log of the version that the deployment runs")
+	}
+
 	agentID, err := getAgentID(ctx, cmd, workingDir, tomlFilename, true)
 	if err != nil {
 		return err
+	}
+
+	// For a signed-in user, lk reads a build log from the Public API by the
+	// agent's version, so it needs no deployment to stream from.
+	if logType == buildLogType && userAuthEnabled(cmd) {
+		if api, ok := agentsClient.(*userAuthAgentAPI); ok {
+			return api.WriteBuildLog(ctx, agentID, cmd.String("deployment"), version, os.Stdout)
+		}
+		return agentsClient.StreamLogs(ctx, logType, agentID, cmd.String("deployment"), os.Stdout, "")
 	}
 
 	response, err := agentsClient.ListAgents(ctx, &lkproto.ListAgentsRequest{
@@ -1339,7 +1434,7 @@ func getLogs(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if len(response.Agents) == 0 {
+	if len(response.Agents) == 0 || len(response.Agents[0].AgentDeployments) == 0 {
 		return fmt.Errorf("no agent deployments found")
 	}
 
@@ -1355,15 +1450,22 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 	agentDeployment := cmd.String("deployment")
 	agentMsg := fmt.Sprintf("agent [%s]", util.Accented(agentID))
 	if agentDeployment != "" {
-		agentMsg += fmt.Sprintf(" deployment [%s]", util.Accented(agentDeployment))
+		agentMsg = fmt.Sprintf("deployment [%s] of agent [%s]", util.Accented(agentDeployment), util.Accented(agentID))
 	}
 
+	refusal := fmt.Sprintf("this deletes agent [%s], which can't be undone", agentID)
+	if agentDeployment != "" {
+		refusal = fmt.Sprintf("this deletes deployment [%s] of agent [%s], which can't be undone", agentDeployment, agentID)
+	}
+	if err := requireYesIfCantAsk(cmd, refusal); err != nil {
+		return err
+	}
 	if !SkipPrompts(cmd) {
 		var confirmDelete bool
 		if err := huh.NewForm(
 			huh.NewGroup(
 				util.Confirm().
-					Title(fmt.Sprintf("Are you sure you want to delete agent %s?", agentMsg)).
+					Title(fmt.Sprintf("Are you sure you want to delete %s?", agentMsg)).
 					Value(&confirmDelete).
 					WithTheme(util.FormTheme()),
 			),
@@ -1378,7 +1480,7 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 
 	var res *lkproto.DeleteAgentResponse
 	if err = out.Await(
-		fmt.Sprintf("Deleting agent %s", agentMsg),
+		fmt.Sprintf("Deleting %s", agentMsg),
 		ctx,
 		func(ctx context.Context) error {
 			var clientErr error
@@ -1399,8 +1501,13 @@ func deleteAgent(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("failed to delete agent %s", res.Message)
 	}
 
-	out.Statusf("Deleted agent %s", agentMsg)
-	return nil
+	// With --deployment the agent is still there: the JSON names the
+	// deployment that was deleted, and the agent it was a deployment of.
+	fields := []any{"id", agentID}
+	if agentDeployment != "" {
+		fields = append(fields, "deployment", agentDeployment)
+	}
+	return renderDone(cmd, fmt.Sprintf("Deleted %s", agentMsg), "deleted", fields...)
 }
 
 // resolveAttributes merges attribute inputs from the --attributes JSON flag
@@ -1760,6 +1867,9 @@ func updateAgentSecrets(ctx context.Context, cmd *cli.Command) error {
 
 	var confirmOverwrite bool
 	if cmd.Bool("overwrite") {
+		if err := requireYesIfCantAsk(cmd, fmt.Sprintf("--overwrite removes every secret agent [%s] has before it sets these", agentID)); err != nil {
+			return err
+		}
 		confirmOverwrite = SkipPrompts(cmd)
 		if !SkipPrompts(cmd) {
 			if err := huh.NewForm(
@@ -1793,8 +1903,7 @@ func updateAgentSecrets(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if resp.Success {
-		out.Status("Updated agent secrets")
-		return nil
+		return util.RenderAction(out, cmd.Bool("json"), "id", agentID, "secretsUpdated", "Updated agent secrets")
 	}
 
 	return fmt.Errorf("failed to update agent secrets: %s", resp.Message)

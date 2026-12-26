@@ -1,0 +1,40 @@
+# --api-key or --api-secret on the command line with --user-auth is an error
+# naming what to remove: the one chooses API keys and the other the signed-in
+# user, and lk doesn't guess which was meant. Nothing is called.
+! exec lk --user-auth --api-key APIone --api-secret secretone --url ws://one.test room list
+stderr '^--api-key and --api-secret can''t be combined with --user-auth; remove --user-auth or drop --api-key and --api-secret$'
+
+! exec lk --user-auth project list --api-key APIone
+stderr '^--api-key can''t be combined with --user-auth; remove --user-auth or drop --api-key$'
+
+! exec lk --user-auth room list --api-secret secretone
+stderr '^--api-secret can''t be combined with --user-auth; remove --user-auth or drop --api-secret$'
+
+# On the command line they are refused also when the environment has the
+# same values.
+env LIVEKIT_API_KEY=APIone
+env LIVEKIT_API_SECRET=secretone
+! exec lk --user-auth --api-key APIone --api-secret secretone project list
+stderr '^--api-key and --api-secret can''t be combined with --user-auth; remove --user-auth or drop --api-key and --api-secret$'
+
+requests
+! stdout .
+
+# In the environment alone they choose nothing, and aren't refused (see
+# env-keys-with-user-auth).
+respond GET http://publicapi.test/v0/projects 200 '{"items":[{"id":"p_1","name":"one"}]}'
+exec lk --user-auth project list
+stdout 'p_1'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test

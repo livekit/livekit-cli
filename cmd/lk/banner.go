@@ -15,7 +15,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,25 +22,24 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Masterminds/semver/v3"
+	"github.com/urfave/cli/v3"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // banner.json on main is the list of notices shown to installed CLIs. Editing that
 // file is the whole release process: no build or tag involved.
 const bannerURL = "https://raw.githubusercontent.com/livekit/livekit-cli/main/banner.json"
 
-// The banner prints at the top, so output written while the fetch is in flight
-// is held back and flushed behind it: the command keeps working, only its output
-// is delayed. To keep that off most runs, the fetched file is cached and reused
-// for bannerTTL.
+// The banner prints before the command runs, so a fetch delays the command.
+// To keep that off most runs, the fetched file is cached and reused for bannerTTL.
 const (
 	bannerTimeout = time.Second
 	bannerTTL     = time.Hour
@@ -60,11 +58,33 @@ type banner struct {
 	// Versions is a semver constraint (e.g. "< 3.0.0") selecting which CLI versions
 	// see the message. Empty matches every version.
 	Versions string `json:"versions"`
+	// Audiences selects who sees the message: a user in any of them, or
+	// everyone when empty. An audience this CLI doesn't know matches no one.
+	// CLIs older than bannerAudiencesSince ignore the field and would show the
+	// message to everyone, so an entry with audiences needs a Versions
+	// constraint that excludes them, such as ">= 2.19.2"
+	// (TestBannerFileAudiencesExcludeOldCLIs checks banner.json).
+	Audiences []string `json:"audiences"`
 }
+
+// The banner audiences. Every user is in exactly one of them.
+const (
+	// bannerAudienceUserAuth is the audience of users signed in.
+	bannerAudienceUserAuth = "user-auth"
+	// bannerAudienceSignedOut is the audience of users who aren't, so a notice
+	// that asks people to sign in can skip those who already have. CLIs from
+	// before it was added don't know it, so an entry for it reaches no one on
+	// them: give such an entry a Versions constraint from the first release that
+	// has it.
+	bannerAudienceSignedOut = "signed-out"
+)
+
+// bannerAudiencesSince is the first CLI version that understands Audiences.
+const bannerAudiencesSince = "2.19.2"
 
 // loadBanner returns banner.json from the cache when it is fresh, otherwise from
 // the network, falling back to a stale cache when the fetch fails.
-func loadBanner(ctx context.Context) []byte {
+func loadBanner(ctx context.Context, cmd *cli.Command) []byte {
 	path, err := bannerCachePath()
 	if err != nil {
 		return nil
@@ -72,6 +92,15 @@ func loadBanner(ctx context.Context) []byte {
 	if st, err := os.Stat(path); err == nil && time.Since(st.ModTime()) < bannerTTL {
 		raw, _ := os.ReadFile(path)
 		return raw
+	}
+	// Local agents are frequently restarted. Never make their process startup
+	// wait for an optional promotional fetch, or display a stale cached offer.
+	leaf := leafCommand(cmd)
+	if lineage := leaf.Lineage(); len(lineage) > 1 && lineage[1].Name == "agent" {
+		switch leaf.Name {
+		case "dev", "start", "console", "debugger":
+			return nil
+		}
 	}
 	raw := fetchBanner(ctx)
 	if raw == nil {
@@ -109,8 +138,8 @@ func fetchBanner(ctx context.Context) []byte {
 }
 
 // bannerMessages returns the message of every entry whose constraint matches
-// version, in file order.
-func bannerMessages(raw []byte, version string) []string {
+// version and whose audiences include one of the user's, in file order.
+func bannerMessages(raw []byte, version string, audiences []string) []string {
 	var banners []banner
 	if json.Unmarshal(raw, &banners) != nil {
 		return nil
@@ -124,6 +153,11 @@ func bannerMessages(raw []byte, version string) []string {
 		if b.Message == "" {
 			continue
 		}
+		if len(b.Audiences) > 0 && !slices.ContainsFunc(b.Audiences, func(a string) bool {
+			return slices.Contains(audiences, a)
+		}) {
+			continue
+		}
 		if b.Versions != "" {
 			c, err := semver.NewConstraint(b.Versions)
 			if err != nil || !c.Check(v) {
@@ -135,72 +169,37 @@ func bannerMessages(raw []byte, version string) []string {
 	return msgs
 }
 
-// flushBanner blocks until the banner has been printed and held output released.
-// deferBanner installs it; the root command's After hook calls it so a command
-// cannot exit with output still held.
-var flushBanner = func() {}
-
-// bannerGate holds writes to the Printer until release, preserving their order
-// across stdout and stderr.
-type bannerGate struct {
-	mu      sync.Mutex
-	open    bool
-	pending []pendingWrite
-}
-
-type pendingWrite struct {
-	w io.Writer
-	b []byte
-}
-
-type gatedWriter struct {
-	g *bannerGate
-	w io.Writer
-}
-
-func (gw gatedWriter) Write(b []byte) (int, error) {
-	gw.g.mu.Lock()
-	defer gw.g.mu.Unlock()
-	if gw.g.open {
-		return gw.w.Write(b)
-	}
-	gw.g.pending = append(gw.g.pending, pendingWrite{gw.w, bytes.Clone(b)})
-	return len(b), nil
-}
-
-// release prints the banner to stderr, then the held writes, and lets later
-// writes straight through.
-func (g *bannerGate) release(raw []byte, stderr io.Writer) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.open = true
-	printBanner(raw, stderr)
-	for _, p := range g.pending {
-		_, _ = p.w.Write(p.b)
-	}
-	g.pending = nil
-}
-
-// deferBanner starts the fetch and gates the Printer until it completes.
-// Non-interactive runs (scripts, pipes) skip the fetch entirely.
-func deferBanner(ctx context.Context) {
-	if !out.Interactive() {
+// showBanner prints the notices before the command runs. It blocks so the
+// banner owns the terminal first: prompts and spinners write to the terminal
+// directly and cannot be held behind it. Runs that a script or tool drives
+// (stderr or stdin isn't a terminal, or --yes) skip the fetch entirely: the
+// install script and coding agents invoke lk that way, and a notice there is
+// noise. A person at a terminal sees it on their next command.
+func showBanner(ctx context.Context, cmd *cli.Command) {
+	if !out.Interactive() || SkipPrompts(cmd) {
 		return
 	}
-	g := &bannerGate{}
-	stdout, stderr := out.Out, out.Err
-	out.Out, out.Err = gatedWriter{g, stdout}, gatedWriter{g, stderr}
-	done := make(chan struct{})
-	go func() {
-		g.release(loadBanner(ctx), stderr)
-		close(done)
-	}()
-	flushBanner = func() { <-done }
+	printBanner(loadBanner(ctx, cmd), out.Err, userBannerAudiences())
 }
 
-// printBanner writes the notices for this build to stderr, honoring --quiet.
-func printBanner(raw []byte, stderr io.Writer) {
-	msgs := bannerMessages(raw, livekitcli.Version)
+// userBannerAudiences returns the banner audiences this user belongs to.
+func userBannerAudiences() []string {
+	return bannerAudiences(hasSignedInUser(startupConfig))
+}
+
+// bannerAudiences returns the banner audiences of a user who is, or isn't,
+// signed in.
+func bannerAudiences(signedIn bool) []string {
+	if signedIn {
+		return []string{bannerAudienceUserAuth}
+	}
+	return []string{bannerAudienceSignedOut}
+}
+
+// printBanner writes the notices for this build and user to stderr, honoring
+// --quiet.
+func printBanner(raw []byte, stderr io.Writer, audiences []string) {
+	msgs := bannerMessages(raw, livekitcli.Version, audiences)
 	if len(msgs) == 0 || out.Quiet {
 		return
 	}
@@ -215,5 +214,5 @@ func printBanner(raw []byte, stderr io.Writer) {
 		Width(width)
 	// A rule between notices keeps two messages from reading as one paragraph.
 	rule := "\n" + util.Dimmed(strings.Repeat("─", inner)) + "\n"
-	fmt.Fprintf(stderr, "%s\n", fence.Render(strings.Join(msgs, rule)))
+	fmt.Fprintf(stderr, "%s\n\n", fence.Render(strings.Join(msgs, rule)))
 }

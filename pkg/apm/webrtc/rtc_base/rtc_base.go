@@ -8,10 +8,10 @@ package rtc_base
 import "C"
 
 import (
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/containers"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/memory"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/numerics"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/strings"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/synchronization"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/rtc_base/system"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/containers"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/memory"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/numerics"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/strings"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/synchronization"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/rtc_base/system"
 )

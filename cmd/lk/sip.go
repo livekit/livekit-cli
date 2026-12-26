@@ -19,15 +19,17 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/urfave/cli/v3"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
@@ -50,6 +52,13 @@ var (
 							Usage:  "List all inbound SIP Trunks",
 							Action: listSipInboundTrunk,
 							Flags:  []cli.Flag{jsonFlag},
+						},
+						{
+							Name:      "get",
+							Usage:     "Get an inbound SIP Trunk",
+							Action:    getSIPInboundTrunk,
+							ArgsUsage: "SIPTrunk ID to get",
+							Flags:     []cli.Flag{jsonFlag},
 						},
 						{
 							Name:      "create",
@@ -121,6 +130,13 @@ var (
 							Usage:  "List all outbound SIP Trunk",
 							Action: listSipOutboundTrunk,
 							Flags:  []cli.Flag{jsonFlag},
+						},
+						{
+							Name:      "get",
+							Usage:     "Get an outbound SIP Trunk",
+							Action:    getSIPOutboundTrunk,
+							ArgsUsage: "SIPTrunk ID to get",
+							Flags:     []cli.Flag{jsonFlag},
 						},
 						{
 							Name:      "create",
@@ -218,6 +234,13 @@ var (
 							Flags:  []cli.Flag{jsonFlag},
 						},
 						{
+							Name:      "get",
+							Usage:     "Get a SIP Dispatch Rule",
+							Action:    getSIPDispatchRule,
+							ArgsUsage: "SIPDispatchRule ID to get",
+							Flags:     []cli.Flag{jsonFlag},
+						},
+						{
 							Name:      "create",
 							Usage:     "Create a SIP Dispatch Rule",
 							Action:    createSIPDispatchRule,
@@ -229,7 +252,7 @@ var (
 								},
 								&cli.StringSliceFlag{
 									Name:  "trunks",
-									Usage: "Sets a list of trunks for the dispatch rule",
+									Usage: "Trunk and phone number IDs (ST_..., PN_...) the rule applies to. Without it, the rule applies to every trunk and phone number in the project",
 								},
 							}),
 							MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{
@@ -278,7 +301,7 @@ var (
 								},
 								&cli.StringSliceFlag{
 									Name:  "trunks",
-									Usage: "Sets a new list of trunk IDs",
+									Usage: "Sets a new list of trunk and phone number IDs (ST_..., PN_...). An empty list makes the rule apply to every trunk and phone number in the project",
 								},
 							}),
 							MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{
@@ -336,12 +359,14 @@ var (
 									Usage: "`SIP_TRUNK_ID` to use for the call (overrides json config)",
 								},
 								&cli.StringFlag{
-									Name:  "number",
-									Usage: "`SIP_NUMBER` to use for the call (overrides json config)",
+									Name:    "from",
+									Aliases: []string{"number"},
+									Usage:   "`SIP_NUMBER` to use for the call (overrides json config)",
 								},
 								&cli.StringFlag{
-									Name:  "call",
-									Usage: "`SIP_CALL_TO` number to use (overrides json config)",
+									Name:    "to",
+									Aliases: []string{"call"},
+									Usage:   "`SIP_CALL_TO` phone number or SIP user to call (overrides json config)",
 								},
 								&cli.StringFlag{
 									Name:  "name",
@@ -361,12 +386,28 @@ var (
 								},
 								&cli.DurationFlag{
 									Name:  "timeout",
-									Usage: "timeout for the call to dial",
+									Usage: "timeout for the call to dial (at most 75s with --wait as a signed-in user)",
 									Value: 80 * time.Second,
 								},
 								&cli.StringSliceFlag{
 									Name:  "header",
 									Usage: "Custom SIP header in format 'Key:Value' (can be specified multiple times)",
+								},
+								&cli.StringFlag{
+									Name:  "agent-name",
+									Usage: "`AGENT_NAME` to dispatch into the call's room before dialing (generates a room if --room is not set)",
+								},
+								&cli.StringFlag{
+									Name:  "agent-metadata",
+									Usage: "`METADATA` to send to the dispatched agent (requires --agent-name)",
+								},
+								&cli.StringFlag{
+									Name:  "agent-deployment",
+									Usage: "`DEPLOYMENT` of the agent to dispatch to, leave empty for production (requires --agent-name)",
+								},
+								&cli.StringFlag{
+									Name:  "thread-id",
+									Usage: "Agent thread the dispatched call reads and writes (requires --agent-name)",
 								},
 							}),
 						},
@@ -390,64 +431,7 @@ var (
 						},
 					},
 				},
-			},
-		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `sip trunk list`
-			Name:   "list-sip-trunk",
-			Usage:  "List all SIP trunk",
-			Action: listSipTrunk,
-		},
-		{
-			Hidden: true, // deprecated: use `sip trunk delete`
-			Name:   "delete-sip-trunk",
-			Usage:  "Delete SIP Trunk",
-			Action: deleteSIPTrunkLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPTrunk ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch create`
-			Name:   "create-sip-dispatch-rule",
-			Usage:  "Create a SIP Dispatch Rule",
-			Action: createSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPDispatchRuleRequest](),
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch list`
-			Name:   "list-sip-dispatch-rule",
-			Usage:  "List all SIP Dispatch Rule",
-			Action: listSipDispatchRule,
-		},
-		{
-			Hidden: true, // deprecated: use `sip dispatch delete`
-			Name:   "delete-sip-dispatch-rule",
-			Usage:  "Delete SIP Dispatch Rule",
-			Action: deleteSIPDispatchRuleLegacy,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "SIPDispatchRule ID",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `sip participant create`
-			Name:   "create-sip-participant",
-			Usage:  "Create a SIP Participant",
-			Action: createSIPParticipantLegacy,
-			Flags: []cli.Flag{
-				RequestFlag[livekit.CreateSIPParticipantRequest](),
+				sipCallCommand,
 			},
 		},
 	}
@@ -570,7 +554,40 @@ func parseSIPMediaConfig(cmd *cli.Command) (*livekit.SIPMediaConfig, error) {
 	return m, nil
 }
 
-func createSIPClient(ctx context.Context, cmd *cli.Command) (*lksdk.SIPClient, error) {
+// applySIPMediaFlags sets a create request's media from --media-enc, --codecs
+// and --no-default-codecs. With none of them the request file's media stands.
+// With both, the command stops: the flags make a whole media object, which
+// would drop what the file sets and they don't, such as its media timeout.
+func applySIPMediaFlags(cmd *cli.Command, media **livekit.SIPMediaConfig) error {
+	// Whether a flag was given, not whether the flags make a media object:
+	// --no-default-codecs alone makes none.
+	if *media != nil && (cmd.IsSet("media-enc") || cmd.IsSet("codecs") || cmd.IsSet("no-default-codecs")) {
+		return errors.New("the request file sets media, so --media-enc, --codecs and --no-default-codecs can't be used with it; set media in the file or with the flags, not both")
+	}
+	m, err := parseSIPMediaConfig(cmd)
+	if err != nil || m == nil {
+		return err
+	}
+	*media = m
+	return nil
+}
+
+// createSIPClient returns the SIP API: server-sdk-go's client with an API
+// key, or the Public API as a signed-in user.
+func createSIPClient(ctx context.Context, cmd *cli.Command) (sipAPI, error) {
+	if userAuthEnabled(cmd) {
+		client, projectID, err := telephonyProject(ctx, cmd)
+		if err != nil {
+			return nil, err
+		}
+		return &publicSIP{client: client, projectID: projectID}, nil
+	}
+	return createSIPSDKClient(ctx, cmd)
+}
+
+// createSIPSDKClient returns server-sdk-go's SIP client, for the hidden
+// legacy commands, which refuse a signed-in user.
+func createSIPSDKClient(ctx context.Context, cmd *cli.Command) (*lksdk.SIPClient, error) {
 	_, err := requireProjectForSDK(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -594,9 +611,7 @@ func createSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if val, ok := listSetFlag(cmd, "numbers"); ok {
 			p.Numbers = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -645,7 +660,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPInboundTrunkID(info)
+		printOrJSON(cmd, printSIPInboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -682,7 +697,7 @@ func updateSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPInboundTrunkID(info)
+	printOrJSON(cmd, printSIPInboundTrunkID)(info)
 	return err
 }
 
@@ -716,9 +731,7 @@ func createSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if val := cmd.String("destination-country"); val != "" {
 			p.DestinationCountry = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -770,7 +783,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPOutboundTrunkID(info)
+		printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 		return err
 	}
 	// Update from flags
@@ -825,7 +838,7 @@ func updateSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPOutboundTrunkID(info)
+	printOrJSON(cmd, printSIPOutboundTrunkID)(info)
 	return err
 }
 
@@ -874,52 +887,49 @@ func printHeaderMaps(arr ...map[string]string) string {
 	return strings.Join(out, "\n\n")
 }
 
-func listSipTrunk(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	//lint:ignore SA1019 we still support it
-	return listAndPrint(ctx, cmd, cli.ListSIPTrunk, &livekit.ListSIPTrunkRequest{}, []string{
-		"SipTrunkID", "Name", "Kind", "Number",
-		"AllowAddresses", "AllowNumbers", "InboundAuth",
-		"OutboundAddress", "OutboundAuth",
-		"Metadata",
-	}, func(item *livekit.SIPTrunkInfo) []string {
-		inboundNumbers := item.InboundNumbers
-		for _, re := range item.InboundNumbersRegex {
-			inboundNumbers = append(inboundNumbers, "regexp("+re+")")
-		}
-		return []string{
-			item.SipTrunkId, item.Name, strings.TrimPrefix(item.Kind.String(), "TRUNK_"), item.OutboundNumber,
-			strings.Join(item.InboundAddresses, ","), strings.Join(inboundNumbers, ","), userPass(item.InboundUsername, item.InboundPassword != ""),
-			item.OutboundAddress, userPass(item.OutboundUsername, item.OutboundPassword != ""),
-			item.Metadata,
-		}
-	})
-}
-
 func listSipInboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	cli, err := createSIPClient(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	return listAndPrint(ctx, cmd, cli.ListSIPInboundTrunk, &livekit.ListSIPInboundTrunkRequest{}, []string{
-		"SipTrunkID", "Name", "Numbers",
-		"AllowedAddresses", "AllowedNumbers",
-		"Authentication",
-		"Encryption",
-		"Headers",
-		"Metadata",
-	}, func(item *livekit.SIPInboundTrunkInfo) []string {
-		return []string{
-			item.SipTrunkId, item.Name, strings.Join(item.Numbers, ","),
-			strings.Join(item.AllowedAddresses, ","), strings.Join(item.AllowedNumbers, ","),
-			userPass(item.AuthUsername, item.AuthPassword != ""),
-			strings.TrimPrefix(item.MediaEncryption.String(), "SIP_MEDIA_ENCRYPT_"),
-			printHeaderMaps(item.Headers, item.HeadersToAttributes),
-			item.Metadata,
+	return listAndPrint(ctx, cmd, cli.ListSIPInboundTrunk, &livekit.ListSIPInboundTrunkRequest{}, sipInboundTrunkColumns, sipInboundTrunkRow)
+}
+
+var sipInboundTrunkColumns = []string{
+	"SipTrunkID", "Name", "Numbers",
+	"AllowedAddresses", "AllowedNumbers",
+	"Authentication",
+	"Encryption",
+	"Headers",
+	"Metadata",
+}
+
+func sipInboundTrunkRow(item *livekit.SIPInboundTrunkInfo) []string {
+	return []string{
+		item.SipTrunkId, item.Name, strings.Join(item.Numbers, ","),
+		strings.Join(item.AllowedAddresses, ","), strings.Join(item.AllowedNumbers, ","),
+		userPass(item.AuthUsername, item.AuthPassword != ""),
+		strings.TrimPrefix(item.MediaEncryption.String(), "SIP_MEDIA_ENCRYPT_"),
+		printHeaderMaps(item.Headers, item.HeadersToAttributes),
+		item.Metadata,
+	}
+}
+
+func getSIPInboundTrunk(ctx context.Context, cmd *cli.Command) error {
+	cli, err := createSIPClient(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+		trunk, err := getOne(ctx, id, "inbound trunk", cli.GetSIPInboundTrunksByIDs)
+		if err != nil {
+			return err
 		}
+		if trunk.AuthPassword != "" {
+			trunk.AuthPassword = redactedPassword
+		}
+		printOne(cmd, trunk, sipInboundTrunkColumns, sipInboundTrunkRow)
+		return nil
 	})
 }
 
@@ -928,25 +938,79 @@ func listSipOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return listAndPrint(ctx, cmd, cli.ListSIPOutboundTrunk, &livekit.ListSIPOutboundTrunkRequest{}, []string{
-		"SipTrunkID", "Name",
-		"Address", "Transport",
-		"Numbers",
-		"Authentication",
-		"Encryption",
-		"Headers",
-		"Metadata",
-	}, func(item *livekit.SIPOutboundTrunkInfo) []string {
-		return []string{
-			item.SipTrunkId, item.Name,
-			item.Address, strings.TrimPrefix(item.Transport.String(), "SIP_TRANSPORT_"),
-			strings.Join(item.Numbers, ","),
-			userPass(item.AuthUsername, item.AuthPassword != ""),
-			strings.TrimPrefix(item.MediaEncryption.String(), "SIP_MEDIA_ENCRYPT_"),
-			printHeaderMaps(item.Headers, item.HeadersToAttributes),
-			item.Metadata,
+	return listAndPrint(ctx, cmd, cli.ListSIPOutboundTrunk, &livekit.ListSIPOutboundTrunkRequest{}, sipOutboundTrunkColumns, sipOutboundTrunkRow)
+}
+
+var sipOutboundTrunkColumns = []string{
+	"SipTrunkID", "Name",
+	"Address", "Transport",
+	"Numbers",
+	"Authentication",
+	"Encryption",
+	"Headers",
+	"Metadata",
+}
+
+func sipOutboundTrunkRow(item *livekit.SIPOutboundTrunkInfo) []string {
+	return []string{
+		item.SipTrunkId, item.Name,
+		item.Address, strings.TrimPrefix(item.Transport.String(), "SIP_TRANSPORT_"),
+		strings.Join(item.Numbers, ","),
+		userPass(item.AuthUsername, item.AuthPassword != ""),
+		strings.TrimPrefix(item.MediaEncryption.String(), "SIP_MEDIA_ENCRYPT_"),
+		printHeaderMaps(item.Headers, item.HeadersToAttributes),
+		item.Metadata,
+	}
+}
+
+func getSIPOutboundTrunk(ctx context.Context, cmd *cli.Command) error {
+	cli, err := createSIPClient(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+		trunk, err := getOne(ctx, id, "outbound trunk", cli.GetSIPOutboundTrunksByIDs)
+		if err != nil {
+			return err
 		}
+		if trunk.AuthPassword != "" {
+			trunk.AuthPassword = redactedPassword
+		}
+		printOne(cmd, trunk, sipOutboundTrunkColumns, sipOutboundTrunkRow)
+		return nil
 	})
+}
+
+// redactedPassword is what lk sip inbound|outbound get print for a trunk's
+// password, when it has one. With an API key, server-sdk-go has no Get by
+// ID, and GetSIP...TrunksByIDs reads through the SIP API's list, which lk
+// doesn't rely on to leave out the password; as a signed-in user the Public
+// API's Get answers with this placeholder. lk redacts it itself in both
+// modes, so neither prints a password.
+const redactedPassword = "********"
+
+// getOne returns the item with id that get found. With an API key, get
+// leaves a nil slot for an ID the SIP API doesn't have, and getOne names what
+// it didn't find, as the Public API does.
+func getOne[T any](ctx context.Context, id, what string, get func(context.Context, []string) ([]*T, error)) (*T, error) {
+	items, err := get(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(items) != 1 || items[0] == nil {
+		return nil, errors.New(what + " not found")
+	}
+	return items[0], nil
+}
+
+// printOne prints the one item a get returned: as JSON with --json, or else
+// as its list's table, with one row.
+func printOne[T proto.Message](cmd *cli.Command, item T, header []string, row func(T) []string) {
+	if cmd.Bool("json") {
+		util.PrintJSON(item)
+		return
+	}
+	out.Result(util.CreateTable().Headers(header...).Row(row(item)...))
 }
 
 func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
@@ -954,31 +1018,18 @@ func deleteSIPTrunk(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+	const key = "sipTrunkId"
+	return forEachIDResult(cmd, func(id string) (map[string]any, error) {
 		info, err := cli.DeleteSIPTrunk(ctx, &livekit.DeleteSIPTrunkRequest{
 			SipTrunkId: id,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
-		return nil
+		return map[string]any{key: info.GetSipTrunkId(), "deleted": true}, nil
+	}, func(deleted map[string]any) {
+		out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(fmt.Sprint(deleted[key])))
 	})
-}
-
-func deleteSIPTrunkLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPTrunk(ctx, &livekit.DeleteSIPTrunkRequest{
-		SipTrunkId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	out.Resultf("SIP Trunk [%s] deleted\n", util.Accented(info.GetSipTrunkId()))
-	return nil
 }
 
 func printSIPInboundTrunkID(info *livekit.SIPInboundTrunkInfo) {
@@ -995,19 +1046,30 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	return createAndPrintReqs(ctx, cmd, func(req *livekit.CreateSIPDispatchRuleRequest) error {
-		if req.DispatchRule == nil {
-			req.DispatchRule = new(livekit.SIPDispatchRuleInfo)
+		// A request file may give the rule in the top-level fields, as
+		// requests did before dispatch_rule: start from those, not from an
+		// empty rule, which hides them from the validation and from the server.
+		flat := req.DispatchRule == nil
+		if flat {
+			req.DispatchRule = req.DispatchRuleInfo()
 		}
 		p := req.DispatchRule
+		// The top-level fields of such a file go to the server too, with an
+		// API key. They say what the rule says once the flags are applied,
+		// so the server never reads one set of trunks from them and another
+		// from the rule.
+		defer func() {
+			if flat {
+				req.Name, req.TrunkIds, req.Rule = p.Name, p.TrunkIds, p.Rule
+			}
+		}()
 		if val := cmd.String("name"); val != "" {
 			p.Name = val
 		}
 		if val, ok := listSetFlag(cmd, "trunks"); ok {
 			p.TrunkIds = val
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			p.Media = m
-		} else if err != nil {
+		if err := applySIPMediaFlags(cmd, &p.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -1056,14 +1118,6 @@ func createSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	}, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
 }
 
-func createSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, cli.CreateSIPDispatchRule, printSIPDispatchRuleID)
-}
-
 func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	cli, err := createSIPClient(ctx, cmd)
 	if err != nil {
@@ -1095,7 +1149,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		printSIPDispatchRuleID(info)
+		printOrJSON(cmd, printSIPDispatchRuleID)(info)
 		return err
 	}
 	// Update from flags
@@ -1163,7 +1217,7 @@ func updateSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printSIPDispatchRuleID(info)
+	printOrJSON(cmd, printSIPDispatchRuleID)(info)
 	return err
 }
 
@@ -1172,42 +1226,85 @@ func listSipDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return listAndPrint(ctx, cmd, cli.ListSIPDispatchRule, &livekit.ListSIPDispatchRuleRequest{}, []string{
-		"SipDispatchRuleID", "Name", "SipTrunks", "Type", "RoomName", "Pin",
-		"Attributes", "Agents",
-	}, func(item *livekit.SIPDispatchRuleInfo) []string {
-		var room, typ, pin string
-		switch r := item.GetRule().GetRule().(type) {
-		case *livekit.SIPDispatchRule_DispatchRuleDirect:
-			room = r.DispatchRuleDirect.RoomName
-			pin = r.DispatchRuleDirect.Pin
-			typ = "Direct"
-		case *livekit.SIPDispatchRule_DispatchRuleIndividual:
-			room = r.DispatchRuleIndividual.RoomPrefix + "_<caller>_<random>"
-			pin = r.DispatchRuleIndividual.Pin
-			typ = "Individual (Caller)"
-		case *livekit.SIPDispatchRule_DispatchRuleCallee:
-			room = r.DispatchRuleCallee.RoomPrefix + "<callee>"
-			if r.DispatchRuleCallee.Randomize {
-				room += "_<random>"
-			}
-			pin = r.DispatchRuleCallee.Pin
-			typ = "Callee"
+	return listAndPrint(ctx, cmd, cli.ListSIPDispatchRule, &livekit.ListSIPDispatchRuleRequest{}, sipDispatchRuleColumns, sipDispatchRuleRow)
+}
+
+var sipDispatchRuleColumns = []string{
+	"SipDispatchRuleID", "Name", "SipTrunks", "Type", "RoomName", "Pin",
+	"Attributes", "Agents",
+}
+
+func sipDispatchRuleRow(item *livekit.SIPDispatchRuleInfo) []string {
+	var room, typ, pin string
+	switch r := item.GetRule().GetRule().(type) {
+	case *livekit.SIPDispatchRule_DispatchRuleDirect:
+		room = r.DispatchRuleDirect.RoomName
+		pin = r.DispatchRuleDirect.Pin
+		typ = "Direct"
+	case *livekit.SIPDispatchRule_DispatchRuleIndividual:
+		room = r.DispatchRuleIndividual.RoomPrefix + "_<caller>_<random>"
+		pin = r.DispatchRuleIndividual.Pin
+		typ = "Individual (Caller)"
+	case *livekit.SIPDispatchRule_DispatchRuleCallee:
+		room = r.DispatchRuleCallee.RoomPrefix + "<callee>"
+		if r.DispatchRuleCallee.Randomize {
+			room += "_<random>"
 		}
-		trunks := strings.Join(item.TrunkIds, ",")
-		if trunks == "" {
-			trunks = "<any>"
+		pin = r.DispatchRuleCallee.Pin
+		typ = "Callee"
+	}
+	trunks := strings.Join(item.TrunkIds, ",")
+	if trunks == "" {
+		trunks = "<any>"
+	}
+	return []string{
+		item.SipDispatchRuleId, item.Name, trunks, typ, room, pin,
+		fmt.Sprintf("%v", item.Attributes), strings.Join(sipDispatchRuleAgents(item), ","),
+	}
+}
+
+// sipDispatchRuleAgents lists the agents that a rule dispatches. A rule has
+// either agents in its room config, which all join each call, or an agent
+// split, where each call gets one target. A split target shows its share of
+// the calls, so that the two cases look different.
+func sipDispatchRuleAgents(item *livekit.SIPDispatchRuleInfo) []string {
+	var agents []string
+	for _, agent := range item.GetRoomConfig().GetAgents() {
+		agents = append(agents, agent.AgentName)
+	}
+	targets := item.GetAgentSplit().GetTargets()
+	var total uint64
+	for _, t := range targets {
+		total += uint64(t.GetWeight())
+	}
+	for _, t := range targets {
+		name := t.GetAgent().GetAgentName()
+		// Two targets can be deployments of one agent, so the name alone does not tell them apart.
+		if d := t.GetAgent().GetDeployment(); d != "" {
+			name += " (" + d + ")"
 		}
-		var agents []string
-		if item.RoomConfig != nil {
-			for _, agent := range item.RoomConfig.Agents {
-				agents = append(agents, agent.AgentName)
-			}
+		var share float64
+		if total > 0 {
+			share = float64(t.GetWeight()) * 100 / float64(total)
 		}
-		return []string{
-			item.SipDispatchRuleId, item.Name, trunks, typ, room, pin,
-			fmt.Sprintf("%v", item.Attributes), strings.Join(agents, ","),
+		// One decimal at most: 90%, 33.3%.
+		agents = append(agents, fmt.Sprintf("%s %s%%", name, strconv.FormatFloat(math.Round(share*10)/10, 'f', -1, 64)))
+	}
+	return agents
+}
+
+func getSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
+	cli, err := createSIPClient(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+		rule, err := getOne(ctx, id, "dispatch rule", cli.GetSIPDispatchRulesByIDs)
+		if err != nil {
+			return err
 		}
+		printOne(cmd, rule, sipDispatchRuleColumns, sipDispatchRuleRow)
+		return nil
 	})
 }
 
@@ -1216,31 +1313,18 @@ func deleteSIPDispatchRule(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return forEachID(ctx, cmd, func(ctx context.Context, id string) error {
+	const key = "sipDispatchRuleId"
+	return forEachIDResult(cmd, func(id string) (map[string]any, error) {
 		info, err := cli.DeleteSIPDispatchRule(ctx, &livekit.DeleteSIPDispatchRuleRequest{
 			SipDispatchRuleId: id,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		printSIPDispatchRuleID(info)
-		return nil
+		return map[string]any{key: info.GetSipDispatchRuleId(), "deleted": true}, nil
+	}, func(deleted map[string]any) {
+		out.Resultf("SIP Dispatch Rule [%s] deleted\n", util.Accented(fmt.Sprint(deleted[key])))
 	})
-}
-
-func deleteSIPDispatchRuleLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	info, err := cli.DeleteSIPDispatchRule(ctx, &livekit.DeleteSIPDispatchRuleRequest{
-		SipDispatchRuleId: cmd.String("id"),
-	})
-	if err != nil {
-		return err
-	}
-	printSIPDispatchRuleID(info)
-	return nil
 }
 
 func printSIPDispatchRuleID(info *livekit.SIPDispatchRuleInfo) {
@@ -1252,18 +1336,41 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	waitTimeout, waitErr := sipWaitTimeout(cmd.Duration("timeout"), cmd.IsSet("timeout"), userAuthEnabled(cmd))
+	agentName := cmd.String("agent-name")
+	var dispatchCli *lksdk.AgentDispatchClient
+	if agentName != "" {
+		// Agent dispatch has no Public API RPC, so as a signed-in user it goes
+		// through the session's token bridge, to the project the call uses.
+		// Resolving the project again could prompt again, and pick another.
+		if p, ok := cli.(*publicSIP); ok {
+			pc, err := loadSessionProjectRef(ctx, cmd, p.projectID)
+			if err != nil {
+				return err
+			}
+			project = pc
+		}
+		dispatchCli = lksdk.NewAgentDispatchServiceClient(project.URL, project.APIKey, project.APISecret, withDefaultClientOpts(project)...)
+	}
 	return createAndPrintReqs(ctx, cmd, func(req *livekit.CreateSIPParticipantRequest) error {
 		if v := cmd.String("trunk"); v != "" {
 			req.SipTrunkId = v
 		}
-		if v := cmd.String("number"); v != "" {
+		if v := cmd.String("from"); v != "" {
 			req.SipNumber = v
 		}
-		if v := cmd.String("call"); v != "" {
+		if v := cmd.String("to"); v != "" {
 			req.SipCallTo = v
 		}
 		if v := cmd.String("room"); v != "" {
 			req.RoomName = v
+		}
+		if agentName == "" {
+			if cmd.String("agent-metadata") != "" || cmd.String("agent-deployment") != "" || cmd.String("thread-id") != "" {
+				return errors.New("--agent-metadata/--agent-deployment/--thread-id require --agent-name")
+			}
+		} else if req.RoomName == "" {
+			req.RoomName = newRoomName()
 		}
 		if v := cmd.String("identity"); v != "" {
 			req.ParticipantIdentity = v
@@ -1271,20 +1378,22 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		if v := cmd.String("name"); v != "" {
 			req.ParticipantName = v
 		}
+		// With neither flag, the request file's display name stands.
 		if cmd.Bool("no-display-name") {
 			emptyStr := ""
 			req.DisplayName = &emptyStr
-		} else if v := cmd.String("display-name"); v != "" {
+		} else if cmd.IsSet("display-name") {
+			// Also when it is empty, which sends no display name.
+			v := cmd.String("display-name")
 			req.DisplayName = &v
-		} else {
-			req.DisplayName = nil
 		}
 		if cmd.Bool("wait") {
 			req.WaitUntilAnswered = true
 		}
-		if m, err := parseSIPMediaConfig(cmd); err == nil {
-			req.Media = m
-		} else if err != nil {
+		if req.WaitUntilAnswered && waitErr != nil {
+			return waitErr
+		}
+		if err := applySIPMediaFlags(cmd, &req.Media); err != nil {
 			return err
 		}
 		if enc, err := parseSIPMediaEnc(cmd); err == nil && enc != nil {
@@ -1314,13 +1423,34 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 
 		return req.Validate()
 	}, func(ctx context.Context, req *livekit.CreateSIPParticipantRequest) (*livekit.SIPParticipantInfo, error) {
+		var dispatchID string
+		if agentName != "" {
+			dreq := &livekit.CreateAgentDispatchRequest{
+				Room:       req.RoomName,
+				AgentName:  agentName,
+				Metadata:   cmd.String("agent-metadata"),
+				Deployment: cmd.String("agent-deployment"),
+				ThreadId:   cmd.String("thread-id"),
+			}
+			printVerboseRequest(cmd, dreq)
+			info, err := dispatchCli.CreateDispatch(ctx, dreq)
+			if err != nil {
+				return nil, fmt.Errorf("failed to dispatch agent %q to room %q: %w", dreq.AgentName, dreq.Room, err)
+			}
+			dispatchID = info.Id
+			// With --json, stdout is the call alone.
+			if cmd.Bool("json") {
+				out.Statusf("AgentDispatchID: %v", dispatchID)
+			} else {
+				out.Resultf("AgentDispatchID: %v\n", dispatchID)
+			}
+		}
+
 		// CreateSIPParticipant will wait for LiveKit Participant to be created and that can take some time.
 		// Default deadline is too short, thus, we must set a higher deadline for it.
 		timeout := 30 * time.Second
 		if req.WaitUntilAnswered {
-			if dt := cmd.Duration("timeout"); dt != 0 {
-				timeout = dt
-			}
+			timeout = waitTimeout
 			req.RingingTimeout = durationpb.New(timeout - 500*time.Millisecond)
 		} else {
 			// For async API we should use a default timeout for the RPC,
@@ -1338,26 +1468,40 @@ func createSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 			if msg == "" {
 				msg = e.Code.ShortName()
 			}
-			out.Resultf("SIPStatusCode: %d\n", e.Code)
-			out.Resultf("SIPStatus: %s\n", msg)
+			if cmd.Bool("json") {
+				out.Warnf("SIPStatusCode: %d", e.Code)
+				out.Warnf("SIPStatus: %s", msg)
+			} else {
+				out.Resultf("SIPStatusCode: %d\n", e.Code)
+				out.Resultf("SIPStatus: %s\n", msg)
+			}
+		}
+		if err != nil && dispatchID != "" {
+			err = fmt.Errorf("SIP call failed (agent dispatch %s in room %q was created): %w", dispatchID, req.RoomName, err)
 		}
 		return resp, err
 	}, printSIPParticipantInfo)
 }
 
-func createSIPParticipantLegacy(ctx context.Context, cmd *cli.Command) error {
-	cli, err := createSIPClient(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	return createAndPrintLegacy(ctx, cmd, func(ctx context.Context, req *livekit.CreateSIPParticipantRequest) (*livekit.SIPParticipantInfo, error) {
-		// CreateSIPParticipant will wait for LiveKit Participant to be created and that can take some time.
-		// Default deadline is too short, thus, we must set a higher deadline for it.
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
+// publicAPIMaxRinging is the longest ringing timeout that the Public API
+// accepts for a call placed with waitUntilAnswered.
+const publicAPIMaxRinging = 75 * time.Second
 
-		return cli.CreateSIPParticipant(ctx, req)
-	}, printSIPParticipantInfo)
+// sipWaitTimeout is how long lk waits for a call placed with --wait: the
+// --timeout flag, or 30s if it is zero. The call rings for 0.5s less. As a signed-in user, it is at most publicAPIMaxRinging: an explicit --timeout over
+// that is refused before any request, and the 80s default is lowered to it.
+func sipWaitTimeout(flag time.Duration, set, userAuth bool) (time.Duration, error) {
+	timeout := flag
+	if timeout == 0 {
+		timeout = 30 * time.Second
+	}
+	if userAuth && timeout > publicAPIMaxRinging {
+		if set {
+			return 0, fmt.Errorf("as a signed-in user, --wait waits at most %s for an answer: set --timeout to %s or less", publicAPIMaxRinging, publicAPIMaxRinging)
+		}
+		timeout = publicAPIMaxRinging
+	}
+	return timeout, nil
 }
 
 func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
@@ -1382,7 +1526,8 @@ func transferSIPParticipant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return nil
+	return renderDone(cmd, fmt.Sprintf("Transferred participant %s of room %s to %s", identity, roomName, to),
+		"transferred", "room", roomName, "identity", identity, "to", to)
 }
 
 func printSIPParticipantInfo(info *livekit.SIPParticipantInfo) {

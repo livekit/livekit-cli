@@ -20,7 +20,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/utils"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -74,6 +74,10 @@ var (
 						&cli.StringFlag{
 							Name:  "metadata",
 							Usage: "metadata to send to agent",
+						},
+						&cli.StringFlag{
+							Name:  "thread-id",
+							Usage: "agent thread the dispatched call reads and writes",
 						},
 						jsonFlag,
 					},
@@ -140,9 +144,7 @@ func listDispatchAndPrint(cmd *cli.Command, req *livekit.ListAgentDispatchReques
 	if cmd.Args().Len() == 0 {
 		return cli.ShowSubcommandHelp(cmd)
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 	res, err := dispatchClient.ListDispatch(context.Background(), req)
 	if err != nil {
 		return err
@@ -151,7 +153,7 @@ func listDispatchAndPrint(cmd *cli.Command, req *livekit.ListAgentDispatchReques
 		util.PrintJSON(res)
 	} else {
 		table := util.CreateTable().
-			Headers("DispatchID", "Room", "AgentName", "Deployment", "Metadata")
+			Headers("DispatchID", "Room", "AgentName", "Deployment", "ThreadID", "Metadata")
 		for _, item := range res.AgentDispatches {
 			if item == nil {
 				continue
@@ -162,6 +164,7 @@ func listDispatchAndPrint(cmd *cli.Command, req *livekit.ListAgentDispatchReques
 				item.Room,
 				item.AgentName,
 				item.Deployment,
+				item.ThreadId,
 				item.Metadata,
 			)
 		}
@@ -176,9 +179,10 @@ func createAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		AgentName:  cmd.String("agent-name"),
 		Deployment: cmd.String("deployment"),
 		Metadata:   cmd.String("metadata"),
+		ThreadId:   cmd.String("thread-id"),
 	}
 	if cmd.Bool("new-room") {
-		req.Room = utils.NewGuid("room-")
+		req.Room = newRoomName()
 	}
 	if req.Room == "" {
 		_ = cli.ShowSubcommandHelp(cmd)
@@ -188,9 +192,7 @@ func createAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		_ = cli.ShowSubcommandHelp(cmd)
 		return errors.New("agent-name is required")
 	}
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printVerboseRequest(cmd, req)
 
 	info, err := dispatchClient.CreateDispatch(context.Background(), req)
 	if err != nil {
@@ -234,4 +236,8 @@ func deleteAgentDispatch(ctx context.Context, cmd *cli.Command) error {
 		out.Resultf("Dispatch deleted: %v\n", info)
 	}
 	return nil
+}
+
+func newRoomName() string {
+	return utils.NewGuid("room-")
 }

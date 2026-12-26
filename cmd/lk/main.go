@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,10 +31,14 @@ import (
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 
-	livekitcli "github.com/livekit/livekit-cli/v2"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	livekitcli "github.com/livekit/livekit-cli/v3"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
+
+// startupConfig is the CLI config as loaded once at startup.
+var startupConfig *config.CLIConfig
 
 func main() {
 	app := &cli.Command{
@@ -50,13 +55,13 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		HideHelpCommand:               true,
 		UseShortOptionHandling:        true,
 		Flags:                         globalFlags,
-		// --experimental-auth and --legacy-auth pick opposite auth modes; you may
+		// --user-auth and --legacy-auth pick opposite auth modes; you may
 		// pass at most one. (These flags are registered via this group, not
-		// globalFlags.)
+		// globalFlags.) See resolveAuthMode.
 		MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{
 			{
 				Flags: [][]cli.Flag{
-					{experimentalAuthFlag},
+					{userAuthFlag},
 					{legacyAuthFlag},
 				},
 			},
@@ -73,15 +78,33 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 					},
 				},
 			},
+			{
+				Name:      "generate-docs",
+				Usage:     "Print markdown reference docs for a command",
+				ArgsUsage: "[command path...]",
+				Action:    generateDocs,
+				Hidden:    true,
+				Flags: []cli.Flag{
+					&cli.BoolFlag{
+						Name:  "list",
+						Usage: "Print the path of every command below the given one that has a reference entry, instead of its docs",
+					},
+				},
+			},
 		},
 		Before: initLogger,
-		After: func(context.Context, *cli.Command) error {
-			flushBanner()
-			return nil
-		},
 	}
 
-	categorizeAgentCommands()
+	// urfave's help doesn't mark required flags; mark them here, as
+	// generate-docs does, rather than in each flag's usage.
+	flagString := cli.FlagStringer
+	cli.FlagStringer = func(f cli.Flag) string {
+		s := flagString(f)
+		if r, ok := f.(cli.RequiredFlag); ok && r.IsRequired() {
+			s += " (required)"
+		}
+		return s
+	}
 	cli.HelpPrinter = func(w io.Writer, templ string, data any) {
 		// cli/v3 renders `lk agent --help` with its stock subcommand template
 		// regardless of CustomHelpTemplate; swap in the grouped one here.
@@ -105,7 +128,6 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	app.Commands = append(app.Commands, ThemeCommands...)
 	app.Commands = append(app.Commands, RoomCommands...)
 	app.Commands = append(app.Commands, TokenCommands...)
-	app.Commands = append(app.Commands, JoinCommands...)
 	app.Commands = append(app.Commands, DispatchCommands...)
 	app.Commands = append(app.Commands, EgressCommands...)
 	app.Commands = append(app.Commands, IngressCommands...)
@@ -113,6 +135,31 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 	app.Commands = append(app.Commands, PhoneNumberCommands...)
 	app.Commands = append(app.Commands, ReplayCommands...)
 	app.Commands = append(app.Commands, PerfCommands...)
+	app.Commands = append(app.Commands, UpdateCommands...)
+	app.CommandNotFound = commandNotFound
+	setCommandNotFound(app.Commands)
+	// Since urfave/cli v3.10, completing runs every Before in the command
+	// chain first. lk's Befores load a project, print notices and may prompt,
+	// so Tab would fail, hang or print to the terminal; skip them all, as
+	// urfave did before. Like urfave, treat a final
+	// --generate-shell-completion as a completion request.
+	completing := os.Args[len(os.Args)-1] == "--generate-shell-completion"
+	_ = app.Walk(func(c *cli.Command) error {
+		c.OnUsageError = onUsageError
+		// Before Run gives a command with no action the one that prints help.
+		if c.Action == nil && len(c.Commands) > 0 {
+			helpOnlyGroups[c] = true
+		}
+		if completing {
+			c.Before = nil
+		}
+		return nil
+	})
+
+	// Before Run, so help and shell completion (which can be served before
+	// the root Before) see the same tree.
+	startupConfig, _ = config.LoadOrCreate()
+	categorizeAgentCommands()
 
 	// Register cleanup hook for SIGINT, SIGTERM, SIGQUIT
 	ctx, stop := signal.NotifyContext(
@@ -128,8 +175,7 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		stop()
 	}()
 
-	checkForLegacyName()
-
+	util.CommandArgs = os.Args
 	err := app.Run(ctx, os.Args)
 	if err != nil {
 		errStyle := lipgloss.NewStyle().Foreground(util.Error())
@@ -143,24 +189,26 @@ Docs: https://docs.livekit.io/intro/basics/cli/`,
 		for line := range strings.SplitSeq(err.Error(), "\n") {
 			fmt.Fprintln(errOut, errStyle.Render(line))
 		}
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }
 
-func checkForLegacyName() {
-	if !strings.HasSuffix(os.Args[0], "lk") && !strings.HasSuffix(os.Args[0], "lk.exe") {
-		// Stays on raw os.Stderr: this runs before the cli command parses (so the
-		// Printer isn't initialized yet) and is a deprecation warning that should
-		// not be suppressed by --quiet.
-		fmt.Fprintf(
-			os.Stderr,
-			"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ DEPRECATION NOTICE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"+
-				"The `livekit-cli` binary has been renamed to `lk`, and some of the options and\n"+
-				"commands have changed. Though legacy commands my continue to work, they have\n"+
-				"been hidden from the USAGE notes and may be removed in future releases."+
-				"\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n",
-		)
+// onUsageError shows cmd's help for a usage error (an unknown flag, a missing
+// required flag, mutually exclusive flags) and leaves printing err to main.
+// Without it urfave/cli prints "Incorrect Usage: <err>" itself, so the error
+// would print twice. An unknown flag keeps urfave/cli's "Did you mean" hint.
+func onUsageError(_ context.Context, cmd *cli.Command, err error, _ bool) error {
+	if cmd.Root() == cmd {
+		_ = cli.ShowRootCommandHelp(cmd)
+	} else {
+		_ = cli.ShowSubcommandHelp(cmd)
 	}
+	if name, ok := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); ok && cmd.Suggest {
+		if suggestion := cli.SuggestFlag(cmd.Flags, name, cmd.HideHelp); suggestion != "" {
+			return fmt.Errorf("%w\n\n"+cli.SuggestDidYouMeanTemplate, err, suggestion)
+		}
+	}
+	return err
 }
 
 func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) {
@@ -185,7 +233,7 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 
 	// Apply the persisted color theme before any output/forms render. An empty value
 	// resolves to the default; an invalid stored value is reported and falls back.
-	conf, _ := config.LoadOrCreate()
+	conf := startupConfig
 	if conf != nil {
 		if err := util.SetTheme(conf.Theme); err != nil {
 			out.Warnf("%v; using default theme", err)
@@ -193,10 +241,40 @@ func initLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) 
 	}
 	util.DetectBackground()
 
-	deferBanner(ctx)
+	if _, err := legacyAuthFromEnv(); err != nil {
+		return nil, err
+	}
+	if d := resolveAuthMode(cmd); d.userAuth {
+		logger.Debugw("auth mode", "mode", "user", "reason", d.reason)
+	} else {
+		logger.Debugw("auth mode", "mode", "api-key", "reason", d.reason)
+	}
+	if err := devUnderUserAuthGate(cmd); err != nil {
+		return nil, err
+	}
+	if err := keysUnderUserAuthGate(cmd); err != nil {
+		return nil, err
+	}
 
-	// Nudge users still on API-key auth toward the new account-based flow.
-	maybeShowUpgradeNotice(cmd, conf)
+	apiClientInfo.Command = commandName(cmd)
+	apiClientInfo.CodingAgent = public.DetectCodingAgent(os.Getenv)
+	apiClientInfo.Source = public.DetectSource(os.Getenv)
+
+	showBanner(ctx, cmd)
+
+	// Signing in is the default: a machine that has only API keys from
+	// before is asked, once, which it wants.
+	runContext = ctx
+	authFlagUsed = explicitAuthFlag(cmd)
+	if err := offerToKeepAPIKeys(ctx, cmd); err != nil {
+		return nil, err
+	}
+
+	// Offer LiveKit's coding agent skills once, before any sign-in, so API-key
+	// and self-hosted users get it too. Cancelling the prompt cancels the command.
+	if err := maybeOfferSkills(ctx, cmd, conf); err != nil {
+		return nil, err
+	}
 
 	return nil, nil
 }
@@ -277,10 +355,10 @@ var rootHelpGroups = []struct {
 	title string
 	names []string
 }{
-	{"PROJECTS", []string{"project", "cloud", "app"}},
+	{"PROJECTS", []string{"project", "workspace", "user", "cloud", "app"}},
 	{"ROOMS AND MEDIA", []string{"room", "token", "dispatch", "egress", "ingress"}},
 	{"TELEPHONY", []string{"sip", "number"}},
-	{"TOOLS", []string{"docs", "skills", "perf"}},
+	{"TOOLS", []string{"analytics", "docs", "skills", "perf", "update", "can-update"}},
 }
 
 // agentHelpSections groups a command's visible subcommands by Category, in
@@ -346,4 +424,26 @@ func rootHelpSections(root *cli.Command) []helpSection {
 		sections = append(sections, other)
 	}
 	return sections
+}
+
+// exitTempFail is sysexits' EX_TEMPFAIL: the command may succeed if run again
+// later, such as a recording its agent is still uploading.
+const exitTempFail = 75
+
+// exitError is an error that ends lk with code instead of 1. It has no
+// ExitCode method, so urfave/cli leaves it for main to print and exit with.
+type exitError struct {
+	error
+	code int
+}
+
+func (e exitError) Unwrap() error { return e.error }
+
+// exitCode is the code lk exits with for err: its exitError's, or 1.
+func exitCode(err error) int {
+	var e exitError
+	if errors.As(err, &e) {
+		return e.code
+	}
+	return 1
 }

@@ -16,41 +16,42 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // WorkspaceCommands are the Public-API-only workspace commands. The whole group
-// is Hidden and requires --experimental-auth (user-based auth). Top-level
+// runs only as a signed-in user. Workspaces aren't
+// generally available yet, so the group stays out of help even after sign-in
+// (userAuthUnlisted). Top-level
 // commands take the workspace as a positional (id, name, or alias, resolved
 // against the per-user cache, with a picker when omitted); nested project/member/
 // invite commands take it via --workspace so the entity id stays positional.
 var WorkspaceCommands = []*cli.Command{
 	{
-		Name:   "workspace",
-		Usage:  "Manage LiveKit Cloud workspaces (requires --experimental-auth)",
-		Hidden: true,
+		Name:     "workspace",
+		Usage:    "Manage LiveKit Cloud workspaces",
+		Hidden:   true,
+		Metadata: userAuthUnlisted,
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
 				Usage:     "List accessible workspaces",
-				UsageText: "lk workspace list --experimental-auth",
+				UsageText: "lk workspace list",
 				Action:    listWorkspaces,
 				Flags:     []cli.Flag{limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace by id, name, or alias",
-				UsageText: "lk workspace get [WORKSPACE] --experimental-auth",
+				UsageText: "lk workspace get [WORKSPACE]",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    getWorkspace,
 				Flags:     []cli.Flag{jsonFlag},
@@ -58,7 +59,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "create",
 				Usage:     "Create a workspace",
-				UsageText: "lk workspace create NAME [--organization ORG_ID] --experimental-auth",
+				UsageText: "lk workspace create NAME [--organization ORG_ID]",
 				ArgsUsage: "NAME",
 				Action:    createWorkspace,
 				Flags: []cli.Flag{
@@ -69,7 +70,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "update",
 				Usage:     "Rename a workspace",
-				UsageText: "lk workspace update [WORKSPACE] --name NEW_NAME --experimental-auth",
+				UsageText: "lk workspace update [WORKSPACE] --name NEW_NAME",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    updateWorkspace,
 				Flags: []cli.Flag{
@@ -80,7 +81,7 @@ var WorkspaceCommands = []*cli.Command{
 			{
 				Name:      "delete",
 				Usage:     "Delete a workspace",
-				UsageText: "lk workspace delete [WORKSPACE] --experimental-auth",
+				UsageText: "lk workspace delete [WORKSPACE]",
 				ArgsUsage: "[WORKSPACE]",
 				Action:    deleteWorkspace,
 				Flags:     []cli.Flag{jsonFlag},
@@ -100,14 +101,14 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List projects in a workspace",
-				UsageText: "lk workspace project list --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace project list --workspace WORKSPACE",
 				Action:    listWorkspaceProjects,
 				Flags:     []cli.Flag{workspaceFlag, limitFlag, cursorFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a project in a workspace",
-				UsageText: "lk workspace project get PROJECT_ID --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace project get PROJECT_ID --workspace WORKSPACE",
 				ArgsUsage: "PROJECT_ID",
 				Action:    getWorkspaceProject,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -115,27 +116,26 @@ func workspaceProjectCommand() *cli.Command {
 			{
 				Name:      "create",
 				Usage:     "Create a project in a workspace",
-				UsageText: "lk workspace project create NAME --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace project create NAME --workspace WORKSPACE [--private] ...",
 				ArgsUsage: "NAME",
 				Action:    createWorkspaceProject,
-				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
+				Flags:     append([]cli.Flag{workspaceFlag}, append(projectSettingsFlags(true), jsonFlag)...),
 			},
 			{
 				Name:      "update",
-				Usage:     "Rename a project in a workspace",
-				UsageText: "lk workspace project update PROJECT_ID --workspace WORKSPACE --name NAME --experimental-auth",
+				Usage:     "Rename a project in a workspace or change its settings",
+				UsageText: "lk workspace project update PROJECT_ID --workspace WORKSPACE [--name NAME] [--analytics=false] ...",
 				ArgsUsage: "PROJECT_ID",
 				Action:    updateWorkspaceProject,
-				Flags: []cli.Flag{
+				Flags: append([]cli.Flag{
 					workspaceFlag,
-					&cli.StringFlag{Name: "name", Usage: "New project `NAME`", Required: true},
-					jsonFlag,
-				},
+					&cli.StringFlag{Name: "name", Usage: "New project `NAME`"},
+				}, append(projectSettingsFlags(false), jsonFlag)...),
 			},
 			{
 				Name:      "delete",
 				Usage:     "Delete a project in a workspace",
-				UsageText: "lk workspace project delete PROJECT_ID --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace project delete PROJECT_ID --workspace WORKSPACE",
 				ArgsUsage: "PROJECT_ID",
 				Action:    deleteWorkspaceProject,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -152,14 +152,14 @@ func workspaceMemberCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List workspace members",
-				UsageText: "lk workspace member list --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace member list --workspace WORKSPACE",
 				Action:    listWorkspaceMembers,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace member by user ID",
-				UsageText: "lk workspace member get USER_ID --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace member get USER_ID --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    getWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -167,15 +167,15 @@ func workspaceMemberCommand() *cli.Command {
 			{
 				Name:      "update",
 				Usage:     "Change a workspace member's role",
-				UsageText: "lk workspace member update USER_ID --role ROLE --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace member update USER_ID --role ROLE --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    updateWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, roleFlag, jsonFlag},
 			},
 			{
 				Name:      "delete",
-				Usage:     "Remove a member from a workspace",
-				UsageText: "lk workspace member delete USER_ID --workspace WORKSPACE --experimental-auth",
+				Usage:     "Remove a member from a workspace and delete the API keys they own",
+				UsageText: "lk workspace member delete USER_ID --workspace WORKSPACE",
 				ArgsUsage: "USER_ID",
 				Action:    deleteWorkspaceMember,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -192,14 +192,14 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "list",
 				Usage:     "List pending workspace invites",
-				UsageText: "lk workspace invite list --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace invite list --workspace WORKSPACE",
 				Action:    listWorkspaceInvites,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a workspace invite by its token",
-				UsageText: "lk workspace invite get INVITE_TOKEN --experimental-auth",
+				UsageText: "lk workspace invite get INVITE_TOKEN",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    getWorkspaceInvite,
 				Flags:     []cli.Flag{jsonFlag},
@@ -207,7 +207,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "create",
 				Usage:     "Invite a member to a workspace by email",
-				UsageText: "lk workspace invite create EMAIL --role ROLE --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace invite create EMAIL --role ROLE --workspace WORKSPACE",
 				ArgsUsage: "EMAIL",
 				Action:    createWorkspaceInvite,
 				Flags:     []cli.Flag{workspaceFlag, roleFlag, jsonFlag},
@@ -215,7 +215,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "delete",
 				Usage:     "Revoke a pending workspace invite",
-				UsageText: "lk workspace invite delete EMAIL --workspace WORKSPACE --experimental-auth",
+				UsageText: "lk workspace invite delete EMAIL --workspace WORKSPACE",
 				ArgsUsage: "EMAIL",
 				Action:    deleteWorkspaceInvite,
 				Flags:     []cli.Flag{workspaceFlag, jsonFlag},
@@ -223,7 +223,7 @@ func workspaceInviteCommand() *cli.Command {
 			{
 				Name:      "answer",
 				Usage:     "Accept or decline a workspace invite",
-				UsageText: "lk workspace invite answer INVITE_TOKEN [--decline] --experimental-auth",
+				UsageText: "lk workspace invite answer INVITE_TOKEN [--decline]",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    answerWorkspaceInvite,
 				Flags: []cli.Flag{
@@ -285,13 +285,17 @@ func workspaceCacheEntries(workspaces []oapi.LivekitPublicapiWorkspacesV1Workspa
 }
 
 func listWorkspaces(ctx context.Context, cmd *cli.Command) error {
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, _, _, err := requireCloudClient(cmd)
 	if err != nil {
 		return err
 	}
-	workspaces, nextCursor, err := client.ListWorkspaces(ctx, int32(cmd.Int("limit")), cmd.String("cursor"))
+	workspaces, nextCursor, err := client.ListWorkspaces(ctx, limit, cmd.String("cursor"))
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.WorkspacesPage(out, cmd.Bool("json"), workspaces, nextCursor)
 }
@@ -303,7 +307,7 @@ func getWorkspace(ctx context.Context, cmd *cli.Command) error {
 	}
 	w, err := client.GetWorkspace(ctx, id)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.Workspace(out, cmd.Bool("json"), *w)
 }
@@ -319,7 +323,7 @@ func createWorkspace(ctx context.Context, cmd *cli.Command) error {
 	}
 	w, err := client.CreateWorkspace(ctx, name, cmd.String("organization"))
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Created workspace %s", util.Accented(util.DashString(w.Name)))
 	return render.Workspace(out, cmd.Bool("json"), *w)
@@ -332,7 +336,7 @@ func updateWorkspace(ctx context.Context, cmd *cli.Command) error {
 	}
 	w, err := client.UpdateWorkspace(ctx, id, cmd.String("name"))
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated workspace %s", util.Accented(util.DashString(w.Id)))
 	return render.Workspace(out, cmd.Bool("json"), *w)
@@ -343,28 +347,28 @@ func deleteWorkspace(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete workspace %s? This cannot be undone.", id)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete workspace %s? This cannot be undone.", id),
+		fmt.Sprintf("this deletes workspace %s, which can't be undone", id)); err != nil {
+		return err
 	}
 	if err := client.DeleteWorkspace(ctx, id); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"id": id, "deleted": true})
-		return nil
-	}
-	out.Statusf("Deleted workspace %s", util.Accented(id))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", id, "deleted", fmt.Sprintf("Deleted workspace %s", util.Accented(id)))
 }
 
 func listWorkspaceProjects(ctx context.Context, cmd *cli.Command) error {
+	limit, err := int32Flag(cmd, "limit")
+	if err != nil {
+		return err
+	}
 	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
 	if err != nil {
 		return err
 	}
-	projects, nextCursor, err := client.ListWorkspaceProjects(ctx, wsID, int32(cmd.Int("limit")), cmd.String("cursor"))
+	projects, nextCursor, err := client.ListWorkspaceProjects(ctx, wsID, limit, cmd.String("cursor"))
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return renderProjects(cmd, projects, nextCursor)
 }
@@ -380,7 +384,7 @@ func getWorkspaceProject(ctx context.Context, cmd *cli.Command) error {
 	}
 	p, err := client.GetWorkspaceProject(ctx, wsID, projectID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return renderProject(cmd, *p)
 }
@@ -394,9 +398,14 @@ func createWorkspaceProject(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	p, err := client.CreateWorkspaceProject(ctx, wsID, name)
+	settings, err := projectSettingsFromFlags(cmd)
 	if err != nil {
-		return cloudAPIError(err)
+		return err
+	}
+	settings.Name = &name
+	p, err := client.CreateWorkspaceProject(ctx, wsID, settings)
+	if err != nil {
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Created project %s", util.Accented(util.DashString(p.Name)))
 	return renderProject(cmd, *p)
@@ -411,9 +420,13 @@ func updateWorkspaceProject(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	p, err := client.UpdateWorkspaceProject(ctx, wsID, projectID, cmd.String("name"))
+	settings, err := projectUpdateFromFlags(cmd)
 	if err != nil {
-		return cloudAPIError(err)
+		return err
+	}
+	p, err := client.UpdateWorkspaceProject(ctx, wsID, projectID, settings)
+	if err != nil {
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated project %s", util.Accented(util.DashString(p.Id)))
 	return renderProject(cmd, *p)
@@ -428,18 +441,14 @@ func deleteWorkspaceProject(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if !confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", projectID)) {
-		return errors.New("aborted")
+	if err := confirmDestroy(ctx, cmd, fmt.Sprintf("Delete project %s? This cannot be undone.", projectID),
+		fmt.Sprintf("this deletes project %s, which can't be undone", projectID)); err != nil {
+		return err
 	}
 	if err := client.DeleteWorkspaceProject(ctx, wsID, projectID); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"id": projectID, "deleted": true})
-		return nil
-	}
-	out.Statusf("Deleted project %s", util.Accented(projectID))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "id", projectID, "deleted", fmt.Sprintf("Deleted project %s", util.Accented(projectID)))
 }
 
 func listWorkspaceMembers(ctx context.Context, cmd *cli.Command) error {
@@ -449,7 +458,7 @@ func listWorkspaceMembers(ctx context.Context, cmd *cli.Command) error {
 	}
 	members, err := client.ListWorkspaceMembers(ctx, wsID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.WorkspaceMembers(out, cmd.Bool("json"), members)
 }
@@ -465,7 +474,7 @@ func getWorkspaceMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.GetWorkspaceMember(ctx, wsID, userID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.WorkspaceMember(out, cmd.Bool("json"), *member)
 }
@@ -485,30 +494,35 @@ func updateWorkspaceMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.UpdateWorkspaceMember(ctx, wsID, userID, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated member %s", util.Accented(userID))
 	return render.WorkspaceMember(out, cmd.Bool("json"), *member)
 }
 
 func deleteWorkspaceMember(ctx context.Context, cmd *cli.Command) error {
-	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
-	if err != nil {
+	if err := requireUserAuth(cmd); err != nil {
 		return err
 	}
 	userID, err := argN(cmd, 0, "user ID")
 	if err != nil {
 		return err
 	}
-	if err := client.DeleteWorkspaceMember(ctx, wsID, userID); err != nil {
-		return cloudAPIError(err)
+	// A run that can't ask stops here, before any request.
+	if err := requireYesIfCantAsk(cmd, memberRemovalRefusal(userID, "the workspace", workspaceRemovalScope)); err != nil {
+		return err
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"userId": userID, "removed": true})
-		return nil
+	client, wsID, err := resolveWorkspace(ctx, cmd, cmd.String("workspace"))
+	if err != nil {
+		return err
 	}
-	out.Statusf("Removed member %s", util.Accented(userID))
-	return nil
+	numKeys, err := removeMember(ctx, cmd, userID, "the workspace", workspaceRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
+		return client.DeleteWorkspaceMember(ctx, wsID, userID, confirmedNumKeys)
+	})
+	if err != nil {
+		return cloudOnlyAPIError(err)
+	}
+	return renderMemberRemoved(cmd, userID, numKeys)
 }
 
 func listWorkspaceInvites(ctx context.Context, cmd *cli.Command) error {
@@ -518,7 +532,7 @@ func listWorkspaceInvites(ctx context.Context, cmd *cli.Command) error {
 	}
 	invites, err := client.ListWorkspaceInvites(ctx, wsID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.WorkspaceInvites(out, cmd.Bool("json"), invites)
 }
@@ -534,7 +548,7 @@ func getWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	invite, err := client.GetWorkspaceInvite(ctx, token)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.WorkspaceInvite(out, cmd.Bool("json"), *invite)
 }
@@ -554,7 +568,7 @@ func createWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	resp, err := client.CreateWorkspaceInvite(ctx, wsID, email, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	if cmd.Bool("json") {
 		util.PrintJSON(resp)
@@ -575,14 +589,9 @@ func deleteWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	if err := client.DeleteWorkspaceInvite(ctx, wsID, email); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"email": email, "deleted": true})
-		return nil
-	}
-	out.Statusf("Revoked invite for %s", util.Accented(email))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "email", email, "deleted", fmt.Sprintf("Revoked invite for %s", util.Accented(email)))
 }
 
 func answerWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
@@ -597,7 +606,7 @@ func answerWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 	accept := !cmd.Bool("decline")
 	member, err := client.AnswerWorkspaceInvite(ctx, token, accept)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	if !accept {
 		out.Status("Declined invite.")
@@ -610,19 +619,10 @@ func answerWorkspaceInvite(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-// confirmDestroy prompts for confirmation of a destructive action, honoring
-// --yes / non-interactive mode (which auto-confirm).
-func confirmDestroy(ctx context.Context, cmd *cli.Command, prompt string) bool {
-	if SkipPrompts(cmd) {
-		return true
-	}
-	confirm := false
-	if err := huh.NewForm(huh.NewGroup(util.Confirm().
-		Title(prompt).
-		Value(&confirm).
-		WithTheme(util.FormTheme()))).
-		RunWithContext(ctx); err != nil {
-		return false
-	}
-	return confirm
+// confirmDestroy asks the user to agree to deleting something for good, with
+// prompt as the question. --yes agrees without asking. A run that can't ask
+// fails with refusal, which says what would be deleted, and tells the user
+// to pass --yes (see confirmAction).
+func confirmDestroy(ctx context.Context, cmd *cli.Command, prompt, refusal string) error {
+	return confirmAction(ctx, cmd.Bool("yes"), prompt, "", refusal)
 }

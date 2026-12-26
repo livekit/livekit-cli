@@ -26,8 +26,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
 )
 
 const (
@@ -74,6 +74,11 @@ func runSessionDaemon() {
 		ProjectType: ptype,
 		CLIArgs:     buildConsoleArgs(server.Addr().String(), false),
 		FailSignals: consoleCrashSignals,
+		Env: agentCredentials{
+			url:       os.Getenv(envSessionURL),
+			apiKey:    os.Getenv(envSessionAPIKey),
+			apiSecret: os.Getenv(envSessionAPISecret),
+		}.env(),
 	})
 	if err != nil {
 		signalReady(ready, "error: failed to start agent: "+err.Error())

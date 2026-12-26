@@ -1,0 +1,95 @@
+# Commands that print one result take --json, so a script can read what they
+# did without parsing a sentence. The result goes to stdout; the sentence
+# isn't printed.
+respond POST http://publicapi.test/v0/projects/p_1/agents/CA_1:restart 200 '{}'
+exec lk agent restart --id CA_1 --json
+cmp stdout want-restart
+! stderr 'Restarted'
+
+respond DELETE http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{}'
+exec lk agent delete --id CA_1 --yes --json
+cmp stdout want-delete
+
+# Deleting a deployment leaves the agent: the JSON names the deployment.
+exec lk agent delete --id CA_1 --deployment staging --yes --json
+cmp stdout want-delete-deployment
+
+respond PATCH http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 200 '{}'
+exec lk agent update-secrets --id CA_1 --secrets API_TOKEN=s3cr3t --json
+cmp stdout want-secrets
+
+# With an API key, the SIP and room commands.
+respond POST http://one.test/twirp/livekit.SIP/CreateSIPInboundTrunk 200 '{"sipTrunkId":"ST_1","name":"main"}'
+exec lk --legacy-auth sip inbound create --name main --numbers +15105550100 --json
+stdout '"sipTrunkId": *"ST_1"'
+stdout '"name": *"main"'
+! stdout 'SIPTrunkID:'
+
+respond POST http://one.test/twirp/livekit.SIP/DeleteSIPTrunk 200 '{"sipTrunkId":"ST_1"}'
+exec lk --legacy-auth sip inbound delete ST_1 --json
+cmp stdout want-trunk-delete
+
+# room create prints the room as room list does, and as JSON only when asked.
+respond POST http://one.test/twirp/livekit.RoomService/CreateRoom 200 '{"sid":"RM_1","name":"demo"}'
+exec lk --legacy-auth room create demo
+stdout 'RoomID'
+stdout 'RM_1 .*demo'
+! stdout '"sid"'
+exec lk --legacy-auth room create demo --json
+stdout '"sid": *"RM_1"'
+! stdout 'RoomID'
+
+respond POST http://one.test/twirp/livekit.RoomService/ListParticipants 200 '{"participants":[{"identity":"caller","state":"ACTIVE"}]}'
+exec lk --legacy-auth room participants list demo --json
+stdout '"identity": *"caller"'
+! stdout 'tracks:'
+
+# Without --json they print what they always did.
+exec lk --legacy-auth room participants list demo
+stdout '^caller \(ACTIVE\)\t tracks: 0$'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-restart --
+{
+  "id": "CA_1",
+  "restarted": true
+}
+-- want-delete --
+{
+  "deleted": true,
+  "id": "CA_1"
+}
+-- want-delete-deployment --
+{
+  "deleted": true,
+  "deployment": "staging",
+  "id": "CA_1"
+}
+-- want-secrets --
+{
+  "id": "CA_1",
+  "secretsUpdated": true
+}
+-- want-trunk-delete --
+{
+  "deleted": true,
+  "sipTrunkId": "ST_1"
+}

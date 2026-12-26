@@ -6,7 +6,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/livekit/livekit-cli/v2/pkg/ipc"
+	"github.com/livekit/livekit-cli/v3/pkg/ipc"
 
 	agent "github.com/livekit/protocol/livekit/agent"
 )

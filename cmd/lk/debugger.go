@@ -31,8 +31,8 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // Single-session model: the fixed loopback port is the singleton registry.
@@ -71,23 +71,24 @@ var sessionPortFlag = &cli.IntFlag{
 	Name:    "port",
 	Sources: cli.EnvVars(envSessionPort),
 	Value:   defaultSessionPort,
-	Usage:   "Loopback port the session listens on (one session per port)",
+	Usage:   "Local `PORT` for the session.",
 }
 
 var sessionIdleFlag = &cli.DurationFlag{
-	Name:  "idle-timeout",
-	Value: defaultIdleTimeout,
-	Usage: "Stop the session after `DURATION` without any command, such as 30m, 2h, or 90s (0 keeps it running until stop)",
+	Name:        "idle-timeout",
+	Value:       defaultIdleTimeout,
+	DefaultText: shortDuration(defaultIdleTimeout),
+	Usage:       "Stop the session after `DURATION` without any command. Takes a duration with a unit, such as 30m, 2h, or 90s. Use 0 to keep it running until stop.",
 }
 
 var sessionAudioFlag = &cli.BoolFlag{
 	Name:  "audio",
-	Usage: "Speak each turn into the agent's microphone input instead of sending text, running its full audio pipeline (uses LiveKit Inference TTS on your connected LiveKit Cloud project)",
+	Usage: "Speak each turn into the agent's microphone input instead of sending text, running its full audio pipeline. Uses LiveKit Inference TTS on your connected LiveKit Cloud project.",
 }
 
 var sessionMetricsFlag = &cli.BoolFlag{
 	Name:  "metrics",
-	Usage: "Show latency metrics: time to first token per reply and how long each turn took",
+	Usage: "Show time to first token for each reply and how long the turn took.",
 }
 
 // renderFlags reads the shared rendering flags off a command.
@@ -152,7 +153,7 @@ file you name explicitly:
    lk agent debugger start agent.ts -- --env-file=.env   # args after -- go to node/python
 
 After editing the agent's code, run "lk agent debugger restart" to relaunch it
-with a fresh conversation. Add --json to any command for machine-readable
+with a fresh conversation. Add --json to any command but logs for machine-readable
 output: each turn is a document with "text", "reply", "duration_ms", and an
 "events" list of message, tool_call, handoff, config, error, and log entries.
 Exit codes are non-zero when a turn fails or times out, or no session is
@@ -162,29 +163,30 @@ running. Use --port to run several agents side by side (one session per port).
 		{
 			Name:      "start",
 			Usage:     "Start the agent in the background and wait until it is ready",
-			ArgsUsage: "[entrypoint] [-- node/python-args...]",
+			ArgsUsage: "[entrypoint] [-- runtime-args]",
 			Description: `Launches the agent as a detached process and returns once it is connected
 and ready for turns, spoken ones with --audio. If the agent speaks first (a greeting from on_enter),
 that is printed here. The summary line names the active agent and its tools.
 
 Without an entrypoint, the project in the current directory (or nearest parent)
-is used with its default entrypoint: agent.py or src/agent.py for Python,
-main.ts, src/main.ts, or src/main.js for Node. Pass a file to override:
+is used with its default entrypoint: agent.py or main.py (or under src/) for
+Python, main.ts or main.js (or under src/) for Node. Pass a file to override:
 
    lk agent debugger start src/my_agent.py
    lk agent debugger start agent.ts -- --env-file=.env
 
-The agent reads its own .env for credentials, exactly like "lk agent console".
+lk gives the agent its LiveKit credentials as "lk agent console" does (see its
+help). Without a key, a text session warns and starts anyway; --audio needs one.
 Only one session runs per port; use --port for more, or "restart" to replace
 the current one. The session stops itself after --idle-timeout (default 30m)
 without any command, so a forgotten session does not linger.`,
-			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlag},
+			Flags:  []cli.Flag{sessionPortFlag, sessionIdleFlag, sessionAudioFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON.")},
 			Action: runSessionStart,
 		},
 		{
 			Name:      "say",
 			Usage:     "Send one user turn and print the agent's tool calls and reply",
-			ArgsUsage: "<text>   (or pipe the text on stdin)",
+			ArgsUsage: "<text>",
 			Description: `Sends the text as the user's turn and streams what the agent does until the
 turn completes: tool calls with their arguments and results, handoffs to other
 agents, errors, and the reply. Anything the agent said since the previous turn
@@ -204,16 +206,17 @@ be piped on stdin:
    echo "Book me a table for two" | lk agent debugger say`,
 			Flags: []cli.Flag{
 				sessionPortFlag,
-				jsonFlag,
+				jsonFlagWithUsage("Print the turn as one JSON document."),
 				sessionMetricsFlag,
 				&cli.DurationFlag{
-					Name:  "timeout",
-					Value: defaultSayTimeout,
-					Usage: "Give up waiting for the agent's reply after `DURATION`, such as 2m or 90s",
+					Name:        "timeout",
+					Value:       defaultSayTimeout,
+					DefaultText: shortDuration(defaultSayTimeout),
+					Usage:       "Stop waiting for the agent's reply after `DURATION`. Takes a duration with a unit, such as 2m or 90s.",
 				},
 				&cli.BoolFlag{
 					Name:  "logs",
-					Usage: "Interleave agent log lines emitted during the turn",
+					Usage: "Show the agent's log lines emitted during the turn, beneath the step they belong to. Useful for finding a tool's traceback.",
 				},
 			},
 			Action: runSessionSay,
@@ -225,7 +228,7 @@ be piped on stdin:
 			Description: `Fetches the agent's own chat history, so it reflects exactly what the LLM has
 seen: user and agent messages, tool calls with results, handoffs, and
 instruction/tool changes. Works while a turn is in progress.`,
-			Flags:  []cli.Flag{sessionPortFlag, jsonFlag, sessionMetricsFlag},
+			Flags:  []cli.Flag{sessionPortFlag, jsonFlagWithUsage("Print the chat history as one JSON document."), sessionMetricsFlag},
 			Action: runSessionHistory,
 		},
 		{
@@ -243,9 +246,9 @@ emits one JSON object per line (NDJSON), suitable for piping into jq or
 another program in real time.`,
 			Flags: []cli.Flag{
 				sessionPortFlag,
-				jsonFlag,
-				&cli.IntFlag{Name: "last", Aliases: []string{"n"}, Value: 50, Usage: "How many recent events to replay before streaming (0 for all kept, up to 500)"},
-				&cli.BoolFlag{Name: "logs", Usage: "Include the agent's log lines in the stream"},
+				jsonFlagWithUsage("Print one JSON object per event, one per line (NDJSON)."),
+				&cli.IntFlag{Name: "last", Aliases: []string{"n"}, Value: 50, Usage: "Print the last `N` events before streaming new ones. Use 0 for every event kept, up to 500."},
+				&cli.BoolFlag{Name: "logs", Usage: "Include the agent's log lines in the stream."},
 			},
 			Action: runSessionEvents,
 		},
@@ -257,7 +260,7 @@ agent (after handoffs) with its state, tools, and the first line of its
 instructions, the number of turns so far, and the path of the agent's log
 file. Exits 1 when no session is running. With --json the full instructions
 are included, and "running": false is printed instead of an error.`,
-			Flags:  []cli.Flag{sessionPortFlag, jsonFlag},
+			Flags:  []cli.Flag{sessionPortFlag, jsonFlagWithUsage("Print the session status as JSON, including the active agent's full instructions. With no session running, prints \"running\": false and exits 1.")},
 			Action: runSessionStatus,
 		},
 		{
@@ -268,8 +271,8 @@ stripped). The whole log is also kept in a file; "status" shows its path. Use
 "say --logs" to see the lines emitted during a single turn instead.`,
 			Flags: []cli.Flag{
 				sessionPortFlag,
-				&cli.IntFlag{Name: "last", Aliases: []string{"n"}, Value: 50, Usage: "How many of the most recent lines to print (0 for the whole log)"},
-				&cli.BoolFlag{Name: "follow", Aliases: []string{"f"}, Usage: "Keep streaming new lines until interrupted"},
+				&cli.IntFlag{Name: "last", Aliases: []string{"n"}, Value: 50, Usage: "Print the last `N` lines. Use 0 for the whole log."},
+				&cli.BoolFlag{Name: "follow", Aliases: []string{"f"}, Usage: "Keep streaming new lines until interrupted."},
 			},
 			Action: runSessionLogs,
 		},
@@ -279,7 +282,7 @@ stripped). The whole log is also kept in a file; "status" shows its path. Use
 			Description: `Stops the running session, then starts a new one with the same entrypoint and
 port. The agent process is relaunched, so code changes take effect and the
 conversation starts fresh; the new greeting (if any) is printed like "start".`,
-			Flags:  []cli.Flag{sessionPortFlag, jsonFlag},
+			Flags:  []cli.Flag{sessionPortFlag, jsonFlagWithUsage("Print the greeting events and session status as JSON, like start.")},
 			Action: runSessionRestart,
 		},
 		{
@@ -291,15 +294,18 @@ was active at the end, and where the agent's log file is kept. Add
 entire log before the summary; --json returns everything in one document.`,
 			Flags: []cli.Flag{
 				sessionPortFlag,
-				jsonFlag,
-				sessionMetricsFlag,
+				jsonFlagWithUsage("Print the summary, conversation, and logs in one JSON document."),
+				&cli.BoolFlag{
+					Name:  "metrics",
+					Usage: "Show latency metrics for each turn of the conversation. Requires --chat-history.",
+				},
 				&cli.BoolFlag{
 					Name:  "chat-history",
-					Usage: "Also print the full conversation",
+					Usage: "Also print the full conversation.",
 				},
 				&cli.BoolFlag{
 					Name:  "logs",
-					Usage: "Also print the agent process's entire log",
+					Usage: "Also print the agent process's entire log.",
 				},
 			},
 			Action: runSessionStop,
@@ -328,12 +334,12 @@ func runSessionStart(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	port := int(cmd.Int("port"))
-	audioEnv, err := sessionAudioEnv(ctx, cmd, projectDir, cmd.Bool("audio"))
+	sessEnv, err := sessionEnv(ctx, cmd, projectDir, cmd.Bool("audio"))
 	if err != nil {
 		return err
 	}
 	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
-	return startSessionDaemon(port, projectDir, projectType, entrypoint, cmd.Duration("idle-timeout"), audioEnv, cmd.Bool("json"))
+	return startSessionDaemon(port, projectDir, projectType, entrypoint, cmd.Duration("idle-timeout"), sessEnv, cmd.Bool("json"))
 }
 
 func sessionMode(audio bool) string {
@@ -343,17 +349,25 @@ func sessionMode(audio bool) string {
 	return "text"
 }
 
-// sessionAudioEnv returns the daemon environment for an audio session: the
-// mode, plus the project credentials the user's turns are spoken with.
-func sessionAudioEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
-	if !audio {
-		return nil, nil
+// sessionEnv returns the daemon environment: the project credentials the
+// agent runs with (and, in an audio session, the user's turns are spoken
+// with), plus the mode. They're resolved here, in the foreground, so a missing
+// key is asked for or reported before the daemon and agent start. A text
+// session runs without a LiveKit key when there's none (with a warning); an
+// audio session speaks the user's turns with LiveKit Inference and needs one.
+func sessionEnv(ctx context.Context, cmd *cli.Command, dir string, audio bool) ([]string, error) {
+	resolve := resolveOptionalCredentials
+	if audio {
+		resolve = resolveCredentials
 	}
-	creds, err := resolveCredentials(ctx, cmd, dir)
+	creds, err := resolve(ctx, cmd, dir)
 	if err != nil {
-		return nil, fmt.Errorf("--audio speaks your turns with LiveKit Inference, which needs project credentials: %w", err)
+		return nil, err
 	}
-	env := []string{envSessionAudio + "=1"}
+	var env []string
+	if audio {
+		env = append(env, envSessionAudio+"=1")
+	}
 	for _, kv := range creds {
 		env = append(env, "LK_SESSION_"+kv)
 	}
@@ -363,7 +377,7 @@ func sessionAudioEnv(ctx context.Context, cmd *cli.Command, dir string, audio bo
 // startSessionDaemon launches the detached daemon, waits for it to report
 // ready, then prints the agent's opening message (if it produced one) and a
 // short status line.
-func startSessionDaemon(port int, projectDir string, projectType agentfs.ProjectType, entrypoint string, idleTimeout time.Duration, audioEnv []string, asJSON bool) error {
+func startSessionDaemon(port int, projectDir string, projectType agentfs.ProjectType, entrypoint string, idleTimeout time.Duration, sessEnv []string, asJSON bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("could not resolve own binary: %w", err)
@@ -395,7 +409,7 @@ func startSessionDaemon(port int, projectDir string, projectType agentfs.Project
 		envSessionPType+"="+string(projectType),
 		envSessionReadyFile+"="+readyPath,
 	)
-	daemon.Env = append(daemon.Env, audioEnv...)
+	daemon.Env = append(daemon.Env, sessEnv...)
 	daemon.Stdout = logFile
 	daemon.Stderr = logFile
 	setDetachedProcAttr(daemon)
@@ -882,6 +896,12 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 	if st == nil {
 		return fmt.Errorf("daemon returned no status")
 	}
+	// Before stopping: when no key can be found (one given only by flag to
+	// start, say), the running session stays up.
+	sessEnv, err := sessionEnv(ctx, cmd, st.ProjectDir, st.Audio)
+	if err != nil {
+		return err
+	}
 	if _, _, err := stopSession(port, controlRequest{Cmd: "stop"}); err != nil {
 		return err
 	}
@@ -895,13 +915,9 @@ func runSessionRestart(ctx context.Context, cmd *cli.Command) error {
 		c.Close()
 		time.Sleep(100 * time.Millisecond)
 	}
-	audioEnv, err := sessionAudioEnv(ctx, cmd, st.ProjectDir, st.Audio)
-	if err != nil {
-		return err
-	}
 	out.Statusf("Restarting %s agent (%s in %s)", agentfs.ProjectType(st.ProjectType).Lang(), st.Entrypoint, st.ProjectDir)
 	return startSessionDaemon(port, st.ProjectDir, agentfs.ProjectType(st.ProjectType), st.Entrypoint,
-		time.Duration(st.IdleTimeoutSeconds)*time.Second, audioEnv, cmd.Bool("json"))
+		time.Duration(st.IdleTimeoutSeconds)*time.Second, sessEnv, cmd.Bool("json"))
 }
 
 // dialControl connects to the session daemon and sends the control preamble.

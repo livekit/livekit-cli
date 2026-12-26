@@ -30,13 +30,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // DefaultBaseURL is the base URL of the LiveKit Public API. Override it (e.g. to
 // http://localhost:8000) for local development. The generated operation paths
-// already include the /v1 prefix, so this is the host root.
-const DefaultBaseURL = "https://beta-api.livekit.cloud"
+// already include the /v0 prefix, so this is the host root.
+const DefaultBaseURL = "https://api.livekit.cloud"
 
 // Client is the CLI's user-authenticated Public API client.
 type Client struct {
@@ -68,21 +68,19 @@ func bearerAuth(token string) oapi.RequestEditorFn {
 	}
 }
 
-// ListProjects returns the projects the authenticated user can access.
-//
-// NOTE: this returns only the first page; wire up PageInfo/cursor paging when a
-// command needs the full set.
+// ListProjects returns every project the authenticated user can access,
+// reading each page.
 func (c *Client) ListProjects(ctx context.Context) ([]oapi.LivekitPublicapiProjectsV1Project, error) {
-	resp, err := c.gen.ProjectServiceListProjectsWithResponse(ctx, &oapi.ProjectServiceListProjectsParams{
-		PagePageSize: ptr(int32(100)),
+	return allPages(func(cursor *string) ([]oapi.LivekitPublicapiProjectsV1Project, *oapi.LivekitPublicapiCommonV1PageInfo, error) {
+		resp, err := c.gen.ProjectServiceListProjectsWithResponse(ctx, &oapi.ProjectServiceListProjectsParams{PageCursor: cursor})
+		if err != nil {
+			return nil, nil, err
+		}
+		if resp.JSON200 == nil {
+			return nil, nil, responseError(resp.StatusCode(), resp.Body)
+		}
+		return items(resp.JSON200.Items), resp.JSON200.PageInfo, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	if resp.JSON200 == nil {
-		return nil, responseError(resp.StatusCode(), resp.Body)
-	}
-	return items(resp.JSON200.Items), nil
 }
 
 // GetProject returns a single project by id.
@@ -97,11 +95,10 @@ func (c *Client) GetProject(ctx context.Context, projectID string) (*oapi.Liveki
 	return requirePayload(resp.JSON200.Project, "project")
 }
 
-// CreateProject creates a new project with the given name and returns it.
-func (c *Client) CreateProject(ctx context.Context, name string) (*oapi.LivekitPublicapiProjectsV1Project, error) {
-	resp, err := c.gen.ProjectServiceCreateProjectWithResponse(ctx, oapi.ProjectServiceCreateProjectJSONRequestBody{
-		Name: &name,
-	})
+// CreateProject creates a new project with the given settings and returns it.
+// Settings left nil get the server's defaults.
+func (c *Client) CreateProject(ctx context.Context, settings ProjectSettings) (*oapi.LivekitPublicapiProjectsV1Project, error) {
+	resp, err := c.gen.ProjectServiceCreateProjectWithResponse(ctx, settings.createRequest())
 	if err != nil {
 		return nil, err
 	}
@@ -111,11 +108,14 @@ func (c *Client) CreateProject(ctx context.Context, name string) (*oapi.LivekitP
 	return requirePayload(resp.JSON200.Project, "project")
 }
 
-// UpdateProject updates a project's name and returns the updated project.
-func (c *Client) UpdateProject(ctx context.Context, projectID, name string) (*oapi.LivekitPublicapiProjectsV1Project, error) {
-	resp, err := c.gen.ProjectServiceUpdateProjectWithResponse(ctx, projectID, oapi.ProjectServiceUpdateProjectJSONRequestBody{
-		Name: &name,
-	})
+// UpdateProject changes the settings that are set and returns the updated
+// project. Settings left nil keep their current values.
+func (c *Client) UpdateProject(ctx context.Context, projectID string, settings ProjectSettings) (*oapi.LivekitPublicapiProjectsV1Project, error) {
+	body, err := settings.updateRequest()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.gen.ProjectServiceUpdateProjectWithResponse(ctx, projectID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +138,11 @@ func (c *Client) DeleteProject(ctx context.Context, projectID string) error {
 // and the server's message. Callers can errors.As for it — notably via
 // IsUnauthenticated / IsPermissionDenied.
 type APIError struct {
-	Status  int
+	Status int
+	// Code is the gRPC status code of the API's error envelope, such as
+	// codeAborted, or 0 when the envelope had none. Several codes share an
+	// HTTP status, so a caller that must tell them apart reads Code.
+	Code    int
 	Message string
 	// details are the error envelope's typed details: JSON objects naming their
 	// type in "@type" beside the fields. Read them through helpers such as
@@ -175,16 +179,45 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
 }
 
+// projectNotFound is the message of the API's NotFound for a project the
+// caller can't see, whichever RPC answers it.
+const projectNotFound = "project not found"
+
+// IsProjectNotFound reports whether err is the API's NotFound for the project,
+// not for what the call named inside it.
+func IsProjectNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound && apiErr.Message == projectNotFound
+}
+
 // responseError builds an APIError from a non-2xx response, preferring the
-// API's error envelope ({"code","message","details"}) and falling back
-// to the raw body.
+// API's error envelope ({"code","message","details"}, or the
+// {"error":{"code","message"}} its auth and panic-recovery middleware answer
+// with) and falling back to the raw body.
 func responseError(status int, body []byte) error {
 	var env struct {
+		Code    json.RawMessage   `json:"code"`
 		Message string            `json:"message"`
 		Details []json.RawMessage `json:"details"`
+		Error   json.RawMessage   `json:"error"`
 	}
-	if err := json.Unmarshal(body, &env); err == nil && env.Message != "" {
-		return &APIError{Status: status, Message: env.Message, details: env.Details}
+	if err := json.Unmarshal(body, &env); err == nil {
+		// The auth middleware's envelope has a string code; only the
+		// google.rpc.Status one has a number.
+		var code int
+		_ = json.Unmarshal(env.Code, &code)
+		msg := env.Message
+		if msg == "" && len(env.Error) > 0 {
+			var nested struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(env.Error, &nested) == nil {
+				msg = nested.Message
+			}
+		}
+		if msg != "" {
+			return &APIError{Status: status, Code: code, Message: msg, details: env.Details}
+		}
 	}
 	msg := strings.TrimSpace(string(body))
 	if msg == "" {
@@ -216,6 +249,49 @@ func errorDetail(err error, fullName string, v any) bool {
 	return false
 }
 
+// FieldViolation is one problem with a field of a request the Public API
+// refused: the field's path, such as config.httpTools[0].url, and what is
+// wrong with it.
+type FieldViolation struct {
+	Field       string `json:"field"`
+	Description string `json:"description"`
+}
+
+// FieldViolations returns the field violations of err's google.rpc.BadRequest
+// detail, which the Public API sends with an InvalidArgument that names each
+// field that is wrong. It returns nil when err has none.
+func FieldViolations(err error) []FieldViolation {
+	var detail struct {
+		FieldViolations []FieldViolation `json:"fieldViolations"`
+	}
+	if !errorDetail(err, "google.rpc.BadRequest", &detail) {
+		return nil
+	}
+	return detail.FieldViolations
+}
+
+// gRPC status codes that callers tell apart by APIError.Code.
+const (
+	codeFailedPrecondition = 9
+	codeAborted            = 10
+)
+
+// IsAborted reports whether err is the Public API's Aborted error: a request
+// that named a version of something, such as an eval draft's etag, that is no
+// longer the current one.
+func IsAborted(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == codeAborted
+}
+
+// IsFailedPrecondition reports whether err is the Public API's
+// FailedPrecondition error: a request that the target's current state
+// refuses, such as publishing a draft whose base revision is no longer live.
+func IsFailedPrecondition(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == codeFailedPrecondition
+}
+
 // okOrError returns nil for a 200 response and a classified APIError otherwise.
 // Used by delete/remove/cancel operations whose success payload is empty.
 func okOrError(status int, body []byte) error {
@@ -240,6 +316,30 @@ func pageCursor(pi *oapi.LivekitPublicapiCommonV1PageInfo) string {
 		return ""
 	}
 	return *pi.NextCursor
+}
+
+// allPages reads a whole list, one page at a time from the first: it passes
+// fetch a nil cursor, then each page's nextCursor, until a page says it is
+// the last. fetch reads the page at cursor.
+func allPages[T any](fetch func(cursor *string) ([]T, *oapi.LivekitPublicapiCommonV1PageInfo, error)) ([]T, error) {
+	var all []T
+	var cursor *string
+	for {
+		page, info, err := fetch(cursor)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		next := pageCursor(info)
+		if info == nil || info.HasMore == nil || !*info.HasMore || next == "" {
+			return all, nil
+		}
+		// A cursor that didn't move would read the same page forever.
+		if cursor != nil && *cursor == next {
+			return nil, fmt.Errorf("unexpected response from server: page cursor %q repeats", next)
+		}
+		cursor = &next
+	}
 }
 
 // requirePayload guards a nested payload pointer from an otherwise-successful

@@ -1,0 +1,34 @@
+# lk agent simulate text and audio take --json: the report of the run goes
+# to stderr, and stdout is the finished run alone, as lk agent simulate export
+# prints it. Without --json the report is on stdout.
+env GITHUB_ACTIONS=
+respond POST http://sim.test/twirp/livekit.AgentSimulation/CreateSimulationRun 200 '{"simulationRunId":"SR_1","presignedPostRequest":{"url":"http://uploads.test/bucket","values":{"key":"SR_1/source.tar.gz"}}}'
+respond POST http://uploads.test/bucket 204
+respond POST http://sim.test/twirp/livekit.AgentSimulation/ConfirmSimulationSourceUpload 200 '{}'
+respond POST http://sim.test/twirp/livekit.AgentSimulation/GetSimulationRun 200 '{"run":{"id":"SR_1","status":"STATUS_COMPLETED"}}'
+
+cd agent
+exec lk --legacy-auth agent simulate text --agent-name support -n 2 --yes --server-url http://sim.test --json
+stdout '^\{'
+stdout '"version":'
+stdout '"SR_1"'
+! stdout 'Setup'
+! stdout 'Simulation created'
+stderr 'Simulation created'
+
+exec lk --legacy-auth agent simulate text --agent-name support -n 2 --yes --server-url http://sim.test
+stdout 'Simulation created'
+! stdout '^\{'
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+-- agent/requirements.txt --
+livekit-agents
+-- agent/agent.py --
+-- empty/.keep --

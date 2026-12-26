@@ -26,8 +26,8 @@ import (
 
 	agent "github.com/livekit/protocol/livekit/agent"
 
-	"github.com/livekit/livekit-cli/v2/pkg/apm"
-	"github.com/livekit/livekit-cli/v2/pkg/portaudio"
+	"github.com/livekit/livekit-cli/v3/pkg/apm"
+	"github.com/livekit/livekit-cli/v3/pkg/portaudio"
 )
 
 const (

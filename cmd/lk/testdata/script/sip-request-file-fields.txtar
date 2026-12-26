@@ -1,0 +1,69 @@
+# A request file's fields reach the server unless a flag sets them. The
+# display name and media of a call were dropped when no flag gave them.
+respond POST http://publicapi.test/v0/projects/p_1/sip/participants 200 '{"participant":{"participantId":"PA_1","participantIdentity":"caller","roomName":"support","sipCallId":"SCL_1"}}'
+exec lk sip participant create call.json
+body POST http://publicapi.test/v0/projects/p_1/sip/participants
+stdout '"media":\{"mediaTimeout":"10s"\},"displayName":"Support"'
+
+# A display-name flag still wins over the file.
+exec lk sip participant create --display-name Sales call.json
+body POST http://publicapi.test/v0/projects/p_1/sip/participants
+stdout '"media":\{"mediaTimeout":"10s"\},"displayName":"Sales"'
+exec lk sip participant create --no-display-name call.json
+body POST http://publicapi.test/v0/projects/p_1/sip/participants
+stdout '"displayName":""'
+exec lk sip participant create --display-name '' call.json
+body POST http://publicapi.test/v0/projects/p_1/sip/participants
+stdout '"displayName":""'
+
+# The media flags make a whole media object, which would drop the file's
+# timeout, so a file with media and a media flag is refused before any call.
+! exec lk sip participant create --codecs PCMU call.json
+stderr '^the request file sets media, so --media-enc, --codecs and --no-default-codecs can''t be used with it; set media in the file or with the flags, not both$'
+! exec lk sip dispatch create --media-enc require rule-with-media.json
+stderr '^the request file sets media,'
+! exec lk sip participant create --no-default-codecs call.json
+stderr '^the request file sets media,'
+
+# A dispatch rule file from before dispatch_rule, with the rule in the
+# top-level fields, creates that rule. It failed with "missing rule".
+respond POST http://publicapi.test/v0/projects/p_1/sip/dispatch-rules 200 '{"dispatchRule":{"sipDispatchRuleId":"SDR_1","name":"support"}}'
+exec lk sip dispatch create flat-rule.json
+stdout '^SIPDispatchRuleID: SDR_1$'
+body POST http://publicapi.test/v0/projects/p_1/sip/dispatch-rules
+stdout '^\{"dispatchRule":\{"rule":\{"dispatchRuleDirect":\{"roomName":"support"\}\},"trunkIds":\["ST_in"\],"name":"support"\}\}$'
+
+# --verbose prints the request to stderr, so stdout is still one JSON document.
+exec lk --verbose sip dispatch create flat-rule.json --json
+stdout '^\{\n  "sipDispatchRuleId":  ?"SDR_1",'
+! stdout dispatchRuleDirect
+stderr '"dispatchRuleDirect":'
+
+requests
+cmp stdout want-requests
+
+-- call.json --
+{"sip_trunk_id": "ST_out", "sip_call_to": "+15550100", "room_name": "support", "participant_identity": "caller", "display_name": "Support", "media": {"media_timeout": "10s"}}
+-- rule-with-media.json --
+{"dispatch_rule": {"name": "support", "rule": {"dispatch_rule_direct": {"room_name": "support"}}, "media": {"media_timeout": "10s"}}}
+-- flat-rule.json --
+{"name": "support", "trunk_ids": ["ST_in"], "rule": {"dispatch_rule_direct": {"room_name": "support"}}}
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-requests --
+POST http://publicapi.test/v0/projects/p_1/sip/participants bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/sip/participants bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/sip/participants bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/sip/participants bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/sip/dispatch-rules bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/sip/dispatch-rules bearer=st_1 project=p_1

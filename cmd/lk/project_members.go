@@ -17,34 +17,35 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/public/render"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/public/render"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 // init appends the Public-API-only member and invite subcommands to `lk project`.
-// They are Hidden and require --experimental-auth (user-based auth). The project
+// They run only as a signed-in user. The project
 // they act on comes from the global --project flag (or a cached alias).
 func init() {
 	memberCommand := &cli.Command{
-		Name:   "member",
-		Usage:  "Manage members of a LiveKit Cloud project (requires --experimental-auth)",
-		Hidden: true,
+		Name:     "member",
+		Usage:    "Manage members of a LiveKit Cloud project",
+		Metadata: userAuthOnly,
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
 				Usage:     "List project members",
-				UsageText: "lk project member list --project PROJECT --experimental-auth",
+				UsageText: "lk project member list --project PROJECT",
 				Action:    listProjectMembers,
 				Flags:     []cli.Flag{jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get a project member by user ID",
-				UsageText: "lk project member get USER_ID --project PROJECT --experimental-auth",
+				UsageText: "lk project member get USER_ID --project PROJECT",
 				ArgsUsage: "USER_ID",
 				Action:    getProjectMember,
 				Flags:     []cli.Flag{jsonFlag},
@@ -52,15 +53,17 @@ func init() {
 			{
 				Name:      "update",
 				Usage:     "Change a project member's role",
-				UsageText: "lk project member update USER_ID --role ROLE --project PROJECT --experimental-auth",
+				UsageText: "lk project member update USER_ID --role ROLE --project PROJECT",
 				ArgsUsage: "USER_ID",
 				Action:    updateProjectMember,
 				Flags:     []cli.Flag{roleFlag, jsonFlag},
 			},
 			{
 				Name:      "remove",
-				Usage:     "Remove a member from a project",
-				UsageText: "lk project member remove USER_ID --project PROJECT --experimental-auth",
+				Usage:     "Remove a member from a project and delete the API keys they own",
+				UsageText: "lk project member remove USER_ID --project PROJECT",
+				Description: "Unless the project is private, it shares its members with its workspace, so this removes the member\n" +
+					"from the workspace and every project in it, and deletes the API keys they own in any of them.",
 				ArgsUsage: "USER_ID",
 				Action:    removeProjectMember,
 				Flags:     []cli.Flag{jsonFlag},
@@ -68,7 +71,7 @@ func init() {
 			{
 				Name:      "add",
 				Usage:     "Grant existing workspace members access to a project",
-				UsageText: "lk project member add USER_ID [USER_ID...] --role ROLE --project PROJECT --experimental-auth",
+				UsageText: "lk project member add USER_ID [USER_ID...] --role ROLE --project PROJECT",
 				ArgsUsage: "USER_ID [USER_ID...]",
 				Action:    addProjectMembers,
 				Flags:     []cli.Flag{roleFlag, jsonFlag},
@@ -76,21 +79,21 @@ func init() {
 		},
 	}
 	inviteCommand := &cli.Command{
-		Name:   "invite",
-		Usage:  "Manage project invites (requires --experimental-auth)",
-		Hidden: true,
+		Name:     "invite",
+		Usage:    "Manage project invites",
+		Metadata: userAuthOnly,
 		Commands: []*cli.Command{
 			{
 				Name:      "list",
 				Usage:     "List pending project invites",
-				UsageText: "lk project invite list --project PROJECT --experimental-auth",
+				UsageText: "lk project invite list --project PROJECT",
 				Action:    listProjectInvites,
 				Flags:     []cli.Flag{jsonFlag},
 			},
 			{
 				Name:      "get",
 				Usage:     "Get an invite by its token",
-				UsageText: "lk project invite get INVITE_TOKEN --experimental-auth",
+				UsageText: "lk project invite get INVITE_TOKEN",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    getProjectInvite,
 				Flags:     []cli.Flag{jsonFlag},
@@ -98,7 +101,7 @@ func init() {
 			{
 				Name:      "create",
 				Usage:     "Invite a member to a project by email",
-				UsageText: "lk project invite create EMAIL --role ROLE --project PROJECT --experimental-auth",
+				UsageText: "lk project invite create EMAIL --role ROLE --project PROJECT",
 				ArgsUsage: "EMAIL",
 				Action:    createProjectInvite,
 				Flags:     []cli.Flag{roleFlag, jsonFlag},
@@ -106,7 +109,7 @@ func init() {
 			{
 				Name:      "update",
 				Usage:     "Change the role of a pending invite",
-				UsageText: "lk project invite update EMAIL --role ROLE --project PROJECT --experimental-auth",
+				UsageText: "lk project invite update EMAIL --role ROLE --project PROJECT",
 				ArgsUsage: "EMAIL",
 				Action:    updateProjectInvite,
 				Flags:     []cli.Flag{roleFlag, jsonFlag},
@@ -114,7 +117,7 @@ func init() {
 			{
 				Name:      "delete",
 				Usage:     "Revoke a pending invite",
-				UsageText: "lk project invite delete EMAIL --project PROJECT --experimental-auth",
+				UsageText: "lk project invite delete EMAIL --project PROJECT",
 				ArgsUsage: "EMAIL",
 				Action:    deleteProjectInvite,
 				Flags:     []cli.Flag{jsonFlag},
@@ -122,7 +125,7 @@ func init() {
 			{
 				Name:      "answer",
 				Usage:     "Accept or decline a project invite",
-				UsageText: "lk project invite answer INVITE_TOKEN [--decline] --experimental-auth",
+				UsageText: "lk project invite answer INVITE_TOKEN [--decline]",
 				ArgsUsage: "INVITE_TOKEN",
 				Action:    answerProjectInvite,
 				Flags: []cli.Flag{
@@ -157,7 +160,7 @@ func listProjectMembers(ctx context.Context, cmd *cli.Command) error {
 	}
 	members, err := client.ListProjectMembers(ctx, projectID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectMembers(out, cmd.Bool("json"), members)
 }
@@ -177,7 +180,7 @@ func getProjectMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.GetProjectMember(ctx, projectID, userID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectMember(out, cmd.Bool("json"), *member)
 }
@@ -201,7 +204,7 @@ func updateProjectMember(ctx context.Context, cmd *cli.Command) error {
 	}
 	member, err := client.UpdateProjectMember(ctx, projectID, userID, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated member %s", util.Accented(userID))
 	return render.ProjectMember(out, cmd.Bool("json"), *member)
@@ -216,19 +219,21 @@ func removeProjectMember(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	// A run that can't ask stops here, before any request.
+	if err := requireYesIfCantAsk(cmd, memberRemovalRefusal(userID, "the project", projectRemovalScope)); err != nil {
+		return err
+	}
 	projectID, err := resolveProjectRef(ctx, cmd, conf, user, "")
 	if err != nil {
 		return err
 	}
-	if err := client.RemoveProjectMember(ctx, projectID, userID); err != nil {
-		return cloudAPIError(err)
+	numKeys, err := removeMember(ctx, cmd, userID, "the project", projectRemovalScope, func(confirmedNumKeys uint32) (uint32, error) {
+		return client.RemoveProjectMember(ctx, projectID, userID, confirmedNumKeys)
+	})
+	if err != nil {
+		return cloudOnlyAPIError(err)
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"userId": userID, "removed": true})
-		return nil
-	}
-	out.Statusf("Removed member %s", util.Accented(userID))
-	return nil
+	return renderMemberRemoved(cmd, userID, numKeys)
 }
 
 func addProjectMembers(ctx context.Context, cmd *cli.Command) error {
@@ -251,7 +256,7 @@ func addProjectMembers(ctx context.Context, cmd *cli.Command) error {
 	}
 	members, err := client.AddWorkspaceMembersToProject(ctx, projectID, userIDs, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Added %d member(s) to project", len(members))
 	return render.ProjectMembers(out, cmd.Bool("json"), members)
@@ -268,7 +273,7 @@ func listProjectInvites(ctx context.Context, cmd *cli.Command) error {
 	}
 	invites, err := client.ListProjectInvites(ctx, projectID)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectInvites(out, cmd.Bool("json"), invites)
 }
@@ -284,7 +289,7 @@ func getProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	invite, err := client.GetProjectInvite(ctx, token)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	return render.ProjectInvite(out, cmd.Bool("json"), *invite)
 }
@@ -308,7 +313,7 @@ func createProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	resp, err := client.InviteProjectMember(ctx, projectID, email, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 
 	if cmd.Bool("json") {
@@ -344,7 +349,7 @@ func updateProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	}
 	invite, err := client.UpdateProjectInvite(ctx, projectID, email, role)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	out.Statusf("Updated invite for %s", util.Accented(email))
 	return render.ProjectInvite(out, cmd.Bool("json"), *invite)
@@ -364,14 +369,9 @@ func deleteProjectInvite(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	if err := client.DeleteProjectInvite(ctx, projectID, email); err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
-	if cmd.Bool("json") {
-		util.PrintJSON(map[string]any{"email": email, "deleted": true})
-		return nil
-	}
-	out.Statusf("Revoked invite for %s", util.Accented(email))
-	return nil
+	return util.RenderAction(out, cmd.Bool("json"), "email", email, "deleted", fmt.Sprintf("Revoked invite for %s", util.Accented(email)))
 }
 
 func answerProjectInvite(ctx context.Context, cmd *cli.Command) error {
@@ -386,7 +386,7 @@ func answerProjectInvite(ctx context.Context, cmd *cli.Command) error {
 	accept := !cmd.Bool("decline")
 	member, err := client.AnswerProjectInvitation(ctx, token, accept)
 	if err != nil {
-		return cloudAPIError(err)
+		return cloudOnlyAPIError(err)
 	}
 	if !accept {
 		out.Status("Declined invite.")

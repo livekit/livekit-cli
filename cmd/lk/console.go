@@ -29,9 +29,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
-	"github.com/livekit/livekit-cli/v2/pkg/portaudio"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/portaudio"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 func init() {
@@ -66,7 +66,9 @@ default entrypoint, or the file you name:
    lk agent console agent.ts -- --env-file=.env   # args after -- go to node/python
 
 Console needs a terminal. For scripts and coding agents that drive a
-conversation one command at a time, use "lk agent debugger" instead.`,
+conversation one command at a time, use "lk agent debugger" instead.
+
+` + consoleCredentialsHelp,
 	// Hide the implicit `help` subcommand so shell completion falls back to
 	// native filename completion for the entrypoint arg (see startCommand).
 	HideHelpCommand: true,
@@ -74,33 +76,33 @@ conversation one command at a time, use "lk agent debugger" instead.`,
 		&cli.IntFlag{
 			Name:    "port",
 			Aliases: []string{"p"},
-			Usage:   "TCP port for agent communication",
+			Usage:   "TCP `PORT` for agent communication. Defaults to 0 (auto-select).",
 			Value:   0,
 		},
 		&cli.StringFlag{
 			Name:  "input-device",
-			Usage: "Input device index or name substring",
+			Usage: "Input device index or `NAME` substring.",
 		},
 		&cli.StringFlag{
 			Name:  "output-device",
-			Usage: "Output device index or name substring",
+			Usage: "Output device index or `NAME` substring.",
 		},
 		&cli.BoolFlag{
 			Name:  "list-devices",
-			Usage: "List available audio devices and exit",
+			Usage: "List available audio devices and exit.",
 		},
 		&cli.BoolFlag{
 			Name:  "no-aec",
-			Usage: "Disable acoustic echo cancellation",
+			Usage: "Disable acoustic echo cancellation.",
 		},
 		&cli.BoolFlag{
 			Name:    "text",
 			Aliases: []string{"t"},
-			Usage:   "Start in text mode instead of voice (no STT/TTS); ctrl+t toggles later",
+			Usage:   "Start in text mode instead of audio mode.",
 		},
 		&cli.BoolFlag{
 			Name:  "record",
-			Usage: "Record audio and session report to console-recordings/",
+			Usage: "Record audio and a session report to console-recordings/.",
 		},
 	},
 	Action: runConsole,
@@ -162,6 +164,15 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 
 	out.Statusf("Detected %s agent (%s in %s)", projectType.Lang(), util.Accented(entrypoint), util.Accented(projectDir))
 
+	// Resolve credentials before the TUI takes the terminal. Console runs the
+	// agent here, so an agent with its own providers needs no LiveKit key:
+	// without one lk warns (how to add one, for LiveKit Inference) and starts
+	// it anyway.
+	credsEnv, err := resolveOptionalCredentials(ctx, cmd, projectDir)
+	if err != nil {
+		return err
+	}
+
 	// Show spinner while starting agent
 	stopSpinner := startSpinner("Starting agent")
 	agentProc, err := startAgent(AgentStartConfig{
@@ -171,6 +182,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 		RuntimeArgs: forwardedArgs(cmd),
 		CLIArgs:     buildConsoleArgs(actualAddr, cmd.Bool("record")),
 		FailSignals: consoleCrashSignals,
+		Env:         credsEnv,
 	})
 	if err != nil {
 		stopSpinner()
@@ -179,7 +191,7 @@ func runConsole(ctx context.Context, cmd *cli.Command) error {
 	defer agentProc.Kill()
 
 	// Stream agent logs to the TUI
-	agentProc.LogStream = make(chan string, 128)
+	agentProc.LogStream = make(chan string, 1024)
 
 	// Wait for TCP connection, agent crash, timeout, or cancellation
 	type acceptResult struct {

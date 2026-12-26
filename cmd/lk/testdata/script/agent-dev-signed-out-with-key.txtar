@@ -1,0 +1,98 @@
+# lk agent dev runs the agent as the signed-in user, on a worker token, and
+# never on an API key by itself. With nobody signed in, it fails before the
+# agent starts, as every command does. When an API key is at hand, in the
+# agent's env file or in the environment, the error also says where it is and
+# that --legacy-auth uses it.
+[!exec:node] skip 'needs node to run the agent'
+
+# No key anywhere: the error is the one every command gives.
+! exec lk agent dev --no-reload
+! stdout .
+cmp stderr want-signed-out
+
+# A key in the agent's env file.
+cp env-with-key .env.local
+! exec lk agent dev --no-reload
+! stdout .
+stderr '^no user is signed in\. Sign in with `lk cloud auth`: .* pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1, or use the local API key in .*[/\\]\.env\.local with --legacy-auth$'
+
+# A key in the environment is named first.
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+! exec lk agent dev --no-reload
+! stdout .
+stderr ', or use the local API key in LIVEKIT_API_KEY with --legacy-auth$'
+
+# Half a pair there is no key.
+env LIVEKIT_API_SECRET=
+rm .env.local
+! exec lk agent dev --no-reload
+cmp stderr want-signed-out
+env LIVEKIT_API_KEY=
+
+# And --legacy-auth does run the agent on the env file's key.
+cp env-with-key .env.local
+exec lk --legacy-auth agent dev --no-reload
+stdout '^agent ws://one.test key=<APIfile> token=no$'
+
+# The same for a session that has expired,
+mkdir home/.livekit
+cp expired-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+! exec lk agent dev --no-reload
+! stdout .
+stderr '^session for dev@example\.com has expired\. .*, or use the local API key in .*[/\\]\.env\.local with --legacy-auth$'
+
+# and for one that the Public API refuses.
+cp signed-in-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+respond POST http://publicapi.test/v0/projects/p_1/tokens 401 '{"error":{"code":"unauthenticated","message":"authentication required"}}'
+! exec lk agent dev --no-reload
+! stdout .
+stderr 'couldn''t get a worker token to run the agent with: .*lk cloud auth.*, or use the local API key in .*[/\\]\.env\.local with --legacy-auth$'
+
+# A role that can't run agents isn't a sign-in problem: no such hint.
+respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"message":"permission denied: no access to the project"}'
+! exec lk agent dev --no-reload
+stderr 'permission denied'
+! stderr 'local API key'
+
+-- env-with-key --
+LIVEKIT_URL=ws://one.test
+LIVEKIT_API_KEY=APIfile
+LIVEKIT_API_SECRET=secretfile
+-- expired-config --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_expired
+    session_expiry: 1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- signed-in-config --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- src/main.js --
+const env = process.env;
+console.log('agent', env.LIVEKIT_URL, `key=<${env.LIVEKIT_API_KEY}>`, `token=${env.LIVEKIT_TOKEN ? 'yes' : 'no'}`);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --
+-- want-signed-out --
+no user is signed in. Sign in with `lk cloud auth`: it prints a link for a person to open in a browser. To use an API key instead, as a script, CI or a self-hosted server does, pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1

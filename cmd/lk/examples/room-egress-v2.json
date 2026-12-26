@@ -1,0 +1,40 @@
+{
+  "room_egress": {
+    "template": {
+      "layout": "speaker-dark"
+    },
+    "outputs": [
+      {
+        "file": {
+          "filepath": "{room_name}/composite-{time}.mp4"
+        }
+      }
+    ],
+    "storage": {
+      "s3": {
+        "access_key": "aws-access-key",
+        "secret": "aws-access-secret",
+        "region": "aws-region",
+        "bucket": "my-bucket"
+      }
+    }
+  },
+  "participant_egress": {
+    "preset": "H264_720P_30",
+    "outputs": [
+      {
+        "file": {
+          "filepath": "{room_name}/{publisher_identity}-{time}.mp4"
+        }
+      }
+    ],
+    "storage": {
+      "s3": {
+        "access_key": "aws-access-key",
+        "secret": "aws-access-secret",
+        "region": "aws-region",
+        "bucket": "my-bucket"
+      }
+    }
+  }
+}

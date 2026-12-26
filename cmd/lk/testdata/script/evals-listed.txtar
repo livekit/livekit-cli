@@ -1,0 +1,30 @@
+# Like the other commands for a signed-in user, the eval commands are listed
+# in help, whether or not anyone is signed in.
+exec lk agent --help
+stdout '^ +eval, evals +Manage the evals'
+
+exec lk analytics --help
+stdout '^ +evals +Print the results of a project''s evals'
+stdout '^ +eval-sessions +List the sessions'
+stdout '^ +failure-patterns +List a project''s eval failures'
+stdout '^ +labels +Print how many of a project''s sessions'
+
+exec lk analytics session --help
+stdout '^ +evals +Print a session''s eval results'
+
+rm home/.livekit/cli-config.yaml
+exec lk agent --help
+stdout '^ +eval, evals +Manage the evals'
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one

@@ -28,15 +28,13 @@ import (
 
 	"github.com/pkg/browser"
 	"github.com/urfave/cli/v3"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/livekit/protocol/egress"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 
-	"github.com/livekit/livekit-cli/v2/pkg/loadtester"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/loadtester"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 type egressType string
@@ -194,188 +192,6 @@ var (
 			},
 			HideHelpCommand: true,
 		},
-
-		// Deprecated commands kept for compatibility
-		{
-			Hidden: true, // deprecated: use `egress start --room-composite`
-			Name:   "start-room-composite-egress",
-			Usage:  "Start room composite egress",
-			Before: createEgressClient,
-			Action: _deprecatedStartRoomCompositeEgress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    RequestDesc[livekit.RoomCompositeEgressRequest](),
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress start --web`
-			Name:   "start-web-egress",
-			Usage:  "Start web egress",
-			Before: createEgressClient,
-			Action: _deprecatedStartWebEgress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "WebEgressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress start --participant`
-			Name:   "start-participant-egress",
-			Usage:  "Start participant egress",
-			Before: createEgressClient,
-			Action: _deprecatedStartParticipantEgress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "ParticipantEgressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress start --track-composite`
-			Name:   "start-track-composite-egress",
-			Usage:  "Start track composite egress",
-			Before: createEgressClient,
-			Action: _deprecatedStartTrackCompositeEgress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "TrackCompositeEgressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress start --track`
-			Name:   "start-track-egress",
-			Usage:  "Start track egress",
-			Before: createEgressClient,
-			Action: _deprecatedStartTrackEgress,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "request",
-					Usage:    "TrackEgressRequest as json file (see cmd/lk/examples)",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress list`
-			Name:   "list-egress",
-			Usage:  "List all active egress",
-			Before: createEgressClient,
-			Action: listEgress,
-			Flags: []cli.Flag{
-				&cli.StringSliceFlag{
-					Name:  "id",
-					Usage: "list a specific egress id, can be used multiple times",
-				},
-				&cli.StringFlag{
-					Name:  "room",
-					Usage: "limits list to a certain room name",
-				},
-				&cli.BoolFlag{
-					Name:  "active",
-					Usage: "lists only active egresses",
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress update-layout`
-			Name:   "update-layout",
-			Usage:  "Updates layout for a live room composite egress",
-			Before: createEgressClient,
-			Action: updateLayout,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "Egress ID",
-					Required: true,
-				},
-				&cli.StringFlag{
-					Name:     "layout",
-					Usage:    "new web layout",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress update-stream`
-			Name:   "update-stream",
-			Usage:  "Adds or removes rtmp output urls from a live stream",
-			Before: createEgressClient,
-			Action: updateStream,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "id",
-					Usage:    "Egress ID",
-					Required: true,
-				},
-				&cli.StringSliceFlag{
-					Name:     "add-urls",
-					Usage:    "urls to add",
-					Required: false,
-				},
-				&cli.StringSliceFlag{
-					Name:     "remove-urls",
-					Usage:    "urls to remove",
-					Required: false,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress stop`
-			Name:   "stop-egress",
-			Usage:  "Stop egress",
-			Before: createEgressClient,
-			Action: stopEgress,
-			Flags: []cli.Flag{
-				&cli.StringSliceFlag{
-					Name:     "id",
-					Usage:    "Egress ID to stop, can be specified multiple times",
-					Required: true,
-				},
-			},
-		},
-		{
-			Hidden: true, // deprecated: use `egress test-template`
-			Name:   "test-egress-template",
-			Usage:  "See what your egress template will look like in a recording",
-			Action: testEgressTemplate,
-			Flags: []cli.Flag{
-				&cli.StringFlag{
-					Name:     "base-url",
-					Usage:    "Base template `URL` (e.g. https://recorder.livekit.io/#)",
-					Required: true,
-				},
-				&cli.StringFlag{
-					Name:  "layout",
-					Usage: "Layout `TYPE`",
-				},
-				&cli.IntFlag{
-					Name:     "publishers",
-					Usage:    "`NUMBER` of publishers",
-					Required: true,
-				},
-				&cli.StringFlag{
-					Name:     "room",
-					Usage:    "`NAME` of the room",
-					Required: false,
-				},
-			},
-			SkipFlagParsing:        false,
-			HideHelp:               false,
-			HideHelpCommand:        false,
-			UseShortOptionHandling: false,
-			CustomHelpTemplate:     "",
-		},
 	}
 
 	egressClient *lksdk.EgressClient
@@ -422,22 +238,7 @@ func startRoomCompositeEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func _deprecatedStartRoomCompositeEgress(ctx context.Context, cmd *cli.Command) error {
-	req := &livekit.RoomCompositeEgressRequest{}
-	if err := unmarshalEgressRequest(cmd, req); err != nil {
-		return err
-	}
-
-	info, err := egressClient.StartRoomCompositeEgress(ctx, req)
-	if err != nil {
-		return err
-	}
-
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -452,22 +253,7 @@ func startWebEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func _deprecatedStartWebEgress(ctx context.Context, cmd *cli.Command) error {
-	req := &livekit.WebEgressRequest{}
-	if err := unmarshalEgressRequest(cmd, req); err != nil {
-		return err
-	}
-
-	info, err := egressClient.StartWebEgress(ctx, req)
-	if err != nil {
-		return err
-	}
-
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -482,22 +268,7 @@ func startParticipantEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func _deprecatedStartParticipantEgress(ctx context.Context, cmd *cli.Command) error {
-	req := &livekit.ParticipantEgressRequest{}
-	if err := unmarshalEgressRequest(cmd, req); err != nil {
-		return err
-	}
-
-	info, err := egressClient.StartParticipantEgress(ctx, req)
-	if err != nil {
-		return err
-	}
-
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -512,22 +283,7 @@ func startTrackCompositeEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func _deprecatedStartTrackCompositeEgress(ctx context.Context, cmd *cli.Command) error {
-	req := &livekit.TrackCompositeEgressRequest{}
-	if err := unmarshalEgressRequest(cmd, req); err != nil {
-		return err
-	}
-
-	info, err := egressClient.StartTrackCompositeEgress(ctx, req)
-	if err != nil {
-		return err
-	}
-
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -542,22 +298,7 @@ func startTrackEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func _deprecatedStartTrackEgress(ctx context.Context, cmd *cli.Command) error {
-	req := &livekit.TrackEgressRequest{}
-	if err := unmarshalEgressRequest(cmd, req); err != nil {
-		return err
-	}
-
-	info, err := egressClient.StartTrackEgress(ctx, req)
-	if err != nil {
-		return err
-	}
-
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -572,22 +313,7 @@ func startEgress(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
-	return nil
-}
-
-func unmarshalEgressRequest(cmd *cli.Command, req proto.Message) error {
-	reqBytes, err := os.ReadFile(cmd.String("request"))
-	if err != nil {
-		return err
-	}
-	if err = protojson.Unmarshal(reqBytes, req); err != nil {
-		return err
-	}
-
-	if cmd.Bool("verbose") {
-		util.PrintJSON(req)
-	}
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -695,7 +421,7 @@ func updateLayout(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -713,22 +439,33 @@ func updateStream(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
 func stopEgress(ctx context.Context, cmd *cli.Command) error {
 	ids := cmd.StringSlice("id")
 	var errors []error
+	// With --json, the egresses that stopped, as lk egress list --json
+	// prints them: a list, since --id can be given more than once.
+	stopped := []*livekit.EgressInfo{}
 	for _, id := range ids {
-		_, err := egressClient.StopEgress(ctx, &livekit.StopEgressRequest{
+		info, err := egressClient.StopEgress(ctx, &livekit.StopEgressRequest{
 			EgressId: id,
 		})
 		if err != nil {
 			errors = append(errors, err)
 			out.Warnf("Error stopping Egress %s: %v", id, err)
 		} else {
-			out.Statusf("Stopping Egress %s", id)
+			stopped = append(stopped, info)
+			if !cmd.Bool("json") {
+				out.Statusf("Stopping Egress %s", id)
+			}
+		}
+	}
+	if cmd.Bool("json") {
+		if err := util.PrintJSONTo(out.ResultWriter(), stopped); err != nil {
+			return err
 		}
 	}
 	if len(errors) != 0 {
@@ -818,7 +555,13 @@ func testEgressTemplate(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func printInfo(info *livekit.EgressInfo) {
+// printInfo prints an egress that a command started or changed: its ID and
+// status on a line, or with --json the egress as the server returned it.
+func printInfo(cmd *cli.Command, info *livekit.EgressInfo) {
+	if cmd.Bool("json") {
+		util.PrintJSON(info)
+		return
+	}
 	if info.Error == "" {
 		out.Resultf("EgressID: %v Status: %v\n", info.EgressId, info.Status)
 	} else {

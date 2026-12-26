@@ -18,19 +18,24 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/agentfs"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/agentfs"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
+	"github.com/livekit/protocol/logger"
 )
 
 // cloudConsoleURL returns the LiveKit Cloud agents-console URL for a worker that
@@ -99,16 +104,52 @@ func init() {
 var agentRunFlags = []cli.Flag{
 	&cli.StringFlag{
 		Name:  "log-level",
-		Usage: "Log level (TRACE, DEBUG, INFO, WARN, ERROR)",
+		Usage: "Log `LEVEL`. One of TRACE, DEBUG, INFO, WARN, ERROR, plus CRITICAL for Python and FATAL for Node.js.",
 	},
 }
 
+// agentCredentialsHelp is the part of the run commands' help that says where
+// the agent's API key comes from (see app_credentials.go).
+const agentCredentialsHelp = `Credentials: the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and
+LIVEKIT_API_SECRET from --url/--api-key/--api-secret or the LIVEKIT_*
+environment variables, else from its .env.local (or .env), else from the
+project's key in the CLI config. When you're signed in and there's no key
+yet, lk creates one if your role allows (Admin); otherwise it asks you to
+enter one. A key lk creates or you enter is saved to the CLI config, not to
+the agent's files;
+to run the agent without lk, write it there with "lk app env --write".
+Without a terminal, lk stops before the agent starts and lists the ways to
+supply a key.`
+
+// devCredentialsHelp is agentCredentialsHelp for agent dev, which as a
+// signed-in user runs the agent without a key (token mode).
+const devCredentialsHelp = `Credentials: as a signed-in user, which is the default, lk runs the agent
+without an API key, also when you have one. The agent gets LIVEKIT_URL and
+LIVEKIT_TOKEN: a short-lived token for your account, which lk renews while
+the agent runs. lk creates no key. This needs livekit-agents
+` + tokenModeMinPython + ` or later (Python), or @livekit/agents ` + tokenModeMinNode + ` or later (Node.js).
+When an older SDK fails in token mode, lk restarts the agent on a key from
+the LIVEKIT_* environment variables, its .env.local (or .env), or the CLI
+config; without one, lk asks you to upgrade the SDK.
+
+With API keys (--legacy-auth, or --api-key and --api-secret on the command
+line), the agent gets LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET as
+for "lk agent start" (see its help).`
+
+// consoleCredentialsHelp is agentCredentialsHelp for agent console, where the
+// key is optional.
+const consoleCredentialsHelp = `Credentials: found as for "lk agent start" (see its help). Console runs the
+agent on this machine, so an agent that brings its own providers needs no
+LiveKit key: without one, lk warns how to add one (LiveKit Inference needs it)
+and starts the agent anyway.`
+
 var startCommand = &cli.Command{
-	Name:      "start",
-	Usage:     "Run an agent locally in production mode",
-	ArgsUsage: "[entrypoint] [-- node/python-args...]",
-	Flags:     agentRunFlags,
-	Action:    runAgentStart,
+	Name:        "start",
+	Usage:       "Run an agent locally in production mode",
+	Description: agentCredentialsHelp,
+	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
+	Flags:       agentRunFlags,
+	Action:      runAgentStart,
 	// Leaf command whose positional arg is an entrypoint file. Drop the implicit
 	// `help` subcommand so shell completion returns nothing for the positional,
 	// letting the shell fall back to native filename completion (--help kept).
@@ -116,18 +157,19 @@ var startCommand = &cli.Command{
 }
 
 var devCommand = &cli.Command{
-	Name:      "dev",
-	Usage:     "Run an agent locally with hot reload",
-	ArgsUsage: "[entrypoint] [-- node/python-args...]",
+	Name:        "dev",
+	Usage:       "Run an agent locally with hot reload",
+	Description: devCredentialsHelp,
+	ArgsUsage:   "[entrypoint] [-- node/python-args...]",
 	Flags: append(agentRunFlags,
 		&cli.BoolFlag{
 			Name:  "no-reload",
-			Usage: "Disable auto-reload on file changes",
+			Usage: "Disable auto-reload on file changes.",
 		},
 		&cli.StringFlag{
 			Name:    "deployment",
 			Sources: cli.EnvVars(agentDeploymentEnv),
-			Usage:   "Deployment to register the agent under (default: a random `ID` so dev traffic is isolated from production; pass \"production\" to explicitly serve production traffic)",
+			Usage:   "Deployment `NAME` to register the agent under. Defaults to a random dev- ID so dev traffic is isolated from production; pass production to explicitly serve production traffic. Overrides any value in the agent's .env file.",
 		},
 	),
 	Action: runAgentDev,
@@ -140,6 +182,11 @@ type agentCredentials struct {
 	url       string
 	apiKey    string
 	apiSecret string
+	// workerToken is set in token mode (agent_token_mode.go), with no key.
+	workerToken *workerToken
+	// project is the project a token-mode run picked, for its fallback to
+	// keep (see tokenFallback).
+	project *config.ProjectConfig
 }
 
 // complete reports whether every field is populated, meaning no project lookup
@@ -163,6 +210,12 @@ func (c agentCredentials) env() []string {
 	}
 	if c.apiSecret != "" {
 		env = append(env, "LIVEKIT_API_SECRET="+c.apiSecret)
+	}
+	if c.workerToken != nil {
+		// Empty, the key and secret also keep the agent's env file from
+		// setting them (dotenv loaders don't overwrite a set variable), which
+		// would turn token mode off.
+		env = append(env, "LIVEKIT_API_KEY=", "LIVEKIT_API_SECRET=", "LIVEKIT_TOKEN="+c.workerToken.current())
 	}
 	return env
 }
@@ -209,48 +262,24 @@ func mergeCredentials(explicit, project agentCredentials) agentCredentials {
 }
 
 // resolveCredentials returns LIVEKIT_* environment entries for the agent
-// subprocess running from dir.
-func resolveCredentials(ctx context.Context, cmd *cli.Command, dir string, loadOpts ...loadOption) ([]string, error) {
-	explicit := explicitCredentials(cmd)
-
-	// An explicitly named project always wins, mirroring resolveProject's
-	// priority order. Without this, ambient LIVEKIT_* shell variables (which
-	// count as explicit above) would override — or worse, mix into — the
-	// project the user asked for by name.
-	if cmd.String("project") != "" || cmd.String("subdomain") != "" {
-		explicit = agentCredentials{}
+// subprocess running from dir: the credentials resolveAgentCredentials finds
+// (or creates, or asks for) before the agent starts.
+func resolveCredentials(ctx context.Context, cmd *cli.Command, dir string) ([]string, error) {
+	creds, err := resolveAgentCredentials(ctx, cmd, dir)
+	if err != nil {
+		return nil, err
 	}
+	return creds.env(), nil
+}
 
-	merged := explicit
-
-	// Under --experimental-auth there is no stored API key to hand the agent;
-	// it uses the one in its own env files (see agentEnvCredentials).
-	if !explicit.complete() && experimentalAuthEnabled(cmd) {
-		creds, err := agentEnvCredentials(ctx, cmd, dir)
-		if err != nil {
-			return nil, err
-		}
-		return mergeCredentials(explicit, creds).env(), nil
+// resolveOptionalCredentials is resolveCredentials for an agent that can run
+// without a LiveKit key (see resolveOptionalAgentCredentials).
+func resolveOptionalCredentials(ctx context.Context, cmd *cli.Command, dir string) ([]string, error) {
+	creds, err := resolveOptionalAgentCredentials(ctx, cmd, dir)
+	if err != nil {
+		return nil, err
 	}
-
-	// Only consult the project config when the user didn't fully specify the
-	// connection on the command line / environment.
-	if !explicit.complete() {
-		opts := append([]loadOption{ignoreURL}, loadOpts...)
-		pc, err := loadProjectDetails(cmd, opts...)
-		if err != nil {
-			return nil, err
-		}
-		if pc != nil {
-			merged = mergeCredentials(explicit, agentCredentials{
-				url:       pc.URL,
-				apiKey:    pc.APIKey,
-				apiSecret: pc.APISecret,
-			})
-		}
-	}
-
-	return merged.env(), nil
+	return creds.env(), nil
 }
 
 // agentDeploymentEnv is read by the agents SDKs to tag the worker's registration
@@ -352,12 +381,12 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		subcmd = "start"
 	}
 	cliArgs := buildCLIArgs(projectType, subcmd, cmd)
-	credsEnv, err := resolveCredentials(ctx, cmd, projectDir)
+	creds, err := resolveDevAgentCredentials(ctx, cmd, projectDir)
 	if err != nil {
 		return err
 	}
 	deployment := resolveDevDeployment(cmd)
-	env := append(credsEnv, agentDeploymentEnv+"="+deployment)
+	env := append(creds.env(), agentDeploymentEnv+"="+deployment)
 	if projectType.IsPython() {
 		cliArgs = append(cliArgs, "--dev")
 		if cmd.String("log-level") == "" {
@@ -365,6 +394,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
+	agentOutput := &quietWriter{w: os.Stdout, last: time.Now()}
 	cfg := AgentStartConfig{
 		Dir:           projectDir,
 		Entrypoint:    entrypoint,
@@ -372,7 +402,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		RuntimeArgs:   forwardedArgs(cmd),
 		CLIArgs:       cliArgs,
 		Env:           env,
-		ForwardOutput: os.Stdout,
+		ForwardOutput: agentOutput,
 	}
 
 	// When the agent reports its ServerInfo over the dev channel, print a console
@@ -382,18 +412,18 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	cfg.OnServerInfo = func(agentName, wsURL string) {
 		if link := cloudConsoleURL(wsURL, agentName, deployment); link != "" {
 			consoleLinkOnce.Do(func() {
-				// Delay briefly so the link prints after the agent's own startup
-				// logs rather than getting buried in them.
-				time.AfterFunc(time.Second, func() {
+				// Print once the agent's startup logs settle, so the link is not
+				// buried in them.
+				go func() {
+					agentOutput.waitQuiet(150*time.Millisecond, time.Second)
 					// Accent-colored, and a clickable OSC 8 hyperlink on terminals
 					// that support it (gated so the escape never leaks into pipes).
 					label := util.Accented(link)
 					if out.Interactive() {
 						label = util.Hyperlink(link, label)
 					}
-					out.Status("")
 					out.Statusf("Agent console: %s", label)
-				})
+				}()
 			})
 		}
 	}
@@ -405,26 +435,78 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 		out.Statusf("Using deployment [%s]", util.Accented(deployment))
 	}
 
+	err = runDevAgent(ctx, cmd, cfg, creds)
+	if !errors.Is(err, errSDKTooOld) {
+		return err
+	}
+	// Token mode failed on an SDK too old for it: restart the agent on an
+	// API key that exists. lk creates none.
+	sdk, minVersion := tokenModeSDK(projectType)
+	key, err := agentCredentialsChain(ctx, cmd, projectDir, false, false, &tokenFallback{project: creds.project, upgrade: upgradeError(sdk, minVersion)})
+	if err != nil {
+		return err
+	}
+	out.Statusf("Falling back to an API key: the agent's SDK is older than %s %s", sdk, minVersion)
+	cfg.Env = append(key.env(), agentDeploymentEnv+"="+deployment)
+	return runDevAgent(ctx, cmd, cfg, key)
+}
+
+// runDevAgent runs the agent of `lk agent dev` with cfg until it exits or lk
+// is stopped. In token mode (creds.workerToken), it returns errSDKTooOld when
+// the agent's SDK is too old for token mode.
+func runDevAgent(ctx context.Context, cmd *cli.Command, cfg AgentStartConfig, creds agentCredentials) error {
 	// Take over signal handling from the global NotifyContext.
 	signal.Reset(syscall.SIGINT, syscall.SIGTERM)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
+	// In token mode, lk refreshes the worker token for as long as it runs.
+	var tokenMode *devTokenMode
+	if creds.workerToken != nil {
+		tokenMode = newDevTokenMode(creds.workerToken, cfg)
+		logger.Debugw("token mode: the agent starts with LIVEKIT_TOKEN, and an empty LIVEKIT_API_KEY and LIVEKIT_API_SECRET")
+		refreshCtx, stopRefresh := context.WithCancel(ctx)
+		defer stopRefresh()
+		go creds.workerToken.keepFresh(refreshCtx, tokenMode.push)
+	}
+
 	if cmd.Bool("no-reload") {
-		// No reload — just run like start
+		// No reload: run like start, plus the dev channel. The channel carries
+		// the agent's ServerInfo (for the console link) and, in token mode, the
+		// refreshed worker token.
+		devSrv, err := newDevServer()
+		if err != nil {
+			return err
+		}
+		defer devSrv.close()
+		devSrv.onServerInfo = cfg.OnServerInfo
+		devSrv.tokenMode = tokenMode
+		if addrFlag := devChannelAddrFlag(cfg); addrFlag != "" {
+			cfg.CLIArgs = append(cfg.CLIArgs, addrFlag, devSrv.addr())
+		}
+		go devSrv.serve()
 		agent, err := startAgent(cfg)
 		if err != nil {
 			return err
 		}
 
+		var stopping atomic.Bool
 		go func() {
 			for range sigCh {
+				stopping.Store(true)
 				agent.Shutdown()
 			}
 		}()
 
-		<-agent.exitCh
+		select {
+		case <-agent.exitCh:
+		case <-tokenMode.unsupportedCh():
+			agent.Kill()
+		}
 		signal.Stop(sigCh)
+		if tokenMode != nil && !stopping.Load() {
+			return tokenMode.exitError()
+		}
 		return nil
 	}
 
@@ -433,6 +515,7 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	watcher.devSrv.tokenMode = tokenMode
 
 	done := make(chan struct{})
 	doneOnce := sync.Once{}
@@ -450,4 +533,33 @@ func runAgentDev(ctx context.Context, cmd *cli.Command) error {
 	err = watcher.Run(done)
 	signal.Stop(sigCh)
 	return err
+}
+
+// quietWriter forwards agent output and remembers when it last wrote, so status
+// lines can wait for the agent's logs to settle instead of a fixed delay.
+type quietWriter struct {
+	w    io.Writer
+	mu   sync.Mutex
+	last time.Time
+}
+
+func (q *quietWriter) Write(p []byte) (int, error) {
+	q.mu.Lock()
+	q.last = time.Now()
+	q.mu.Unlock()
+	return q.w.Write(p)
+}
+
+// waitQuiet returns once nothing was written for quiet, or after max.
+func (q *quietWriter) waitQuiet(quiet, max time.Duration) {
+	deadline := time.Now().Add(max)
+	for {
+		q.mu.Lock()
+		idle := time.Since(q.last)
+		q.mu.Unlock()
+		if idle >= quiet || !time.Now().Before(deadline) {
+			return
+		}
+		time.Sleep(min(quiet-idle, time.Until(deadline)))
+	}
 }

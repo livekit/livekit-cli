@@ -1,0 +1,76 @@
+# lk agent logs --log-type build prints the build log of the version that a
+# deployment runs. A build that failed is deployed nowhere, so a signed-in
+# user reads its log by its version, and after a first build that failed,
+# when the agent runs no version at all, lk prints the log of the newest one.
+env LK_AGENTS_URL=http://agents.test
+
+# --version names the build. lk reads the log without reading the agent.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v20261121/build-log 200 '{"text":"#3 ERROR exit code 1\n"}'
+exec lk agent logs --id CA_1 --log-type build --version v20261121
+stdout '^#3 ERROR exit code 1$'
+! stderr 'newest version'
+
+# An agent whose first build failed runs no version. lk says which log it
+# prints.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_2 200 '{"agent":{"agentId":"CA_2","kind":"AGENT_KIND_CLOUD","cloud":{"agentId":"CA_2","agentDeployments":[{"region":"us-east","serverRegion":"osbxash1a","status":"Build Failed"}]}}}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_2/versions 200 '{"items":[{"version":"v20261119","createdAt":"2026-11-19T09:00:00Z","status":"Failed"},{"version":"v20261122","createdAt":"2026-11-22T09:00:00Z","status":"Failed"}],"pageInfo":{}}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_2/versions/v20261122/build-log 200 '{"text":"#4 ERROR no such file\n"}'
+exec lk agent logs --id CA_2 --log-type build
+stdout '^#4 ERROR no such file$'
+stderr '^No version is deployed to the production deployment of agent CA_2: this is the build log of its newest version, v20261122 \(failed\)$'
+
+# Another deployment's versions aren't told apart in the list, so lk doesn't
+# guess one for it, and an agent with no version has no log.
+! exec lk agent logs --id CA_2 --log-type build --deployment staging
+stderr '^no version deployed to the staging deployment of agent CA_2: to read the build log of a version, pass --version, as listed by `lk agent versions`$'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_3 200 '{"agent":{"agentId":"CA_3","kind":"AGENT_KIND_CLOUD","cloud":{"agentId":"CA_3"}}}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_3/versions 200 '{"items":[],"pageInfo":{}}'
+! exec lk agent logs --id CA_3 --log-type build
+stderr '^no version deployed to the production deployment of agent CA_3: to read the build log of a version, pass --version, as listed by `lk agent versions`$'
+
+# A version that the agent doesn't have.
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v1/build-log 404 '{"code":5,"message":"build log not found"}'
+! exec lk agent logs --id CA_1 --log-type build --version v1
+stderr '^build log not found$'
+
+# --version is a build's: lk refuses it for a runtime log, with a
+# deployment, and with an API key, with no request.
+! exec lk agent logs --id CA_1 --version v20261121
+stderr '^--version names a build, so it needs --log-type build: a runtime log is the log of a deployment$'
+! exec lk agent logs --id CA_1 --log-type build --version v20261121 --deployment staging
+stderr '^pass --version or --deployment, not both: --deployment prints the build log of the version that the deployment runs$'
+! exec lk agent logs --id CA_1 --log-type build --version ''
+stderr '^--version needs a version, as listed by `lk agent versions`$'
+! exec lk --legacy-auth agent logs --id CA_1 --log-type build --version v20261121
+stderr '^--version is only supported as a signed-in user, not with an API key; re-run without --legacy-auth$'
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v20261121/build-log bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_2 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_2/versions bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_2/versions/v20261122/build-log bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_2 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_3 bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_3/versions bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/versions/v1/build-log bearer=st_1 project=p_1

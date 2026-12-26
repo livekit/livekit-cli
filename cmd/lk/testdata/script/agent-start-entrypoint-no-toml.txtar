@@ -1,0 +1,65 @@
+# Starting an agent from another directory: its own livekit.toml picks the
+# project (see agent-start-entrypoint-project); an agent without one still
+# gets the current directory's, here two rather than the default, one. The
+# same in both auth modes.
+[!exec:node] skip 'needs node to run the agent'
+exec lk agent start c/src/main.js
+stdout '^agent ws://two[.]test APItwo$'
+exec lk --user-auth agent start c/src/main.js
+stdout '^agent ws://two[.]test APItwo$'
+
+# With API keys too, the agent's own livekit.toml wins over the current
+# directory's.
+exec lk agent start b/src/main.js
+stdout '^agent ws://one[.]test APIone$'
+
+-- livekit.toml --
+[project]
+subdomain = "two"
+-- b/livekit.toml --
+[project]
+subdomain = "one"
+-- b/package.json --
+{"name":"agent-b","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- b/src/main.js --
+console.log('agent', process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY);
+-- b/node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- b/node_modules/@livekit/agents/index.js --
+-- c/package.json --
+{"name":"agent-c","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- c/src/main.js --
+console.log('agent', process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY);
+-- c/node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- c/node_modules/@livekit/agents/index.js --
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+  - name: two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+        url: ws://two.test

@@ -24,8 +24,8 @@ import (
 	"github.com/twitchtv/twirp"
 	"github.com/urfave/cli/v3"
 
-	authutil "github.com/livekit/livekit-cli/v2/pkg/auth"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	authutil "github.com/livekit/livekit-cli/v3/pkg/auth"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/server-sdk-go/v2/signalling"
@@ -262,7 +262,7 @@ func exportReplay(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printInfo(info)
+	printInfo(cmd, info)
 	return nil
 }
 
@@ -287,10 +287,10 @@ type replayServiceClient struct {
 }
 
 func (c *replayServiceClient) withAuth(ctx context.Context) (context.Context, error) {
-	// The replay service only checks the token's project. The grant is for the
-	// Public API, which won't issue a session token without one; the session
-	// hook (withDefaultClientOpts) swaps this token for that one.
-	at := auth.NewAccessToken(c.apiKey, c.apiSecret).SetVideoGrant(&auth.VideoGrant{RoomAdmin: true})
+	// The replay service requires roomRecord. For a session project, the session
+	// hook (withDefaultClientOpts) swaps this token for one the Public API mints
+	// with the same grants.
+	at := auth.NewAccessToken(c.apiKey, c.apiSecret).SetVideoGrant(&auth.VideoGrant{RoomRecord: true})
 	token, err := at.ToJWT()
 	if err != nil {
 		return nil, err

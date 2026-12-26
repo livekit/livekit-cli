@@ -1,0 +1,48 @@
+# Starting agent B from agent A's directory uses B's project credentials.
+[!exec:node] skip 'needs node to run the agent'
+exec lk --user-auth agent start b/src/main.js
+stdout '^agent ws://two[.]test APItwo$'
+
+-- livekit.toml --
+[project]
+subdomain = "one"
+-- b/livekit.toml --
+[project]
+subdomain = "two"
+-- b/package.json --
+{"name":"agent-b","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- b/src/main.js --
+console.log('agent', process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY);
+-- b/node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- b/node_modules/@livekit/agents/index.js --
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+  - name: two
+    project_id: p_2
+    url: ws://two.test
+    api_key: APItwo
+    api_secret: secrettwo
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        subdomain: one
+        url: ws://one.test
+      - project_id: p_2
+        name: two
+        alias: two
+        subdomain: two
+        url: ws://two.test

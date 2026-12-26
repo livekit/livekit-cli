@@ -42,3 +42,32 @@ func TestSimLogResults_NoQuotaNoteByDefault(t *testing.T) {
 	l.Results(&livekit.SimulationRun{}, nil)
 	require.NotContains(t, buf.String(), "--concurrency")
 }
+
+// ::group::, ::endgroup:: and ::error:: are commands of the GitHub Actions
+// log. A report printed anywhere else has the same sections under plain
+// headings.
+func TestSimLogMarkersOnlyInGitHubActions(t *testing.T) {
+	run := &livekit.SimulationRun{Jobs: []*livekit.SimulationRun_Job{
+		{Id: "J_1", Label: "books a table", Status: livekit.SimulationRun_Job_STATUS_FAILED, Error: "no table\nwas booked"},
+	}}
+	report := func() string {
+		var buf bytes.Buffer
+		l := newSimLog(&buf, &buf)
+		l.BeginSetup()
+		l.EndSetup()
+		l.Results(run, nil)
+		return buf.String()
+	}
+
+	t.Setenv("GITHUB_ACTIONS", "")
+	plain := report()
+	require.NotContains(t, plain, "::")
+	require.Contains(t, plain, "Setup\n")
+	require.Contains(t, plain, "✗ books a table (J_1)\n")
+
+	t.Setenv("GITHUB_ACTIONS", "true")
+	marked := report()
+	require.Contains(t, marked, "::group::Setup\n::endgroup::\n")
+	require.Contains(t, marked, "::group::✗ books a table (J_1)\n")
+	require.Contains(t, marked, "::error::Job 1 failed: no table\n")
+}

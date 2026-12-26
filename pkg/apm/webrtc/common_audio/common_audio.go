@@ -13,7 +13,7 @@ package common_audio
 import "C"
 
 import (
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/common_audio/resampler"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/common_audio/signal_processing"
-	_ "github.com/livekit/livekit-cli/v2/pkg/apm/webrtc/common_audio/vad"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/common_audio/resampler"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/common_audio/signal_processing"
+	_ "github.com/livekit/livekit-cli/v3/pkg/apm/webrtc/common_audio/vad"
 )

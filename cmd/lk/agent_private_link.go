@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 	lkproto "github.com/livekit/protocol/livekit"
 	"github.com/twitchtv/twirp"
 	"github.com/urfave/cli/v3"
 )
+
+// privateLinksClient is set, with agentsClient, by createAgentClient.
+var privateLinksClient privateLinkAPI
 
 var privateLinkCommands = &cli.Command{
 	Name:  "private-link",
@@ -28,26 +32,26 @@ var privateLinkCommands = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{
 					Name:     "name",
-					Usage:    "Private link name",
+					Usage:    "`NAME` for the private link.",
 					Required: true,
 				},
 				&cli.StringFlag{
 					Name:  "region",
-					Usage: "LiveKit region. If unset in interactive mode, a picker of available regions is shown.",
+					Usage: "LiveKit agent `REGION` for the link. This is the LiveKit region, not the cloud provider region. If unset in interactive mode, the CLI shows a picker of available regions.",
 				},
 				&cli.UintFlag{
 					Name:     "port",
-					Usage:    "Destination port",
+					Usage:    "TCP `PORT` to reach on the target service. Must match the port your endpoint service listens on.",
 					Required: true,
 				},
 				&cli.StringFlag{
 					Name:     "endpoint",
-					Usage:    "Customer-provided endpoint identifier",
+					Usage:    "The `ENDPOINT` to connect to: the AWS endpoint service name, the Azure Private Link Service alias, or the Azure Resource ID.",
 					Required: true,
 				},
 				&cli.StringFlag{
 					Name:  "cloud-region",
-					Usage: "Cloud provider region (e.g. eastus, us-east-2). Required when --endpoint is an Azure Resource ID",
+					Usage: "Cloud provider `REGION` that hosts the resource. Required when --endpoint is an Azure Resource ID. For AWS, LiveKit derives the region from the endpoint service name, so you can omit it.",
 				},
 				jsonFlag,
 			},
@@ -69,7 +73,7 @@ var privateLinkCommands = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{
 					Name:     "id",
-					Usage:    "Private link ID",
+					Usage:    "Private link `ID`.",
 					Required: true,
 				},
 				jsonFlag,
@@ -83,7 +87,7 @@ var privateLinkCommands = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{
 					Name:     "id",
-					Usage:    "Private link ID",
+					Usage:    "Private link `ID`.",
 					Required: true,
 				},
 				jsonFlag,
@@ -197,7 +201,7 @@ func createPrivateLink(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	req := buildCreatePrivateLinkRequest(cmd.String("name"), region, uint32(cmd.Uint("port")), cmd.String("endpoint"), cmd.String("cloud-region"))
-	resp, err := agentsClient.CreatePrivateLink(ctx, req)
+	resp, err := privateLinksClient.CreatePrivateLink(ctx, req)
 	if err != nil {
 		return formatPrivateLinkClientError("create", err)
 	}
@@ -225,19 +229,43 @@ func createPrivateLink(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
-	resp, err := agentsClient.ListPrivateLinks(ctx, &lkproto.ListPrivateLinksRequest{})
-	if err != nil {
-		return formatPrivateLinkClientError("list", err)
+// errHealthUnread is the health error of a link that the Public API lists
+// without its health.
+var errHealthUnread = errors.New("LiveKit could not read its health")
+
+// privateLinksWithHealth lists the private links, with the health of each,
+// or the error that reading it returned. A privateLinkHealthLister lists
+// them with their health in one call; with any other privateLinkAPI, lk
+// reads the health of each link with its own call.
+func privateLinksWithHealth(ctx context.Context, api privateLinkAPI) ([]*lkproto.PrivateLink, map[string]*lkproto.PrivateLinkStatus, map[string]error, error) {
+	healthByID := make(map[string]*lkproto.PrivateLinkStatus)
+	healthErrByID := make(map[string]error)
+	if lister, ok := api.(privateLinkHealthLister); ok {
+		listed, err := lister.ListPrivateLinksWithHealth(ctx)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		links := make([]*lkproto.PrivateLink, 0, len(listed))
+		for _, l := range listed {
+			links = append(links, l.Link)
+			if l.Status != nil {
+				healthByID[l.Link.GetPrivateLinkId()] = l.Status
+			} else {
+				healthErrByID[l.Link.GetPrivateLinkId()] = errHealthUnread
+			}
+		}
+		return links, healthByID, healthErrByID, nil
 	}
 
-	healthByID := make(map[string]*lkproto.PrivateLinkStatus, len(resp.Items))
-	healthErrByID := make(map[string]error)
+	resp, err := api.ListPrivateLinks(ctx, &lkproto.ListPrivateLinksRequest{})
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	for _, link := range resp.Items {
 		if link == nil || link.PrivateLinkId == "" {
 			continue
 		}
-		health, healthErr := agentsClient.GetPrivateLinkStatus(ctx, &lkproto.GetPrivateLinkStatusRequest{
+		health, healthErr := api.GetPrivateLinkStatus(ctx, &lkproto.GetPrivateLinkStatusRequest{
 			PrivateLinkId: link.PrivateLinkId,
 		})
 		if healthErr != nil {
@@ -248,6 +276,14 @@ func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
 			healthByID[link.PrivateLinkId] = health.Value
 		}
 	}
+	return resp.Items, healthByID, healthErrByID, nil
+}
+
+func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
+	links, healthByID, healthErrByID, err := privateLinksWithHealth(ctx, privateLinksClient)
+	if err != nil {
+		return formatPrivateLinkClientError("list", err)
+	}
 
 	if cmd.Bool("json") {
 		type privateLinkWithHealth struct {
@@ -255,8 +291,8 @@ func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
 			Status      *lkproto.PrivateLinkStatus `json:"health"`
 			HealthError string                     `json:"health_error,omitempty"`
 		}
-		items := make([]privateLinkWithHealth, 0, len(resp.Items))
-		for _, link := range resp.Items {
+		items := make([]privateLinkWithHealth, 0, len(links))
+		for _, link := range links {
 			if link == nil {
 				continue
 			}
@@ -273,12 +309,12 @@ func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	if len(resp.Items) == 0 {
+	if len(links) == 0 {
 		out.Status("No private links found")
 		return nil
 	}
 
-	rows := buildPrivateLinkListRows(resp.Items, healthByID, healthErrByID)
+	rows := buildPrivateLinkListRows(links, healthByID, healthErrByID)
 	table := util.CreateTable().Headers("ID", "Name", "Region", "Cloud Region", "Port", "Endpoint", "DNS", "Health", "Updated At", "Reason").Rows(rows...)
 	out.Result(table)
 	return nil
@@ -286,7 +322,7 @@ func listPrivateLinks(ctx context.Context, cmd *cli.Command) error {
 
 func deletePrivateLink(ctx context.Context, cmd *cli.Command) error {
 	privateLinkID := cmd.String("id")
-	resp, err := agentsClient.DestroyPrivateLink(ctx, &lkproto.DestroyPrivateLinkRequest{
+	resp, err := privateLinksClient.DestroyPrivateLink(ctx, &lkproto.DestroyPrivateLinkRequest{
 		PrivateLinkId: privateLinkID,
 	})
 	if err != nil {
@@ -303,7 +339,7 @@ func deletePrivateLink(ctx context.Context, cmd *cli.Command) error {
 
 func getPrivateLinkHealthStatus(ctx context.Context, cmd *cli.Command) error {
 	privateLinkID := cmd.String("id")
-	resp, err := agentsClient.GetPrivateLinkStatus(ctx, &lkproto.GetPrivateLinkStatusRequest{
+	resp, err := privateLinksClient.GetPrivateLinkStatus(ctx, &lkproto.GetPrivateLinkStatusRequest{
 		PrivateLinkId: privateLinkID,
 	})
 	if err != nil {

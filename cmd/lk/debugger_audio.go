@@ -31,7 +31,7 @@ import (
 
 	"github.com/livekit/protocol/auth"
 
-	"github.com/livekit/livekit-cli/v2/pkg/console"
+	"github.com/livekit/livekit-cli/v3/pkg/console"
 )
 
 // The console wire carries 48 kHz mono PCM both ways.

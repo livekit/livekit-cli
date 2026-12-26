@@ -1,0 +1,40 @@
+# Under --user-auth, an agent command that needs a project admin says so when
+# the signed-in member is below it, and that an API key works too, not that
+# they lack access to the project. agent secrets hears it from the Public
+# API's AgentService. A command that still goes through the token bridge,
+# such as a runtime log, needs the Agent.Admin grant, which the Public API
+# gives only to a project admin. Nothing reaches cloud agents.
+env LK_AGENTS_URL=http://agents.test
+respond POST http://publicapi.test/v0/projects/p_1/tokens 403 '{"code":7,"message":"this needs ADMIN on the project"}'
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets 403 '{"code":7,"message":"this needs ADMIN on the project"}'
+
+! exec lk --user-auth agent secrets --id CA_1
+! stdout .
+stderr '^unable to list agent secrets: signed in, this command needs a project admin\. A project API key also works: pass --legacy-auth$'
+! stderr 'access to this project'
+
+respond GET http://publicapi.test/v0/projects/p_1/agents/CA_1 200 '{"agent":{"agentId":"CA_1","kind":"AGENT_KIND_CLOUD","cloud":{"agentId":"CA_1","version":"v1","agentDeployments":[{"region":"us-east","serverRegion":"osbxash1a","version":"v1"}]}}}'
+! exec lk --user-auth agent logs --id CA_1
+! stdout .
+stderr '^signed in, this command needs a project admin\. A project API key also works: pass --legacy-auth$'
+! stderr 'access to this project'
+
+requests
+cmp stdout want-requests
+
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1/secrets bearer=st_1 project=p_1
+GET http://publicapi.test/v0/projects/p_1/agents/CA_1 bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/tokens bearer=st_1 project=p_1

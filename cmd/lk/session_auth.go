@@ -21,29 +21,26 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/public"
-	"github.com/livekit/livekit-cli/v2/pkg/tokenauth"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/public"
+	"github.com/livekit/livekit-cli/v3/pkg/tokenauth"
 	"github.com/livekit/protocol/auth"
 )
 
 // Session auth for server SDK calls.
 //
 // Commands that talk to LiveKit only through server-sdk-go (room, sip, egress,
-// ingress, dispatch, phone-number, replay, cloud agents), join rooms (room
+// ingress, dispatch, phone-number, replay, cloud agents, agent simulate), join rooms (room
 // join, perf load tests, the egress layout demo) or print tokens (token create)
 // load their project with loadProjectForSDK or requireProjectForSDK. With an
-// API key these behave like loadProjectDetails/requireProject. Under
-// --experimental-auth they load a session project instead: the user's project
+// API key these behave like loadProjectDetails/requireProject. As a signed-in user, they load a session project instead: the user's project
 // with placeholder credentials. Its SDK clients (via withDefaultClientOpts, or
 // tokenauth's Transport for cloudagents) swap each request's token for one
 // fetched from the Public API (ProjectService.CreateToken) with the same grants,
 // and tokens the CLI signs itself go through the tokenauth helpers with
 // sessionTokenSource.
 //
-// Apps and agents need a real key of their own; see app_credentials.go. The
-// rest (agent simulate's local runs) keep loadProjectDetails/requireProject
-// and stay behind experimentalAuthGate.
+// Apps and agents need a real key of their own; see app_credentials.go.
 
 // sessionTokenSources holds the token source for each session project, by
 // project ID, for withDefaultClientOpts to attach.
@@ -53,7 +50,7 @@ var sessionTokenSources = map[string]*tokenauth.CachingTokenSource{}
 // only to SDK clients built with withDefaultClientOpts or to the tokenauth
 // helpers, so a session project will do.
 func loadProjectForSDK(ctx context.Context, cmd *cli.Command, opts ...loadOption) (*config.ProjectConfig, error) {
-	if experimentalAuthEnabled(cmd) {
+	if userAuthEnabled(cmd) {
 		return loadSessionProject(ctx, cmd)
 	}
 	return loadProjectDetails(cmd, opts...)
@@ -63,7 +60,7 @@ func loadProjectForSDK(ctx context.Context, cmd *cli.Command, opts ...loadOption
 // credentials go only to SDK clients built with withDefaultClientOpts or to the
 // tokenauth helpers, so a session project will do.
 func requireProjectForSDK(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
-	if !experimentalAuthEnabled(cmd) {
+	if !userAuthEnabled(cmd) {
 		return requireProjectWithOpts(ctx, cmd, opts...)
 	}
 	if project == nil {
@@ -80,11 +77,18 @@ func requireProjectForSDK(ctx context.Context, cmd *cli.Command, opts ...loadOpt
 // project, or picker) and returns a ProjectConfig with placeholder credentials,
 // whose SDK clients are authorized by tokens minted for the session.
 func loadSessionProject(ctx context.Context, cmd *cli.Command) (*config.ProjectConfig, error) {
+	return loadSessionProjectRef(ctx, cmd, "")
+}
+
+// loadSessionProjectRef is loadSessionProject for the project ref (an id,
+// name or alias) names, or the one --project or the defaults pick when ref
+// is "".
+func loadSessionProjectRef(ctx context.Context, cmd *cli.Command, ref string) (*config.ProjectConfig, error) {
 	client, conf, user, err := newCloudAPIClient(cmd)
 	if err != nil {
 		return nil, err
 	}
-	id, err := resolveProjectRef(ctx, cmd, conf, user, "")
+	id, err := resolveProjectRef(ctx, cmd, conf, user, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +115,12 @@ func loadSessionProject(ctx context.Context, cmd *cli.Command) (*config.ProjectC
 		APISecret: tokenauth.PlaceholderAPISecret,
 	}, nil
 }
+
+// maxSessionTokenTTL is the longest a token that the Public API creates for a
+// signed-in user can last. The API refuses a request for a longer one, so a
+// command that takes a lifetime refuses it first, with an error that names
+// its flag.
+const maxSessionTokenTTL = 24 * time.Hour
 
 // publicAPITokenSource fetches tokens from the Public API as the signed-in user.
 type publicAPITokenSource struct {

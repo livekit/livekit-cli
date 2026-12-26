@@ -1,0 +1,237 @@
+# Without --json a command prints a table or a line that says what it did;
+# with --json it prints JSON alone on stdout: what the server returned, or,
+# for a change that the server answers with nothing, what was changed.
+env LIVEKIT_LEGACY_AUTH=1
+
+# A list that is empty is a list.
+respond POST http://one.test/twirp/livekit.RoomService/ListRooms 200 '{}'
+exec lk room list --json
+cmp stdout want-no-rooms
+respond POST http://one.test/twirp/livekit.Egress/ListEgress 200 '{}'
+exec lk egress list --json
+cmp stdout want-empty-array
+
+# room update and room participants get printed JSON whether asked to or not.
+respond POST http://one.test/twirp/livekit.RoomService/UpdateRoomMetadata 200 '{"sid":"RM_1","name":"demo","metadata":"m","numParticipants":2}'
+exec lk room update --metadata m demo
+stdout 'RoomID'
+stdout 'RM_1 .*demo .*2'
+! stdout '"sid"'
+stderr '^Updated room metadata$'
+exec lk room update --metadata m demo --json
+stdout '"sid": *"RM_1"'
+! stdout 'RoomID'
+! stderr 'Updated'
+
+respond POST http://one.test/twirp/livekit.RoomService/GetParticipant 200 '{"sid":"PA_1","identity":"caller","name":"Ada","state":"ACTIVE","joinedAt":"1795000000","metadata":"vip","attributes":{"lang":"en"},"permission":{"canPublish":true,"canSubscribe":true},"tracks":[{"sid":"TR_1","name":"mic","type":"AUDIO","source":"MICROPHONE","muted":true}]}'
+exec lk room participants get --room demo caller
+cmp stdout want-participant
+exec lk room participants get --room demo caller --json
+stdout '"identity": *"caller"'
+! stdout '^Identity:'
+
+# room participants update printed its request. It prints a line, or the
+# participant that the server returns.
+respond POST http://one.test/twirp/livekit.RoomService/UpdateParticipant 200 '{"sid":"PA_1","identity":"caller","metadata":"new"}'
+exec lk room participants update --room demo --metadata new caller
+! stdout .
+stderr '^updated participant caller$'
+exec lk room participants update --room demo --metadata new caller --json
+stdout '"metadata": *"new"'
+! stderr 'updated participant'
+
+respond POST http://one.test/twirp/livekit.RoomService/MutePublishedTrack 200 '{"track":{"sid":"TR_1","muted":true}}'
+exec lk room mute-track --room demo --identity caller TR_1
+! stdout .
+stderr '^Muted track \[TR_1\]$'
+exec lk room mute-track --room demo --identity caller TR_1 --json
+stdout '"sid": *"TR_1"'
+! stderr 'Muted'
+
+# The server answers these with nothing, so --json says what was changed.
+respond POST http://one.test/twirp/livekit.RoomService/RemoveParticipant 200 '{}'
+exec lk room participants remove --room demo caller --json
+cmp stdout want-removed
+! stderr 'removed'
+exec lk room participants remove --room demo caller
+! stdout .
+stderr '^successfully removed participant caller$'
+
+respond POST http://one.test/twirp/livekit.RoomService/ForwardParticipant 200 '{}'
+exec lk room participants forward --room demo --identity caller --destination-room other --json
+cmp stdout want-forwarded
+respond POST http://one.test/twirp/livekit.RoomService/MoveParticipant 200 '{}'
+exec lk room participants move --room demo --identity caller --destination-room other --json
+cmp stdout want-moved
+
+respond POST http://one.test/twirp/livekit.RoomService/UpdateSubscriptions 200 '{}'
+exec lk room update-subscriptions --room demo --identity caller --unsubscribe TR_1 TR_2 --json
+cmp stdout want-unsubscribed
+respond POST http://one.test/twirp/livekit.RoomService/SendData 200 '{}'
+exec lk room send-data --room demo hello --json
+cmp stdout want-sent
+respond POST http://one.test/twirp/livekit.RoomService/DeleteRoom 200 '{}'
+exec lk room delete demo --json
+cmp stdout want-room-deleted
+exec lk room delete demo
+! stdout .
+stderr '^deleted room demo$'
+
+respond POST http://one.test/twirp/livekit.SIP/TransferSIPParticipant 200 '{}'
+exec lk sip participant transfer --room demo --identity caller --to tel:+15105550100 --json
+cmp stdout want-transferred
+exec lk sip participant transfer --room demo --identity caller --to tel:+15105550100
+! stdout .
+stderr '^Transferred participant caller of room demo to tel:\+15105550100$'
+
+# Egress and ingress commands print the ID and status on a line, or the
+# egress or ingress that the server returns.
+respond POST http://one.test/twirp/livekit.Egress/StartEgress 200 '{"egressId":"EG_1","status":"EGRESS_STARTING"}'
+exec lk egress start egress.json
+stdout '^EgressID: EG_1 Status: EGRESS_STARTING$'
+exec lk egress start egress.json --json
+stdout '"egressId": *"EG_1"'
+! stdout 'EgressID:'
+respond POST http://one.test/twirp/livekit.Egress/UpdateLayout 200 '{"egressId":"EG_1","status":"EGRESS_ACTIVE"}'
+exec lk egress update-layout --id EG_1 --layout grid --json
+stdout '"egressId": *"EG_1"'
+respond POST http://one.test/twirp/livekit.Egress/UpdateStream 200 '{"egressId":"EG_1","status":"EGRESS_ACTIVE"}'
+exec lk egress update-stream --id EG_1 --add-urls rtmp://example.com/live --json
+stdout '"egressId": *"EG_1"'
+
+# egress stop takes more than one ID, so it prints a list, as egress list
+# does.
+respond POST http://one.test/twirp/livekit.Egress/StopEgress 200 '{"egressId":"EG_1","status":"EGRESS_ENDING"}'
+exec lk egress stop --id EG_1
+! stdout .
+stderr '^Stopping Egress EG_1$'
+exec lk egress stop --id EG_1 --id EG_1 --json
+stdout '^\[$'
+stdout -count=2 '"egress_id": *"EG_1"'
+! stderr 'Stopping'
+
+respond POST http://one.test/twirp/livekit.Ingress/CreateIngress 200 '{"ingressId":"IN_1","url":"rtmp://in.test/x","streamKey":"sk","state":{"status":"ENDPOINT_INACTIVE"}}'
+exec lk ingress create ingress.json
+stdout '^IngressID: IN_1 Status: ENDPOINT_INACTIVE$'
+exec lk ingress create ingress.json --json
+stdout '"ingressId": *"IN_1"'
+
+# --verbose prints the request to stderr, and stdout is still the one
+# document. It doesn't turn a table into JSON.
+exec lk --verbose ingress create ingress.json --json
+stdout '"ingressId": *"IN_1"'
+! stdout participantIdentity
+stderr '"participantIdentity": *"ingress"'
+respond POST http://one.test/twirp/livekit.Ingress/ListIngress 200 '{"items":[{"ingressId":"IN_1","name":"in","roomName":"demo"}]}'
+exec lk --verbose ingress list
+stdout 'IN_1 .* in .* demo'
+! stdout '"ingressId"'
+! stdout 'IngressID:'
+respond POST http://one.test/twirp/livekit.Ingress/DeleteIngress 200 '{"ingressId":"IN_1","state":{"status":"ENDPOINT_INACTIVE"}}'
+exec lk ingress delete IN_1 --json
+stdout '"ingressId": *"IN_1"'
+
+# Signed in, a release.
+env LIVEKIT_LEGACY_AUTH=
+respond DELETE http://publicapi.test/v0/projects/p_1/phone-numbers/PN_1 200 '{}'
+exec lk number release --ids PN_1 --yes --json
+cmp stdout want-released
+
+-- egress.json --
+{"roomName": "demo"}
+-- ingress.json --
+{"inputType": "RTMP_INPUT", "name": "in", "roomName": "demo", "participantIdentity": "ingress"}
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- want-no-rooms --
+{
+  "rooms": []
+}
+-- want-empty-array --
+[]
+-- want-participant --
+Identity:    caller
+Name:        Ada
+ID:          PA_1
+State:       active
+Kind:        standard
+Joined:      2026-11-18T11:06:40Z
+Metadata:    vip
+Attribute:   lang=en
+Permissions: publish, subscribe
+┌─────────┬──────┬───────┬────────────┬───────┐
+│ TrackID │ Name │ Type  │ Source     │ Muted │
+├─────────┼──────┼───────┼────────────┼───────┤
+│ TR_1    │ mic  │ audio │ microphone │ yes   │
+└─────────┴──────┴───────┴────────────┴───────┘
+-- want-removed --
+{
+  "identity": "caller",
+  "removed": true,
+  "room": "demo"
+}
+-- want-forwarded --
+{
+  "destinationRoom": "other",
+  "forwarded": true,
+  "identity": "caller",
+  "room": "demo"
+}
+-- want-moved --
+{
+  "destinationRoom": "other",
+  "identity": "caller",
+  "moved": true,
+  "room": "demo"
+}
+-- want-unsubscribed --
+{
+  "identity": "caller",
+  "room": "demo",
+  "tracks": [
+    "TR_1",
+    "TR_2"
+  ],
+  "unsubscribed": true
+}
+-- want-sent --
+{
+  "room": "demo",
+  "sent": true
+}
+-- want-room-deleted --
+{
+  "deleted": true,
+  "room": "demo"
+}
+-- want-transferred --
+{
+  "identity": "caller",
+  "room": "demo",
+  "to": "tel:+15105550100",
+  "transferred": true
+}
+-- want-released --
+{
+  "ids": [
+    "PN_1"
+  ],
+  "released": true
+}

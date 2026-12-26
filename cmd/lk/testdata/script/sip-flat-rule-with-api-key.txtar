@@ -1,0 +1,19 @@
+# With an API key the whole request goes to the server, the top-level fields
+# of a dispatch rule file from before dispatch_rule too. A flag that changes
+# the rule changes them with it, so the server reads one set of trunks.
+respond POST http://keys.test/twirp/livekit.SIP/CreateSIPDispatchRule 200 '{"sipDispatchRuleId":"SDR_2"}'
+exec lk --legacy-auth sip dispatch create --trunks ST_new flat-rule.json
+stdout '^SIPDispatchRuleID: SDR_2$'
+body POST http://keys.test/twirp/livekit.SIP/CreateSIPDispatchRule
+stdout ST_new
+! stdout ST_in
+
+-- flat-rule.json --
+{"name": "support", "trunk_ids": ["ST_in"], "rule": {"dispatch_rule_direct": {"room_name": "support"}}}
+-- home/.livekit/cli-config.yaml --
+default_project: keys
+projects:
+  - name: keys
+    url: ws://keys.test
+    api_key: APIkeys
+    api_secret: secretkeys

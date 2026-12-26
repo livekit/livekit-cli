@@ -1,0 +1,37 @@
+# The Public API refuses every eval command for a project whose user data
+# recording is off, because LiveKit scores and labels a session only from its
+# recording. lk says where a project admin turns it on.
+respond GET http://publicapi.test/v0/projects/p_1/evals 400 '{"code":9,"message":"evals need user data recording, which is off for this project","details":[{"@type":"type.googleapis.com/livekit.publicapi.observability.v1.ObservabilityDisabled","dashboardUrl":"https://cloud.example/projects/p_1/settings/observability"}]}'
+respond POST http://publicapi.test/v0/projects/p_1/evals 400 '{"code":9,"message":"evals need user data recording, which is off for this project","details":[{"@type":"type.googleapis.com/livekit.publicapi.observability.v1.ObservabilityDisabled","dashboardUrl":"https://cloud.example/projects/p_1/settings/observability"}]}'
+respond DELETE http://publicapi.test/v0/projects/p_1/session-labels/LBL_1 400 '{"code":9,"message":"evals need user data recording, which is off for this project","details":[{"@type":"type.googleapis.com/livekit.publicapi.observability.v1.ObservabilityDisabled","dashboardUrl":"https://cloud.example/projects/p_1/settings/observability"}]}'
+
+! exec lk --user-auth agent eval list
+stderr '^evals need user data recording, which is off for this project\. A project admin can turn it on at https://cloud\.example/projects/p_1/settings/observability; it records new sessions only$'
+
+! exec lk --user-auth agent eval create --name resolved --file eval.json
+stderr '^evals need user data recording, which is off for this project\. A project admin can turn it on at https://cloud\.example/projects/p_1/settings/observability; it records new sessions only$'
+
+! exec lk --user-auth agent eval label delete LBL_1
+stderr '^evals need user data recording, which is off for this project\. A project admin can turn it on at https://cloud\.example/projects/p_1/settings/observability; it records new sessions only$'
+
+requests
+cmp stdout want-requests
+
+-- eval.json --
+{"pass_threshold": 0.75}
+-- home/.livekit/cli-config.yaml --
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    default_project: p_1
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+-- want-requests --
+GET http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
+POST http://publicapi.test/v0/projects/p_1/evals bearer=st_1 project=p_1
+DELETE http://publicapi.test/v0/projects/p_1/session-labels/LBL_1 bearer=st_1 project=p_1

@@ -29,7 +29,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // TestGetSessionRecordingURL checks the path and file type GetSessionRecordingURL
@@ -61,7 +61,7 @@ func TestGetSessionRecordingURL(t *testing.T) {
 			res, err := c.GetSessionRecordingURL(context.Background(), "p1", "RM_1", RecordingURLOptions{Recording: tt.recording})
 			require.NoError(t, err)
 
-			assert.Equal(t, "/v1/projects/p1/sessions/RM_1/recording-url", gotPath)
+			assert.Equal(t, "/v0/projects/p1/sessions/RM_1/recording-url", gotPath)
 			assert.Equal(t, url.Values{"fileType": {tt.want}}, gotQuery)
 			assert.Equal(t, "Bearer sekret", gotAuth)
 			assert.Equal(t, "https://bucket.example/rec?sig=x", *res.Url)
@@ -100,19 +100,25 @@ func TestGetSessionRecordingURLRejectsUnknownRecording(t *testing.T) {
 	}
 }
 
-// TestGetSessionRecordingURLMissingURL guards a 200 without a URL, which would
-// otherwise download from "".
-func TestGetSessionRecordingURLMissingURL(t *testing.T) {
+// TestGetSessionRecordingURLNotYetUploaded checks a recording that isn't there
+// yet comes back as the API sent it: no URL, and the data status that says
+// when to read again.
+func TestGetSessionRecordingURLNotYetUploaded(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{"url":"","dataStatus":{"state":"DATA_STATE_SETTLING","retryAfterSeconds":42}}`))
 	}))
 	t.Cleanup(srv.Close)
 	c, err := New(srv.URL, "sekret")
 	require.NoError(t, err)
 
-	_, err = c.GetSessionRecordingURL(context.Background(), "p1", "RM_1", RecordingURLOptions{Recording: "audio"})
-	require.EqualError(t, err, "unexpected response from server: missing url")
+	res, err := c.GetSessionRecordingURL(context.Background(), "p1", "RM_1", RecordingURLOptions{Recording: "audio"})
+	require.NoError(t, err)
+	assert.Empty(t, *res.Url)
+	assert.Nil(t, res.ExpiresAt)
+	require.NotNil(t, res.DataStatus)
+	assert.Equal(t, oapi.DATASTATESETTLING, *res.DataStatus.State)
+	assert.Equal(t, 42, *res.DataStatus.RetryAfterSeconds)
 }
 
 // TestGetSessionRecordingURLErrors checks the two "nothing to download"
@@ -247,8 +253,7 @@ func TestDownloadRecordingRefused(t *testing.T) {
 
 	var buf bytes.Buffer
 	_, err := DownloadRecording(context.Background(), srv.URL+"/rec", &buf)
-	require.ErrorContains(t, err, "HTTP 403")
-	require.ErrorContains(t, err, "Request has expired")
+	require.EqualError(t, err, "download recording: unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again")
 	assert.Empty(t, buf.String())
 }
 
@@ -292,9 +297,10 @@ func TestDownloadRecordingSendsNoCredentials(t *testing.T) {
 }
 
 // TestDownloadRecordingErrorsHideSignature checks a failed download's error
-// names where it went wrong without the signed URL's query string, whether the
-// store couldn't be reached, before or after a redirect, or echoed the
-// signature in its error page.
+// names where it went wrong without the signed URL's path or query string, whether the
+// store couldn't be reached, before or after a redirect, redirected to a
+// Location that doesn't parse, or repeated the signature or the path in its
+// error page.
 func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 	const sig = "0123456789abcdef0123456789abcdef"
 	unreachable := httptest.NewServer(http.NotFoundHandler())
@@ -310,15 +316,41 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 		_, _ = w.Write([]byte(`<Error><Code>SignatureDoesNotMatch</Code><SignatureProvided>` + sig + `</SignatureProvided></Error>`))
 	}))
 	t.Cleanup(echo.Close)
+	// net/http quotes a Location that doesn't parse in the cause of its error.
+	badLocation := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/rec/"+sig+"/%zz?X-Amz-Signature="+sig)
+		w.WriteHeader(http.StatusFound)
+	}))
+	t.Cleanup(badLocation.Close)
+	// A second signed URL, whose store repeats that URL's own signature.
+	const secondSig = "fedcba9876543210fedcba9876543210"
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<Error>SignatureDoesNotMatch " + r.URL.String() + "</Error>"))
+	}))
+	t.Cleanup(second.Close)
+	toSecond := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, second.URL+"/rec/"+secondSig+"?X-Amz-Signature="+secondSig, http.StatusFound)
+	}))
+	t.Cleanup(toSecond.Close)
+	echoEncoded := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<Error>" + r.URL.Path + "?" + r.URL.RawQuery + "</Error>"))
+	}))
+	t.Cleanup(echoEncoded.Close)
+	const refused = "unexpected response (HTTP 403): Forbidden; the URL may have expired, so run the command again"
 
 	tests := []struct {
 		name    string
 		url     string
 		wantErr string
 	}{
-		{name: "unreachable", url: unreachableURL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL + "/rec"},
-		{name: "unreachable after a redirect", url: redirect.URL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL + "/rec"},
-		{name: "signature echoed", url: echo.URL + "/rec?X-Amz-Signature=" + sig, wantErr: "SignatureDoesNotMatch"},
+		{name: "unreachable", url: unreachableURL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
+		{name: "a Location that doesn't parse", url: badLocation.URL + "/rec?X-Amz-Signature=" + sig, wantErr: badLocation.URL + `": the request failed`},
+		{name: "another signed URL's signature echoed", url: toSecond.URL + "/rec?X-Amz-Signature=" + sig, wantErr: refused},
+		{name: "path and encoded signature echoed", url: echoEncoded.URL + "/rec/" + sig + "?X-Amz-Signature=" + sig + "%2F" + sig, wantErr: refused},
+		{name: "unreachable after a redirect", url: redirect.URL + "/rec?X-Amz-Signature=" + sig, wantErr: unreachableURL},
+		{name: "signature echoed", url: echo.URL + "/rec?X-Amz-Signature=" + sig, wantErr: refused},
 		{name: "malformed", url: "http://[::1/rec?X-Amz-Signature=" + sig, wantErr: "download recording"},
 	}
 	for _, tt := range tests {
@@ -327,7 +359,9 @@ func TestDownloadRecordingErrorsHideSignature(t *testing.T) {
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 			assert.NotContains(t, err.Error(), sig)
+			assert.NotContains(t, err.Error(), secondSig)
 			assert.NotContains(t, err.Error(), "X-Amz-Signature")
+			assert.NotContains(t, err.Error(), "/rec", "a signed URL's path can hold its secret too")
 		})
 	}
 }
@@ -344,12 +378,20 @@ const transcriptPage = `{
     {"id": "item_6", "timestamp": "2026-10-07T11:00:06Z", "configUpdate": {"toolsAdded": ["lookup"]}}
   ],
   "pageInfo": {"nextCursor": "next", "hasMore": true},
-  "skippedRecords": 2
+  "skippedRecords": 2,
+  "dataStatus": {"state": "DATA_STATE_SETTLING", "retryAfterSeconds": 42}
 }`
+
+// settling42 is the data status the session read fixtures carry: the session
+// just ended, so read again in 42 seconds.
+var settling42 = &oapi.LivekitPublicapiObservabilityV1DataStatus{
+	State:             ptr(oapi.DATASTATESETTLING),
+	RetryAfterSeconds: ptr(42),
+}
 
 // TestGetSessionTranscript checks the request GetSessionTranscript sends for
 // each option, and that every item kind comes back typed with the page's
-// cursor and skipped record count.
+// cursor, skipped record count and data status.
 func TestGetSessionTranscript(t *testing.T) {
 	tests := []struct {
 		name string
@@ -381,10 +423,11 @@ func TestGetSessionTranscript(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, "Bearer sekret", gotAuth)
-			assert.Equal(t, "/v1/projects/p1/sessions/RM_1/transcript", gotPath)
+			assert.Equal(t, "/v0/projects/p1/sessions/RM_1/transcript", gotPath)
 			assert.Equal(t, tt.want, gotQuery)
 
 			assert.Equal(t, "next", page.NextCursor)
+			assert.Equal(t, settling42, page.DataStatus)
 			assert.Equal(t, 2, page.SkippedRecords)
 			require.Len(t, page.Items, 6)
 
@@ -488,7 +531,7 @@ func TestGetSessionTranscriptErrors(t *testing.T) {
 // it: a structured record with body fields, typed attributes and its span, and
 // an evaluation result with no level.
 const logsPage = `{
-  "records": [
+  "items": [
     {
       "id": "log_1",
       "timestamp": "2026-10-07T11:00:01.250Z",
@@ -503,11 +546,12 @@ const logsPage = `{
     },
     {"id": "log_2", "timestamp": "2026-10-07T11:00:02Z", "message": "evaluation passed"}
   ],
-  "pageInfo": {"nextCursor": "next", "hasMore": true}
+  "pageInfo": {"nextCursor": "next", "hasMore": true},
+  "dataStatus": {"state": "DATA_STATE_SETTLING", "retryAfterSeconds": 42}
 }`
 
 // TestGetSessionLogs checks the request GetSessionLogs sends for each option,
-// and that records come back typed with the page's cursor.
+// and that records come back typed with the page's cursor and data status.
 func TestGetSessionLogs(t *testing.T) {
 	tests := []struct {
 		name string
@@ -544,10 +588,11 @@ func TestGetSessionLogs(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, "Bearer sekret", gotAuth)
-			assert.Equal(t, "/v1/projects/p1/sessions/RM_1/logs", gotPath)
+			assert.Equal(t, "/v0/projects/p1/sessions/RM_1/logs", gotPath)
 			assert.Equal(t, tt.want, gotQuery)
 
 			assert.Equal(t, "next", page.NextCursor)
+			assert.Equal(t, settling42, page.DataStatus)
 			require.Len(t, page.Records, 2)
 			rec := page.Records[0]
 			assert.Equal(t, "log_1", *rec.Id)
@@ -658,7 +703,7 @@ func TestGetSessionLogsErrors(t *testing.T) {
 // writes it: a root span with typed attributes, and a child that failed with
 // an exception event.
 const tracesPage = `{
-  "spans": [
+  "items": [
     {
       "traceId": "0af7651916cd43dd8448eb211c80319c",
       "spanId": "a1a1a1a1a1a1a1a1",
@@ -683,11 +728,13 @@ const tracesPage = `{
       "events": [{"name": "exception", "timestamp": "2026-10-07T11:00:01.800Z", "attributes": {"exception.type": "RateLimitError"}}]
     }
   ],
-  "pageInfo": {"nextCursor": "next", "hasMore": true}
+  "pageInfo": {"nextCursor": "next", "hasMore": true},
+  "dataStatus": {"state": "DATA_STATE_SETTLING", "retryAfterSeconds": 42}
 }`
 
 // TestGetSessionTraces checks the request GetSessionTraces sends for each
-// option, and that spans come back typed with the page's cursor.
+// option, and that spans come back typed with the page's cursor and data
+// status.
 func TestGetSessionTraces(t *testing.T) {
 	tests := []struct {
 		name string
@@ -719,10 +766,11 @@ func TestGetSessionTraces(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, "Bearer sekret", gotAuth)
-			assert.Equal(t, "/v1/projects/p1/sessions/RM_1/traces", gotPath)
+			assert.Equal(t, "/v0/projects/p1/sessions/RM_1/traces", gotPath)
 			assert.Equal(t, tt.want, gotQuery)
 
 			assert.Equal(t, "next", page.NextCursor)
+			assert.Equal(t, settling42, page.DataStatus)
 			require.Len(t, page.Spans, 2)
 			root, child := page.Spans[0], page.Spans[1]
 			assert.Equal(t, "a1a1a1a1a1a1a1a1", *root.SpanId)
@@ -820,7 +868,7 @@ func TestGetSessionTracesErrors(t *testing.T) {
 // writes it: a gauge with no start time whose value is zero, a sum, a
 // histogram with its buckets and an exponential histogram with none.
 const metricsPage = `{
-  "points": [
+  "items": [
     {
       "name": "lk.agents.active_sessions",
       "kind": "METRIC_KIND_GAUGE",
@@ -854,12 +902,13 @@ const metricsPage = `{
       "histogram": {"count": "2", "sum": 1.5}
     }
   ],
-  "pageInfo": {"nextCursor": "next", "hasMore": true}
+  "pageInfo": {"nextCursor": "next", "hasMore": true},
+  "dataStatus": {"state": "DATA_STATE_SETTLING", "retryAfterSeconds": 42}
 }`
 
 // TestGetSessionMetrics checks the request GetSessionMetrics sends for each
-// option, and that points come back with their value or histogram decoded and
-// the page's cursor.
+// option, and that points come back with their value or histogram decoded, and
+// the page's cursor and data status.
 func TestGetSessionMetrics(t *testing.T) {
 	tests := []struct {
 		name string
@@ -895,10 +944,11 @@ func TestGetSessionMetrics(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, "Bearer sekret", gotAuth)
-			assert.Equal(t, "/v1/projects/p1/sessions/RM_1/metrics", gotPath)
+			assert.Equal(t, "/v0/projects/p1/sessions/RM_1/metrics", gotPath)
 			assert.Equal(t, tt.want, gotQuery)
 
 			assert.Equal(t, "next", page.NextCursor)
+			assert.Equal(t, settling42, page.DataStatus)
 			require.Len(t, page.Points, 4)
 			gauge, sum, hist, expHist := page.Points[0], page.Points[1], page.Points[2], page.Points[3]
 

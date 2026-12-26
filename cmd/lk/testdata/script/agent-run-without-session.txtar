@@ -1,0 +1,107 @@
+# lk agent dev and lk agent start hand the agent an API key, and take one
+# that is given to them in either mode: a key in the environment, or in the
+# agent's env file with its URL, runs the agent with nobody signed in and
+# nothing chosen. What they don't do is pick API-key mode by themselves: a
+# key that is only saved in the CLI config, from before signing in was the
+# default, belongs to a project that lk finds as a signed-in user or with
+# API keys chosen.
+[!exec:node] skip 'needs node to run the agent'
+
+# Nobody signed in, a 2.x project saved: the run stops before the agent
+# starts, and says how to sign in or choose API keys.
+! exec lk agent start
+! stdout .
+stderr 'no user is signed in\. Sign in with `lk cloud auth`'
+stderr 'pass --legacy-auth or set LIVEKIT_LEGACY_AUTH=1$'
+! exec lk agent dev
+! stdout .
+stderr 'no user is signed in\. Sign in with `lk cloud auth`'
+
+# Chosen, the saved key runs it.
+exec lk --legacy-auth agent start
+stdout '^agent ws://one.test APIone secretone$'
+env LIVEKIT_LEGACY_AUTH=1
+exec lk agent start
+stdout '^agent ws://one.test APIone secretone$'
+env LIVEKIT_LEGACY_AUTH=
+
+# A whole set in the environment is the agent's, with nothing chosen.
+env LIVEKIT_URL=ws://env.test
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+exec lk agent start
+stdout '^agent ws://env.test APIenv secretenv$'
+env LIVEKIT_URL=
+env LIVEKIT_API_KEY=
+env LIVEKIT_API_SECRET=
+
+# So is a key in the agent's env file, with its URL.
+cp env-local .env.local
+exec lk agent start
+stdout '^agent ws://file.test APIfile secretfile$'
+stderr 'Using API key \[APIfile\] from '
+rm .env.local
+
+# A key without a URL needs a project to connect to, which is the signed-in
+# user's: with nobody signed in, the run stops as above.
+env LIVEKIT_API_KEY=APIenv
+env LIVEKIT_API_SECRET=secretenv
+! exec lk agent start
+! stdout .
+stderr 'no user is signed in\. Sign in with `lk cloud auth`'
+env LIVEKIT_API_KEY=
+env LIVEKIT_API_SECRET=
+
+# A user whose session has expired isn't swapped for the saved key either,
+# though lk saved that key for their project: the run says the session
+# expired.
+cp expired-config home/.livekit/cli-config.yaml
+chmod 600 home/.livekit/cli-config.yaml
+! exec lk agent start
+! stdout .
+stderr '^session for dev@example.com has expired\. Sign in with `lk cloud auth --public-api-url http://publicapi.test`'
+! exec lk agent dev
+stderr '^session for dev@example.com has expired\.'
+
+requests
+! stdout .
+
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+-- expired-config --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_expired
+    session_expiry: 1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test
+-- env-local --
+LIVEKIT_URL=ws://file.test
+LIVEKIT_API_KEY=APIfile
+LIVEKIT_API_SECRET=secretfile
+-- package.json --
+{"name":"agent","main":"src/main.js","dependencies":{"@livekit/agents":"1.6.0"}}
+-- src/main.js --
+console.log('agent', process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+-- node_modules/@livekit/agents/package.json --
+{"name":"@livekit/agents","version":"1.6.0","main":"index.js"}
+-- node_modules/@livekit/agents/index.js --

@@ -1,0 +1,25 @@
+# In API-key mode, a --project or --subdomain that names no configured
+# project is an error listing the configured ones. lk never falls back to the
+# only project: the fake would answer that project's server, so lk can only
+# fail by refusing.
+# API keys are chosen here, as a 2.x script does to keep working.
+env LIVEKIT_LEGACY_AUTH=1
+respond POST http://one.test/twirp/livekit.RoomService/ListRooms 200 ''
+
+! exec lk --project onee room list
+stderr 'project not found\. Available projects: one'
+requests
+! stdout .
+
+! exec lk --subdomain onee room list
+stderr 'project not found\. Available projects: one'
+requests
+! stdout .
+
+-- home/.livekit/cli-config.yaml --
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone

@@ -29,9 +29,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/livekit/livekit-cli/v2/pkg/bootstrap"
-	"github.com/livekit/livekit-cli/v2/pkg/config"
-	"github.com/livekit/livekit-cli/v2/pkg/util"
+	"github.com/livekit/livekit-cli/v3/pkg/bootstrap"
+	"github.com/livekit/livekit-cli/v3/pkg/config"
+	"github.com/livekit/livekit-cli/v3/pkg/util"
 )
 
 var (
@@ -42,7 +42,7 @@ var (
 	template        *bootstrap.Template
 	templateName    string
 	templateURL     string
-	sandboxID       string
+	templateBranch  string
 	appName         string
 	appNameRegex    = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_-]*$`)
 	destinationFile string
@@ -63,7 +63,7 @@ var (
 					Flags: []cli.Flag{
 						templateFlag,
 						templateURLFlag,
-						sandboxFlag,
+						templateBranchFlag,
 						installFlag,
 					},
 				},
@@ -133,14 +133,14 @@ func requireProject(ctx context.Context, cmd *cli.Command) (context.Context, err
 }
 
 // requireAppProject is requireProject for the app commands, which also run
-// under --experimental-auth: those that need a real API key get one from
+// as a signed-in user: those that need a real API key get one from
 // ensureProjectAPIKey once they know where the app lives.
 func requireAppProject(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	return requireProjectForSDK(ctx, cmd)
 }
 
 func requireProjectWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadOption) (context.Context, error) {
-	if err := experimentalAuthGate(cmd); err != nil {
+	if err := userAuthGate(cmd); err != nil {
 		return ctx, err
 	}
 	if project != nil {
@@ -162,6 +162,10 @@ func requireProjectWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadO
 	switch {
 	case errors.Is(err, config.ErrInvalidConfig):
 		// something is wrong with the project config file
+		return ctx, err
+	case err != nil && (namedProject(cmd) || cmd.Bool("dev")):
+		// the user named a project, or asked for dev credentials, that doesn't
+		// resolve: say so rather than act on another project
 		return ctx, err
 	case err != nil:
 		// no project could be resolved automatically; choose from existing
@@ -199,8 +203,15 @@ func requireProjectWithOpts(ctx context.Context, cmd *cli.Command, opts ...loadO
 	return ctx, nil
 }
 
+// namedProject reports whether the user named a project on the command line
+// for resolveProject to find, with --project or --subdomain.
+func namedProject(cmd *cli.Command) bool {
+	return cmd.String("project") != "" || cmd.String("subdomain") != ""
+}
+
 // selectProject resolves the package-level `project` interactively: it picks from the
-// configured projects, or (when none exist) offers to authenticate one via `lk cloud auth`.
+// configured projects, or (when none exist) offers to claim a key for one, as
+// `lk cloud auth --legacy-auth` does.
 // It does not print a confirmation; the caller announces the result exactly once.
 func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, error) {
 	var err error
@@ -220,7 +231,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 		if err = huh.NewForm(
 			huh.NewGroup(huh.NewSelect[*config.ProjectConfig]().
 				Title("Select a project to use for this action").
-				Description("To use a different project, run `lk cloud auth` to add credentials").
+				Description("To use a different project, add its API key with `lk project add`").
 				Options(options...).
 				Value(&project).
 				WithTheme(util.FormTheme()))).
@@ -231,7 +242,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 	}
 
 	if SkipPrompts(cmd) {
-		return nil, fmt.Errorf("no projects configured; run `lk cloud auth` in an interactive terminal or set --project")
+		return nil, fmt.Errorf("no API-key projects configured; run `lk cloud auth` to sign in, or add an API key with `lk project add`")
 	}
 	shouldAuth := true
 	if err = huh.NewForm(huh.NewGroup(util.Confirm().
@@ -248,7 +259,7 @@ func selectProject(ctx context.Context, cmd *cli.Command) (context.Context, erro
 	if err = tryAuthIfNeeded(ctx, cmd); err != nil {
 		return nil, fmt.Errorf("authentication failed: %w", err)
 	}
-	// pick up the project just added by `lk cloud auth`
+	// pick up the project just added by the key claim
 	dp, err := config.LoadDefaultProject()
 	if err != nil {
 		return nil, ErrNoProjectSelected
@@ -291,10 +302,8 @@ func setupTemplate(ctx context.Context, cmd *cli.Command) error {
 func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(ctx context.Context, cmd *cli.Command, dir string) error) error {
 	verbose := cmd.Bool("verbose")
 	install := cmd.Bool("install")
-	isSandbox := sandboxID != ""
 
 	var preinstallPrompts []huh.Field
-	var templateOptions []bootstrap.Template
 
 	if templateName != "" && templateURL != "" {
 		return errors.New("only one of template or template-url can be specified")
@@ -304,31 +313,9 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 		return errors.New("non-interactive mode: set --template or --template-url")
 	}
 
-	if isSandbox {
-		_, err := requireAppProject(ctx, cmd)
-		if err != nil {
-			return err
-		}
-		token, err := requireToken(ctx, cmd)
-		if err != nil {
-			return err
-		}
-		if templateURL == "" {
-			details, err := bootstrap.FetchSandboxDetails(ctx, sandboxID, token, serverURL)
-			if err != nil {
-				return err
-			}
-			if len(details.ChildTemplates) == 0 {
-				return errors.New("no child templates found for sandbox")
-			}
-			templateOptions = details.ChildTemplates
-		}
-	} else {
-		var err error
-		templateOptions, err = bootstrap.FetchTemplates(ctx)
-		if err != nil {
-			return err
-		}
+	templateOptions, err := bootstrap.FetchTemplates(ctx)
+	if err != nil {
+		return err
 	}
 
 	// if no template name or URL is specified, prompt user to choose from available templates
@@ -405,7 +392,7 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 
 	// Set environment variables for template instantiation
 	os.Setenv("LIVEKIT_AGENT_NAME", appName)
-	os.Setenv("LIVEKIT_PROJECT_ID", project.ProjectId)
+	os.Setenv("LIVEKIT_PROJECT_ID", templateProjectID(project))
 
 	out.Status("Cloning template...")
 	if err := cloneTemplate(ctx, cmd, templateURL, appName); err != nil {
@@ -418,10 +405,6 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 	}
 
 	out.Status("Instantiating environment...")
-	addlEnv := &map[string]string{
-		"LIVEKIT_SANDBOX_ID":             sandboxID,
-		"NEXT_PUBLIC_LIVEKIT_SANDBOX_ID": sandboxID,
-	}
 	envOutputFile := ".env.local"
 	envExampleFile := ".env.example"
 	if tf != nil {
@@ -436,7 +419,7 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 			}
 		}
 	}
-	env, err := instantiateEnv(ctx, cmd, appName, addlEnv, envExampleFile, nil)
+	env, err := instantiateEnv(ctx, cmd, appName, nil, envExampleFile, nil, false)
 	if err != nil {
 		return err
 	}
@@ -493,6 +476,21 @@ func setupTemplateWith(ctx context.Context, cmd *cli.Command, afterInstall func(
 	return cleanupTemplate(ctx, cmd, appName)
 }
 
+// templateProjectID is the LIVEKIT_PROJECT_ID a template's tasks get: what
+// they put in a dashboard link to land on pc, the project the app was made
+// in. A project added by API key has no ID in the CLI config, so it is named
+// by its subdomain, which the dashboard accepts in the same place. It is ""
+// when pc is not a LiveKit Cloud project.
+func templateProjectID(pc *config.ProjectConfig) string {
+	if pc.ProjectId != "" {
+		return pc.ProjectId
+	}
+	if _, sub := cloudProject(pc.URL); sub != "" {
+		return "d_" + sub
+	}
+	return ""
+}
+
 func cloneTemplate(ctx context.Context, cmd *cli.Command, url, appName string) error {
 	var stdout string
 	var stderr string
@@ -501,11 +499,11 @@ func cloneTemplate(ctx context.Context, cmd *cli.Command, url, appName string) e
 	defer cleanup()
 
 	err := out.Await(
-		"Cloning template from "+url,
+		cloneMessage(url),
 		ctx,
 		func(ctx context.Context) error {
 			var cmdErr error
-			stdout, stderr, cmdErr = bootstrap.CloneTemplate(url, tempName)
+			stdout, stderr, cmdErr = bootstrap.CloneTemplate(url, templateBranch, tempName)
 			return cmdErr
 		},
 	)
@@ -523,10 +521,24 @@ func cloneTemplate(ctx context.Context, cmd *cli.Command, url, appName string) e
 	}
 
 	if err != nil {
+		// git's own message ("Remote branch x not found", "repository not
+		// found") says more than its exit status.
+		if msg := strings.TrimSpace(stderr); msg != "" && !cmd.Bool("verbose") {
+			lines := strings.Split(msg, "\n")
+			last := strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), "fatal: ")
+			return fmt.Errorf("could not clone template: %s", last)
+		}
 		return err
 	}
 
 	return relocate()
+}
+
+func cloneMessage(url string) string {
+	if templateBranch != "" {
+		return "Cloning template from " + url + " (" + templateBranch + ")"
+	}
+	return "Cloning template from " + url
 }
 
 func cleanupTemplate(ctx context.Context, cmd *cli.Command, appName string) error {
@@ -553,7 +565,7 @@ func manageEnv(ctx context.Context, cmd *cli.Command) error {
 		priors = existing
 	}
 
-	env, err := instantiateEnv(ctx, cmd, rootDir, nil, exampleFile, priors)
+	env, err := instantiateEnv(ctx, cmd, rootDir, nil, exampleFile, priors, true)
 	if err != nil {
 		return err
 	}
@@ -565,7 +577,10 @@ func manageEnv(ctx context.Context, cmd *cli.Command) error {
 	}
 }
 
-func instantiateEnv(ctx context.Context, cmd *cli.Command, rootPath string, addlEnv *map[string]string, exampleFile string, priors map[string]string) (map[string]string, error) {
+// instantiateEnv builds an app's env from exampleFile, with the project's URL
+// and API key. keyRequired is false for a template just cloned, which is
+// finished without a key (with a warning) rather than left half set up.
+func instantiateEnv(ctx context.Context, cmd *cli.Command, rootPath string, addlEnv *map[string]string, exampleFile string, priors map[string]string, keyRequired bool) (map[string]string, error) {
 	env := map[string]string{}
 	if priors != nil {
 		maps.Copy(env, priors)
@@ -576,11 +591,17 @@ func instantiateEnv(ctx context.Context, cmd *cli.Command, rootPath string, addl
 		}
 		// if no project is selected, we prompt for all environment variables including LIVEKIT_ ones
 	} else {
-		if err := ensureProjectAPIKey(ctx, cmd, rootPath, appEnvFiles(destinationFile)...); err != nil {
-			return nil, err
+		if err := ensureProjectAPIKey(ctx, cmd, rootPath, !keyRequired, appEnvFiles(destinationFile)...); err != nil {
+			if keyRequired {
+				return nil, err
+			}
+			// The template is already in place: finish it without a key, and
+			// say how to add one (agent runs ask again before starting).
+			out.Warnf("%v", err)
+		} else {
+			env["LIVEKIT_API_KEY"] = project.APIKey
+			env["LIVEKIT_API_SECRET"] = project.APISecret
 		}
-		env["LIVEKIT_API_KEY"] = project.APIKey
-		env["LIVEKIT_API_SECRET"] = project.APISecret
 		env["LIVEKIT_URL"] = project.URL
 		env["NEXT_PUBLIC_LIVEKIT_URL"] = project.URL
 	}

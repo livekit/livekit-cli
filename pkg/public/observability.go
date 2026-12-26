@@ -19,16 +19,18 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/livekit/livekit-cli/v2/pkg/public/oapi"
+	"github.com/livekit/livekit-cli/v3/pkg/public/oapi"
 )
 
 // Recording names accepted by RecordingURLOptions.Recording.
@@ -68,9 +70,11 @@ func (o RecordingURLOptions) Validate() error {
 // GetSessionRecordingURL returns a short-lived signed URL for one of a session's
 // recordings, with when it expires and when the recording started. The URL
 // downloads straight from the project's data region (see DownloadRecording).
-// A session with no such recording is NotFound (see IsNotFound), or, while the
-// project's user data recording is off, a FailedPrecondition that
-// ObservabilityDisabled recognizes.
+// While the session is active or has just ended, its agent can still upload
+// the recording, so one that isn't there yet comes back with an empty Url and
+// a DataStatus that says when to read again. Otherwise a session with no such
+// recording is NotFound (see IsNotFound), or, while the project's user data
+// recording is off, a FailedPrecondition that ObservabilityDisabled recognizes.
 func (c *Client) GetSessionRecordingURL(ctx context.Context, projectID, sessionID string, opts RecordingURLOptions) (*oapi.LivekitPublicapiObservabilityV1RecordingGetURLResponse, error) {
 	fileType, err := parseRecordingFileType(opts.Recording)
 	if err != nil {
@@ -83,9 +87,6 @@ func (c *Client) GetSessionRecordingURL(ctx context.Context, projectID, sessionI
 	}
 	if resp.JSON200 == nil {
 		return nil, responseError(resp.StatusCode(), resp.Body)
-	}
-	if resp.JSON200.Url == nil || *resp.JSON200.Url == "" {
-		return nil, errors.New("unexpected response from server: missing url")
 	}
 	return resp.JSON200, nil
 }
@@ -130,15 +131,19 @@ type TranscriptPage struct {
 	// SkippedRecords counts this page's records the server couldn't read as
 	// transcript items and left out.
 	SkippedRecords int
+	// DataStatus says whether more of the session's data can still arrive,
+	// and when to read again; nil from a Public API that doesn't say.
+	DataStatus *oapi.LivekitPublicapiObservabilityV1DataStatus
 }
 
 // GetSessionTranscript returns one page of a session's conversation: messages
 // with their roles and latencies, tool calls and results, agent handoffs and
 // configuration changes. The agent exports its transcript when the session
 // ends, so an active session returns what exists so far, usually nothing,
-// without an error. An unknown session is NotFound (see IsNotFound); an empty
-// first page while the project's user data recording is off is a
-// FailedPrecondition that ObservabilityDisabled recognizes.
+// without an error; DataStatus says whether more can still arrive. An
+// unknown session is NotFound (see IsNotFound); an empty first page while the
+// project's user data recording is off is a FailedPrecondition that
+// ObservabilityDisabled recognizes.
 func (c *Client) GetSessionTranscript(ctx context.Context, projectID, sessionID string, opts PageOptions) (*TranscriptPage, error) {
 	if err := opts.Validate(); err != nil {
 		return nil, err
@@ -160,7 +165,7 @@ func (c *Client) GetSessionTranscript(ctx context.Context, projectID, sessionID 
 	if err := json.Unmarshal(resp.Body, &body); err != nil {
 		return nil, fmt.Errorf("unexpected response from server: %w", err)
 	}
-	page := &TranscriptPage{Items: body.Items, NextCursor: pageCursor(resp.JSON200.PageInfo)}
+	page := &TranscriptPage{Items: body.Items, NextCursor: pageCursor(resp.JSON200.PageInfo), DataStatus: resp.JSON200.DataStatus}
 	if n := resp.JSON200.SkippedRecords; n != nil {
 		page.SkippedRecords = *n
 	}
@@ -246,6 +251,9 @@ type LogPage struct {
 	// NextCursor is non-empty when more pages remain (pass it back as
 	// LogOptions.Cursor).
 	NextCursor string
+	// DataStatus says whether more of the session's data can still arrive,
+	// and when to read again; nil from a Public API that doesn't say.
+	DataStatus *oapi.LivekitPublicapiObservabilityV1DataStatus
 }
 
 // GetSessionLogs returns one page of the log records a session's agents
@@ -267,12 +275,8 @@ func (c *Client) GetSessionLogs(ctx context.Context, projectID, sessionID string
 	if resp.JSON200 == nil {
 		return nil, responseError(resp.StatusCode(), resp.Body)
 	}
-	return &LogPage{Records: items(resp.JSON200.Records), NextCursor: pageCursor(resp.JSON200.PageInfo)}, nil
+	return &LogPage{Records: items(resp.JSON200.Items), NextCursor: pageCursor(resp.JSON200.PageInfo), DataStatus: resp.JSON200.DataStatus}, nil
 }
-
-// MaxTracePageSize is the most spans the server returns in one page of
-// GetSessionTraces; a larger PageOptions.Limit is clamped to it.
-const MaxTracePageSize = 100
 
 // TracePage is one page of a session's trace spans.
 type TracePage struct {
@@ -282,6 +286,9 @@ type TracePage struct {
 	// NextCursor is non-empty when more pages remain (pass it back as
 	// PageOptions.Cursor).
 	NextCursor string
+	// DataStatus says whether more of the session's data can still arrive,
+	// and when to read again; nil from a Public API that doesn't say.
+	DataStatus *oapi.LivekitPublicapiObservabilityV1DataStatus
 }
 
 // GetSessionTraces returns one page of the spans a session's agents exported:
@@ -305,7 +312,7 @@ func (c *Client) GetSessionTraces(ctx context.Context, projectID, sessionID stri
 	if resp.JSON200 == nil {
 		return nil, responseError(resp.StatusCode(), resp.Body)
 	}
-	return &TracePage{Spans: items(resp.JSON200.Spans), NextCursor: pageCursor(resp.JSON200.PageInfo)}, nil
+	return &TracePage{Spans: items(resp.JSON200.Items), NextCursor: pageCursor(resp.JSON200.PageInfo), DataStatus: resp.JSON200.DataStatus}, nil
 }
 
 // MetricOptions filters and pages GetSessionMetrics. Zero values return every
@@ -377,6 +384,9 @@ type MetricPage struct {
 	// NextCursor is non-empty when more pages remain (pass it back as
 	// MetricOptions.Cursor).
 	NextCursor string
+	// DataStatus says whether more of the session's data can still arrive,
+	// and when to read again; nil from a Public API that doesn't say.
+	DataStatus *oapi.LivekitPublicapiObservabilityV1DataStatus
 }
 
 // GetSessionMetrics returns one page of the OpenTelemetry metric points a
@@ -404,24 +414,25 @@ func (c *Client) GetSessionMetrics(ctx context.Context, projectID, sessionID str
 	// The generated point is a union that hides whether it holds a value or a
 	// histogram, so decode the body again into points that say.
 	var body struct {
-		Points []MetricPoint `json:"points"`
+		Items []MetricPoint `json:"items"`
 	}
 	if err := json.Unmarshal(resp.Body, &body); err != nil {
 		return nil, fmt.Errorf("unexpected response from server: %w", err)
 	}
-	return &MetricPage{Points: body.Points, NextCursor: pageCursor(resp.JSON200.PageInfo)}, nil
+	return &MetricPage{Points: body.Items, NextCursor: pageCursor(resp.JSON200.PageInfo), DataStatus: resp.JSON200.DataStatus}, nil
 }
 
 // gzipMagic opens every gzip stream (RFC 1952).
 var gzipMagic = []byte{0x1f, 0x8b}
 
-// recordingClient downloads recordings. It is its own client, not
+// signedURLClient downloads from the signed URLs the Public API returns:
+// recordings, builder agent code and SIP call PCAPs. It is its own client, not
 // http.DefaultClient, so nothing else in the process can give it a cookie jar
-// or a credential-adding transport, and so a stalled object store can't hang
-// the download forever: the store must start answering within
-// ResponseHeaderTimeout, and the whole download, an hour-long recording
-// included, must finish within Timeout.
-var recordingClient = &http.Client{
+// or a credential-adding transport, and so a stalled server can't hang the
+// download forever: it must start answering within ResponseHeaderTimeout, and
+// the whole download, an hour-long recording included, must finish within
+// Timeout.
+var signedURLClient = &http.Client{
 	Timeout: 10 * time.Minute,
 	Transport: &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
@@ -436,27 +447,19 @@ var recordingClient = &http.Client{
 // GetSessionRecordingURL into w and returns the bytes written. The URL carries
 // its own authorization, so the request sends no credentials: never the user's
 // session token, and no cookie, even across a redirect. Its errors never hold
-// the URL's query string, where the signature is. Chat history is stored
+// the URL's path or query string, where the signature is, and never quote the
+// store's answer, which can repeat either. Chat history is stored
 // gzip-encoded; a gzip body is decompressed whether or not the HTTP transport
 // already did it, so w always gets the plain file.
 func DownloadRecording(ctx context.Context, signedURL string, w io.Writer) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, signedURL, nil)
+	resp, err := getSignedURL(ctx, "recording", signedURL)
 	if err != nil {
-		return 0, fmt.Errorf("download recording: %w", redactURLError(err))
-	}
-	resp, err := recordingClient.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("download recording: %w", redactURLError(err))
+		return 0, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		msg := redactSignature(strings.TrimSpace(string(snippet)), signedURL)
-		if msg == "" {
-			msg = http.StatusText(resp.StatusCode)
-		}
-		return 0, fmt.Errorf("download recording: unexpected response (HTTP %d): %s", resp.StatusCode, msg)
+		return 0, signedURLStatusError("recording", resp.StatusCode)
 	}
 
 	br := bufio.NewReader(resp.Body)
@@ -476,44 +479,84 @@ func DownloadRecording(ctx context.Context, signedURL string, w io.Writer) (int6
 	return n, nil
 }
 
-// redactURLError drops the query string, which holds a signed URL's
-// signature, from the URL a *url.Error names, so the signature can't reach a
-// terminal or a log through an error message. Other errors pass through.
-func redactURLError(err error) error {
+// getSignedURL sends a GET for signedURL with signedURLClient and returns the
+// response, whatever its status. what names the download in an error, as in
+// "download recording". A signed URL's secret can be in its path (an Oracle
+// pre-authenticated request) or its query string (a signature), so an error
+// names only the URL's scheme and host.
+func getSignedURL(ctx context.Context, what, signedURL string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, signedURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("download %s: %w", what, hostOnlyURLError(err))
+	}
+	resp, err := signedURLClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("download %s: %w", what, hostOnlyURLError(err))
+	}
+	return resp, nil
+}
+
+// signedURLStatusError is the error for a signed URL that answered status and
+// not 200. It names the status and never quotes the answer's body: a store
+// can repeat the URL it was asked for there, or name another signed URL, and
+// either holds a secret.
+func signedURLStatusError(what string, status int) error {
+	switch status {
+	case http.StatusForbidden, http.StatusNotFound:
+		// A store answers an expired URL like one it never issued.
+		return fmt.Errorf("download %s: unexpected response (HTTP %d): %s; the URL may have expired, so run the command again",
+			what, status, http.StatusText(status))
+	default:
+		return fmt.Errorf("download %s: unexpected response (HTTP %d): %s", what, status, http.StatusText(status))
+	}
+}
+
+// errSignedURLRequest stands in for the cause of a failed request to a signed
+// URL when the cause's text could hold a URL.
+var errSignedURLRequest = errors.New("the request failed")
+
+// hostOnlyURLError cuts the URL that a *url.Error names down to its scheme
+// and host, so a secret in the path or the query string can't reach a
+// terminal or a log through an error message. It keeps the cause only when
+// urlFreeCause knows its text holds no URL: net/http quotes a redirect's
+// whole Location in the cause when the Location doesn't parse. Other errors
+// pass through.
+func hostOnlyURLError(err error) error {
 	var uerr *url.Error
 	if errors.As(err, &uerr) {
-		uerr.URL = withoutQuery(uerr.URL)
+		host := "[redacted]"
+		if u, perr := url.Parse(uerr.URL); perr == nil && u.Host != "" {
+			host = u.Scheme + "://" + u.Host
+		}
+		uerr.URL = host
+		if !urlFreeCause(uerr.Err) {
+			uerr.Err = errSignedURLRequest
+		}
 	}
 	return err
 }
 
-// withoutQuery returns rawURL without its query string or fragment.
-func withoutQuery(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		if i := strings.IndexAny(rawURL, "?#"); i >= 0 {
-			return rawURL[:i]
-		}
-		return rawURL
+// urlFreeCause reports whether err is a kind of request failure whose text
+// names at most a host: a canceled or timed out request, a connection or DNS
+// failure, a certificate the client doesn't trust, or a connection that
+// closed early.
+func urlFreeCause(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
 	}
-	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
-	return u.String()
-}
-
-// redactSignature hides the long query values of signedURL, such as its
-// signature and credential, wherever they appear in msg: an object store's
-// error page can echo the signature it was given.
-func redactSignature(msg, signedURL string) string {
-	u, err := url.Parse(signedURL)
-	if err != nil {
-		return msg
+	var (
+		opErr   *net.OpError
+		dnsErr  *net.DNSError
+		certErr *tls.CertificateVerificationError
+		nested  *url.Error
+		netErr  net.Error
+	)
+	switch {
+	case errors.As(err, &nested):
+		return false
+	case errors.As(err, &opErr), errors.As(err, &dnsErr), errors.As(err, &certErr):
+		return true
 	}
-	for _, values := range u.Query() {
-		for _, v := range values {
-			if len(v) >= 16 {
-				msg = strings.ReplaceAll(msg, v, "[redacted]")
-			}
-		}
-	}
-	return msg
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
