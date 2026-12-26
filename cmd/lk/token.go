@@ -163,24 +163,33 @@ var (
 	}
 )
 
-// parseAllowSources converts --allow-source values to track sources. The token commands disable the
-// slice flag separator so that --attribute values keep their commas, so split comma-separated sources here.
-func parseAllowSources(values []string) ([]livekit.TrackSource, error) {
-	var sources []livekit.TrackSource
+// splitCommaValues splits each value of a slice flag on commas. Commands with an --attribute flag disable
+// the slice flag separator so that attribute values keep their commas; their other slice flags use this.
+func splitCommaValues(values []string) []string {
+	var split []string
 	for _, value := range values {
 		for _, s := range strings.Split(value, ",") {
-			switch s {
-			case "camera":
-				sources = append(sources, livekit.TrackSource_CAMERA)
-			case "microphone":
-				sources = append(sources, livekit.TrackSource_MICROPHONE)
-			case "screen_share":
-				sources = append(sources, livekit.TrackSource_SCREEN_SHARE)
-			case "screen_share_audio":
-				sources = append(sources, livekit.TrackSource_SCREEN_SHARE_AUDIO)
-			default:
-				return nil, fmt.Errorf("invalid source: %s", s)
-			}
+			split = append(split, strings.TrimSpace(s))
+		}
+	}
+	return split
+}
+
+// parseAllowSources converts --allow-source values to track sources.
+func parseAllowSources(values []string) ([]livekit.TrackSource, error) {
+	var sources []livekit.TrackSource
+	for _, s := range splitCommaValues(values) {
+		switch s {
+		case "camera":
+			sources = append(sources, livekit.TrackSource_CAMERA)
+		case "microphone":
+			sources = append(sources, livekit.TrackSource_MICROPHONE)
+		case "screen_share":
+			sources = append(sources, livekit.TrackSource_SCREEN_SHARE)
+		case "screen_share_audio":
+			sources = append(sources, livekit.TrackSource_SCREEN_SHARE_AUDIO)
+		default:
+			return nil, fmt.Errorf("invalid source: %s", s)
 		}
 	}
 	return sources, nil

@@ -151,8 +151,21 @@ func TestAttributeFlagKeepsCommasInValues(t *testing.T) {
 	}
 }
 
+func TestJoinRoomSplitsCommaSeparatedPublish(t *testing.T) {
+	join := findCommandByName(findCommandByName(RoomCommands, "room").Commands, "join")
+	require.NotNil(t, join)
+	cmd := &cli.Command{
+		Name:                      join.Name,
+		Flags:                     join.Flags,
+		DisableSliceFlagSeparator: join.DisableSliceFlagSeparator,
+		Action:                    joinRoom,
+	}
+	err := cmd.Run(context.Background(), []string{"join", "--publish", "a.ogg,b.ogg", "--publish", "c.ogg,d.ogg"})
+	require.ErrorContains(t, err, "got 4")
+}
+
 func TestParseAllowSources(t *testing.T) {
-	sources, err := parseAllowSources([]string{"camera,microphone", "screen_share"})
+	sources, err := parseAllowSources([]string{"camera, microphone", "screen_share"})
 	require.NoError(t, err)
 	assert.Equal(t, []livekit.TrackSource{
 		livekit.TrackSource_CAMERA,

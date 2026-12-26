@@ -604,7 +604,7 @@ func updateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
 }
 
 func joinRoom(ctx context.Context, cmd *cli.Command) error {
-	publishUrls := cmd.StringSlice("publish")
+	publishUrls := splitCommaValues(cmd.StringSlice("publish"))
 
 	// Determine simulcast mode by checking if any URL has simulcast format
 	simulcastMode := slices.ContainsFunc(publishUrls, simulcastURLRegex.MatchString)
