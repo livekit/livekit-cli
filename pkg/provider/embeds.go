@@ -142,12 +142,10 @@ func init() {
 	}
 }
 
-// randomVideoSpecs picks the next set of built-in video specs matching the
-// filters, which each match everything when empty. Successive calls rotate
-// through the matching sets, so publishers in one room don't all play the same
-// video.
-func randomVideoSpecs(codecFilter, orientationFilter string) ([]*videoSpec, error) {
-	filtered := make([][]*videoSpec, 0)
+// matchingVideoSpecs returns the sets of built-in video specs matching the
+// filters, which each match everything when empty.
+func matchingVideoSpecs(codecFilter, orientationFilter string) [][]*videoSpec {
+	filtered := make([][]*videoSpec, 0, len(videoSpecs))
 	for _, specs := range videoSpecs {
 		if codecFilter != "" && specs[0].codec != codecFilter {
 			continue
@@ -157,8 +155,31 @@ func randomVideoSpecs(codecFilter, orientationFilter string) ([]*videoSpec, erro
 		}
 		filtered = append(filtered, specs)
 	}
+	return filtered
+}
+
+// ValidateVideoFilters reports whether any built-in video matches the filters.
+// Callers that create loopers once per publisher use it to reject an impossible
+// combination up front, instead of failing identically for every publisher
+// after the run is already under way.
+func ValidateVideoFilters(codecFilter, orientationFilter string) error {
+	if len(matchingVideoSpecs(codecFilter, orientationFilter)) == 0 {
+		return errNoVideoMatch(codecFilter, orientationFilter)
+	}
+	return nil
+}
+
+func errNoVideoMatch(codecFilter, orientationFilter string) error {
+	return fmt.Errorf("no built-in video matches codec %q and orientation %q", codecFilter, orientationFilter)
+}
+
+// randomVideoSpecs picks the next set of built-in video specs matching the
+// filters. Successive calls rotate through the matching sets, so publishers in
+// one room don't all play the same video.
+func randomVideoSpecs(codecFilter, orientationFilter string) ([]*videoSpec, error) {
+	filtered := matchingVideoSpecs(codecFilter, orientationFilter)
 	if len(filtered) == 0 {
-		return nil, fmt.Errorf("no built-in video matches codec %q and orientation %q", codecFilter, orientationFilter)
+		return nil, errNoVideoMatch(codecFilter, orientationFilter)
 	}
 	chosen := int(videoIndex.Inc()) % len(filtered)
 	return filtered[chosen], nil

@@ -119,3 +119,36 @@ func TestCreateVideoLoopersHonorsTheOrientation(t *testing.T) {
 		})
 	}
 }
+
+// ValidateVideoFilters is what callers that publish from many goroutines check
+// before starting, so it has to agree with randomVideoSpecs on every
+// combination rather than only on the one the index happens to land on.
+func TestValidateVideoFiltersAgreesWithTheSelection(t *testing.T) {
+	codecs := []string{"", h264Codec, vp8Codec}
+	orientations := []string{"", OrientationLandscape, OrientationPortrait}
+
+	for _, codec := range codecs {
+		for _, orientation := range orientations {
+			t.Run(codec+"/"+orientation, func(t *testing.T) {
+				err := ValidateVideoFilters(codec, orientation)
+				_, selectErr := randomVideoSpecs(codec, orientation)
+
+				if matchingSets(codec, orientation) == 0 {
+					require.Error(t, err)
+					assert.Error(t, selectErr)
+				} else {
+					require.NoError(t, err)
+					assert.NoError(t, selectErr)
+				}
+			})
+		}
+	}
+}
+
+// Validating must not consume a rotation slot, or callers would skip a video
+// for every check.
+func TestValidateVideoFiltersLeavesTheRotationAlone(t *testing.T) {
+	before := videoIndex.Load()
+	require.NoError(t, ValidateVideoFilters("", ""))
+	assert.Equal(t, before, videoIndex.Load())
+}

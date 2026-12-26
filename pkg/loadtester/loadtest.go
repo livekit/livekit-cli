@@ -28,6 +28,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+	provider2 "github.com/livekit/livekit-cli/v3/pkg/provider"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/syncmap"
@@ -278,6 +279,15 @@ func (t *LoadTest) run(ctx context.Context, params Params) (map[string]*testerSt
 	}
 	if params.IdentityPrefix == "" {
 		params.IdentityPrefix = randStringRunes(5)
+	}
+
+	// Every video publisher creates its loopers from the same filters, so a
+	// combination no built-in video matches would fail once per publisher while
+	// the run itself still waited out its full duration and reported success.
+	if params.VideoPublishers > 0 {
+		if err := provider2.ValidateVideoFilters(params.VideoCodec, params.VideoOrientation); err != nil {
+			return nil, err
+		}
 	}
 
 	expectedTracks := params.VideoPublishers + params.AudioPublishers
