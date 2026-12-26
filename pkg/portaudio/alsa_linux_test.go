@@ -115,3 +115,52 @@ func TestSetenvIfUnsetSkipsAnEmptyValue(t *testing.T) {
 		t.Error("ALSA_CONFIG_DIR was set from an empty value")
 	}
 }
+
+// A build that links alsa-lib dynamically already has the distribution's own
+// directories compiled in, and overriding them with a guess is what broke
+// plugin-backed devices (pulse, pipewire) on architectures the candidate list
+// doesn't name.
+func TestAlsaIsShared(t *testing.T) {
+	const sharedMaps = "7f9c0a000000-7f9c0a0c2000 r--p 00000000 fd:01 1 /usr/lib/x86_64-linux-gnu/libasound.so.2.0.0\n"
+	const staticMaps = "00400000-01a3c000 r--p 00000000 fd:01 2 /usr/local/bin/lk\n"
+
+	cases := []struct {
+		name string
+		maps string
+		err  error
+		want bool
+	}{
+		{name: "libasound mapped", maps: sharedMaps, want: true},
+		{name: "nothing mapped", maps: staticMaps, want: false},
+		{name: "maps unreadable falls back to static", err: os.ErrNotExist, want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			read := func() ([]byte, error) {
+				if tc.err != nil {
+					return nil, tc.err
+				}
+				return []byte(tc.maps), nil
+			}
+			if got := alsaIsShared(read); got != tc.want {
+				t.Errorf("alsaIsShared = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The architecture-neutral candidates don't exist on a multiarch distribution,
+// so an architecture missing from the map would resolve to the invented
+// fallback and override a correct path.
+func TestEveryLinuxArchNamesAMultiarchDir(t *testing.T) {
+	// The architectures Go can build this CLI for, per `go tool dist list`.
+	for _, arch := range []string{
+		"386", "amd64", "arm", "arm64", "loong64", "mips64le", "ppc64le",
+		"riscv64", "s390x",
+	} {
+		if len(debianMultiarch[arch]) == 0 {
+			t.Errorf("GOARCH %q names no multiarch directory", arch)
+		}
+	}
+}

@@ -27,11 +27,12 @@ package portaudio
 // all: any non-empty value keeps snd_dlinfo_origin() from running, and a
 // directory that doesn't exist simply means the plugin doesn't load.
 //
-// Only the dynamically linked builds (a plain `go build` resolves -lasound to
-// the system libasound.so) reach none of this, and for them these values match
-// what alsa-lib would have found on its own.
+// None of this applies to a dynamically linked build (a plain `go build`
+// resolves -lasound to the system libasound.so), whose compiled-in paths are
+// the distribution's own, so configureALSA detects that case and does nothing.
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,17 +42,35 @@ import (
 // upstream alsa-lib's own documented default.
 const alsaConfigDir = "/usr/share/alsa"
 
+// debianMultiarch maps this build's architecture to Debian's multiarch
+// directory name. Naming the architecture is what keeps a 32-bit compatibility
+// tree from being mistaken for the real one, so the mapping has to cover every
+// architecture rather than just the two the release builds target: an
+// unmapped one falls through to the architecture-neutral candidates below,
+// which on a multiarch distribution don't exist at all.
+//
+// 32-bit ARM ships two ABIs under different names and the kernel reports no
+// usable difference, so both are listed, hard-float first — it is the one every
+// current Debian and Raspberry Pi OS release builds.
+var debianMultiarch = map[string][]string{
+	"amd64":    {"x86_64-linux-gnu"},
+	"arm64":    {"aarch64-linux-gnu"},
+	"386":      {"i386-linux-gnu"},
+	"arm":      {"arm-linux-gnueabihf", "arm-linux-gnueabi"},
+	"riscv64":  {"riscv64-linux-gnu"},
+	"ppc64le":  {"powerpc64le-linux-gnu"},
+	"s390x":    {"s390x-linux-gnu"},
+	"mips64le": {"mips64el-linux-gnuabi64"},
+	"loong64":  {"loongarch64-linux-gnu"},
+}
+
 // alsaPluginDirs lists the candidate plugin directories, most specific first.
-// Debian's multiarch path and the lib64 path name the architecture, so a 32-bit
-// compatibility tree can't be mistaken for them; /usr/lib/alsa-lib (Arch,
-// Alpine) doesn't, so it comes last.
+// Debian's multiarch path and the lib64 path name the architecture; the plain
+// /usr/lib/alsa-lib (Arch, Alpine) doesn't, so it comes last.
 func alsaPluginDirs() []string {
 	var dirs []string
-	switch runtime.GOARCH {
-	case "amd64":
-		dirs = append(dirs, "/usr/lib/x86_64-linux-gnu/alsa-lib")
-	case "arm64":
-		dirs = append(dirs, "/usr/lib/aarch64-linux-gnu/alsa-lib")
+	for _, triplet := range debianMultiarch[runtime.GOARCH] {
+		dirs = append(dirs, "/usr/lib/"+triplet+"/alsa-lib")
 	}
 	return append(dirs, "/usr/lib64/alsa-lib", "/usr/lib/alsa-lib")
 }
@@ -59,10 +78,36 @@ func alsaPluginDirs() []string {
 // configureALSA exports the ALSA directories that this build can't know at
 // compile time. Variables already in the environment are left alone, so the
 // ALSA_CONFIG_DIR and ALSA_PLUGIN_DIR overrides keep working.
+//
+// A build that links alsa-lib as a shared library gets the distribution's own
+// compiled-in directories, which are right by construction, so it is left
+// untouched: guessing could only replace a correct path with a worse one.
 func configureALSA() {
+	if alsaIsShared(selfMaps) {
+		return
+	}
 	configDir, pluginDir := resolveALSADirs(isFile, isDir)
 	setenvIfUnset("ALSA_CONFIG_DIR", configDir)
 	setenvIfUnset("ALSA_PLUGIN_DIR", pluginDir)
+}
+
+// alsaIsShared reports whether alsa-lib is mapped into this process as a shared
+// library. The dynamic loader maps everything in DT_NEEDED before main runs, so
+// by the time this is called the answer is already final. readMaps supplies
+// /proc/self/maps; it is a parameter so the decision can be tested off the host.
+func alsaIsShared(readMaps func() ([]byte, error)) bool {
+	maps, err := readMaps()
+	if err != nil {
+		// Nothing to go on. The statically linked release binaries are the ones
+		// that are broken without the overrides, and a shared build only loses
+		// the guesses it didn't need, so err towards setting them.
+		return false
+	}
+	return bytes.Contains(maps, []byte("libasound.so"))
+}
+
+func selfMaps() ([]byte, error) {
+	return os.ReadFile("/proc/self/maps")
 }
 
 // resolveALSADirs picks the directories to export, returning "" for one that
