@@ -155,11 +155,12 @@ var (
 					ArgsUsage: "ROOM_NAME",
 				},
 				{
-					Name:      "join",
-					Usage:     "Joins a room as a participant",
-					UsageText: "lk room join [OPTIONS] ROOM_NAME",
-					Action:    joinRoom,
-					ArgsUsage: "ROOM_NAME",
+					Name:                      "join",
+					Usage:                     "Joins a room as a participant",
+					UsageText:                 "lk room join [OPTIONS] ROOM_NAME",
+					Action:                    joinRoom,
+					ArgsUsage:                 "ROOM_NAME",
+					DisableSliceFlagSeparator: true,
 					Flags: []cli.Flag{
 						optional(identityFlag),
 						optional(roomFlag),
@@ -603,7 +604,7 @@ func updateRoomMetadata(ctx context.Context, cmd *cli.Command) error {
 }
 
 func joinRoom(ctx context.Context, cmd *cli.Command) error {
-	publishUrls := cmd.StringSlice("publish")
+	publishUrls := splitCommaValues(cmd.StringSlice("publish"))
 
 	// Determine simulcast mode by checking if any URL has simulcast format
 	simulcastMode := slices.ContainsFunc(publishUrls, simulcastURLRegex.MatchString)
