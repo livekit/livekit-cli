@@ -515,6 +515,10 @@ lk token create --identity alice --token-only \
   --agent-thread-grant '{"scope":"user:alice","create":true,"write":true}'
 ```
 
+A `scope` is a label your app chooses to group threads. Here, `user:alice` groups Alice's
+conversations. The `user:` prefix has no special meaning. Set `scope` explicitly, even when
+you pass `--identity`.
+
 For the next turn, use the thread ID returned as `contextId` to restrict access to that conversation.
 
 ```shell
@@ -527,7 +531,7 @@ lk token create --identity alice --token-only \
   in the project. Omitting `deployment` matches every deployment.
 - A **thread grant** can use `scope` with `list`, `create`, `read`, `write` (send messages), or `delete`.
   For example, `--agent-thread-grant '{"scope":"user:alice","read":true}'` lets the caller read
-  threads whose scope is `user:alice`. Set the scope explicitly, even when you pass `--identity`.
+  threads whose scope is `user:alice`.
 - To limit access to **specific threads**, use `threadIds` without `scope`. If you supply both,
   a thread matching either selector is included. Setting `"all":true` extends the requested
   permissions to the whole project.

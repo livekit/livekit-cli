@@ -146,7 +146,7 @@ var (
 						},
 						&cli.StringFlag{
 							Name:     "agent-thread-grant",
-							Usage:    "Thread permissions" + usageGrantJSON + ", e.g. '{\"scope\":\"user:42\",\"create\":true,\"write\":true}'",
+							Usage:    "Thread permissions" + usageGrantJSON + ", e.g. '{\"scope\":\"user:42\",\"create\":true,\"write\":true}'. Scope is an app-defined label used to group threads. It is independent of --identity.",
 							OnlyOnce: true,
 						},
 						&cli.StringFlag{
