@@ -30,15 +30,16 @@ import (
 )
 
 const (
-	// MCPServerName is the name the Docs MCP server is registered under,
-	// matching the setup instructions on docs.livekit.io.
-	MCPServerName = "livekit-docs"
-	MCPServerURL  = "https://docs.livekit.io/mcp"
+	// MCPServerName is the name the LiveKit MCP server is registered under,
+	// matching the LiveKit plugin for Claude Code and Codex. The server
+	// serves the docs tools too, behind the same LiveKit Cloud sign-in.
+	MCPServerName = "livekit"
+	MCPServerURL  = "https://api.livekit.cloud/mcp"
 	// MCPDocsURL covers manual setup for agents lk can't configure.
-	MCPDocsURL = "https://docs.livekit.io/intro/mcp-server/"
+	MCPDocsURL = "https://docs.livekit.io/reference/api/#mcp-connect"
 )
 
-// MCPState is whether an agent has the Docs MCP server configured.
+// MCPState is whether an agent has the LiveKit MCP server configured.
 type MCPState string
 
 const (
@@ -155,7 +156,7 @@ func opencodeConfig(dir string) *mcpConfig {
 	return jsonConfig(path, "mcp", map[string]any{"type": "remote", "url": MCPServerURL, "enabled": true})
 }
 
-// MCPStatus reports an agent's Docs MCP setup and the file it lives in.
+// MCPStatus reports an agent's LiveKit MCP setup and the file it lives in.
 type MCPStatus struct {
 	Agent *Agent
 	State MCPState
@@ -179,7 +180,7 @@ func CheckMCP(env *Env, scope Scope, a *Agent) MCPStatus {
 		st.State, st.Err = MCPMissing, err
 	case entry == nil:
 		st.State = MCPMissing
-	case pointsAtDocs(entry):
+	case pointsAtServer(entry):
 		st.State = MCPConfigured
 	default:
 		st.State = MCPCustom
@@ -187,7 +188,7 @@ func CheckMCP(env *Env, scope Scope, a *Agent) MCPStatus {
 	return st
 }
 
-// ConfigureMCP adds the Docs MCP server to an agent's config. It never
+// ConfigureMCP adds the LiveKit MCP server to an agent's config. It never
 // replaces an existing entry of the same name.
 func ConfigureMCP(ctx context.Context, env *Env, scope Scope, a *Agent) (MCPStatus, error) {
 	st := CheckMCP(env, scope, a)
@@ -249,7 +250,7 @@ func (c *mcpConfig) read() (map[string]any, error) {
 	return m, nil
 }
 
-func pointsAtDocs(entry map[string]any) bool {
+func pointsAtServer(entry map[string]any) bool {
 	for _, k := range []string{"url", "httpUrl", "serverUrl"} {
 		if u, ok := entry[k].(string); ok && strings.TrimRight(u, "/") == MCPServerURL {
 			return true

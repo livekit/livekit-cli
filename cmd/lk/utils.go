@@ -125,7 +125,7 @@ var (
 	// agent skills; unset, lk asks (or installs, without a terminal).
 	skillsSetupFlag = &cli.BoolFlag{
 		Name:  "skills",
-		Usage: "Install LiveKit Agent Skills and the Docs MCP server for your coding agents (see lk skills). If unset, the CLI asks. Automatically installed in non-interactive mode. Pass --skills=false to skip.",
+		Usage: "Install LiveKit Agent Skills and the LiveKit MCP server for your coding agents (see lk skills). If unset, the CLI asks. Automatically installed in non-interactive mode. Pass --skills=false to skip.",
 	}
 	// roleFlag selects a member/invite access level for the Public API commands.
 	roleFlag = &cli.StringFlag{
