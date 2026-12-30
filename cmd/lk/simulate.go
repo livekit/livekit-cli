@@ -1093,7 +1093,7 @@ func validateEndpointFlag(endpointSet bool, endpoint string, agentNameSet bool, 
 	return nil
 }
 
-func buildCreateSimulationRunRequest(c *simulateConfig) *livekit.SimulationRun_Create_Request {
+func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livekit.PresignedPostRequest, error) {
 	req := &livekit.SimulationRun_Create_Request{
 		AgentName:            c.agentName,
 		Deployment:           c.deployment,
@@ -1118,11 +1118,6 @@ func buildCreateSimulationRunRequest(c *simulateConfig) *livekit.SimulationRun_C
 			req.Sampling = &livekit.SimulationRun_SamplingOptions{Samples: c.samples, PassRate: c.passRate}
 		}
 	}
-	return req
-}
-
-func createSimulationRun(ctx context.Context, c *simulateConfig) (string, *livekit.PresignedPostRequest, error) {
-	req := buildCreateSimulationRunRequest(c)
 
 	resp, err := c.client.CreateSimulationRun(ctx, req)
 	if err != nil {

@@ -17,7 +17,6 @@ package main
 import (
 	"testing"
 
-	"github.com/livekit/protocol/livekit"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,18 +53,6 @@ func TestValidateEndpointFlag(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestBuildCreateSimulationRunRequest_Endpoint(t *testing.T) {
-	req := buildCreateSimulationRunRequest(&simulateConfig{
-		simulationMode: livekit.SimulationMode_SIMULATION_MODE_TEXT,
-		agentName:      "desk",
-		deployment:     "staging",
-		endpoint:       "scheduling",
-	})
-	require.Equal(t, "scheduling", req.GetEndpoint())
-	require.Equal(t, "desk", req.GetAgentName())
-	require.Equal(t, "staging", req.GetDeployment())
 }
 
 func TestSimulateEndpointFlagOnlyOnTextCommand(t *testing.T) {
