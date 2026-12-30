@@ -41,6 +41,7 @@ import (
 	"github.com/livekit/livekit-cli/v3/pkg/public"
 	"github.com/livekit/livekit-cli/v3/pkg/public/render"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
+	protoagent "github.com/livekit/protocol/agent"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/utils"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -735,10 +736,12 @@ func runSimulate(ctx context.Context, cmd *cli.Command, simulationMode livekit.S
 		return fmt.Errorf("--deployment requires --agent-name")
 	}
 	var endpoint string
+	var endpointSet bool
 	if simulationMode == livekit.SimulationMode_SIMULATION_MODE_TEXT {
 		endpoint = cmd.String("endpoint")
+		endpointSet = cmd.IsSet("endpoint")
 	}
-	if err := validateEndpointFlag(endpoint, cmd.IsSet("agent-name"), liveAgentName); err != nil {
+	if err := validateEndpointFlag(endpointSet, endpoint, cmd.IsSet("agent-name"), liveAgentName); err != nil {
 		return err
 	}
 	var callTo, trunkID, callFrom string
@@ -1074,15 +1077,18 @@ func ciFromEnv() *livekit.SimulationRun_CI {
 	}
 }
 
-func validateEndpointFlag(endpoint string, agentNameSet bool, agentName string) error {
-	if endpoint == "" {
+func validateEndpointFlag(endpointSet bool, endpoint string, agentNameSet bool, agentName string) error {
+	if !endpointSet && endpoint == "" {
 		return nil
+	}
+	if endpoint == "" {
+		return fmt.Errorf("--endpoint requires a non-empty name")
 	}
 	if agentNameSet && agentName == "" {
 		return fmt.Errorf("--endpoint requires a non-empty --agent-name")
 	}
-	if strings.ContainsAny(endpoint, "/\\ \t\r\n") || endpoint == "." || endpoint == ".." {
-		return fmt.Errorf("--endpoint must be a single path segment (got %q)", endpoint)
+	if err := protoagent.ValidateEndpointName(endpoint); err != nil {
+		return fmt.Errorf("--endpoint: %w (got %q)", err, endpoint)
 	}
 	return nil
 }

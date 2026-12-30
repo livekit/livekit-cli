@@ -24,22 +24,29 @@ import (
 func TestValidateEndpointFlag(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
+		endpointSet  bool
 		endpoint     string
 		agentNameSet bool
 		agentName    string
 		wantErr      bool
 	}{
-		{"empty", "", false, "", false},
-		{"empty with empty agent name", "", true, "", false},
-		{"local spawn chat", "chat", false, "", false},
-		{"live agent custom endpoint", "travel-desk", true, "desk", false},
-		{"empty live agent name", "chat", true, "", true},
-		{"slash", "a/b", true, "desk", true},
-		{"dotdot", "..", true, "desk", true},
-		{"whitespace", "my chat", true, "desk", true},
+		{"unset", false, "", false, "", false},
+		{"unset with empty agent name", false, "", true, "", false},
+		{"explicit empty endpoint", true, "", false, "", true},
+		{"explicit empty endpoint with agent name", true, "", true, "desk", true},
+		{"local spawn chat", true, "chat", false, "", false},
+		{"live agent custom endpoint", true, "travel-desk", true, "desk", false},
+		{"empty live agent name", true, "chat", true, "", true},
+		{"slash", true, "a/b", true, "desk", true},
+		{"backslash", true, `a\b`, true, "desk", true},
+		{"dot", true, ".", true, "desk", true},
+		{"dotdot", true, "..", true, "desk", true},
+		{"whitespace", true, "my chat", true, "desk", true},
+		{"control char", true, "chat\x00", true, "desk", true},
+		{"invalid utf8", true, "\xff", true, "desk", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateEndpointFlag(tc.endpoint, tc.agentNameSet, tc.agentName)
+			err := validateEndpointFlag(tc.endpointSet, tc.endpoint, tc.agentNameSet, tc.agentName)
 			if tc.wantErr {
 				require.Error(t, err)
 			} else {
