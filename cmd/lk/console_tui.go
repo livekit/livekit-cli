@@ -95,6 +95,7 @@ type consoleModel struct {
 	partialTranscript string
 
 	// Text mode
+	endpoint  string
 	textMode  bool
 	textInput textinput.Model
 
@@ -110,8 +111,8 @@ type consoleModel struct {
 	// Request counter for unique IDs
 	reqCounter int
 
-	// Waiting for agent response (text mode loading indicator)
-	waitingForAgent bool
+	// ID of the outstanding text turn, empty when ready for input.
+	pendingInputID string
 
 	// Shutdown state
 	shuttingDown bool
@@ -264,11 +265,25 @@ func (m consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Sequence(cmds...)
 
 	case sessionResponseMsg:
-		if m.waitingForAgent {
-			m.waitingForAgent = false
+		// An error may carry only the request ID. A late response to an
+		// audio switch must not release a pending text turn.
+		id := msg.resp.GetRequestId()
+		matchesInput := m.pendingInputID != "" && (id == m.pendingInputID || (id == "" && msg.resp.GetRunInput() != nil))
+		if matchesInput {
+			m.pendingInputID = ""
 			if m.textMode {
 				m.textInput.Focus()
 			}
+		}
+		if err := msg.resp.GetError(); err != "" {
+			var line string
+			if matchesInput || msg.resp.GetRunInput() != nil {
+				line = renderTurnEvent(turnEvent{Type: "error", Text: err}, renderOptions{})
+			} else {
+				// An audio switch failure is separate from the conversation.
+				line = redStyle().Render(err)
+			}
+			return m, tea.Batch(tea.Println(line), pollResponsesCmd(m.pipeline))
 		}
 		return m, pollResponsesCmd(m.pipeline)
 
@@ -318,6 +333,9 @@ func (m consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *consoleModel) switchToAudio() tea.Cmd {
+	if m.endpoint != "" {
+		return nil
+	}
 	if m.pipeline.HasAudio() {
 		m.textMode = false
 		m.showShortcuts = false
@@ -403,7 +421,7 @@ func (m *consoleModel) updateTextMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "enter":
-		if m.waitingForAgent {
+		if m.pendingInputID != "" {
 			return m, nil
 		}
 		text := strings.TrimSpace(m.textInput.Value())
@@ -411,7 +429,7 @@ func (m *consoleModel) updateTextMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.reqCounter++
 			reqID := fmt.Sprintf("console-%d", m.reqCounter)
 			m.textInput.SetValue("")
-			m.waitingForAgent = true
+			m.pendingInputID = reqID
 
 			printCmd := tea.Println(renderTurnEvent(turnEvent{Type: "message", Role: "user", Text: text}, renderOptions{}) + "\n")
 
@@ -514,7 +532,7 @@ func (m consoleModel) render() string {
 	}
 
 	if m.textMode {
-		if m.waitingForAgent {
+		if m.pendingInputID != "" {
 			// Braille spinner (matching Rich's "dots" spinner)
 			frame := spinnerFrames[int(time.Now().UnixMilli()/80)%len(spinnerFrames)]
 			b.WriteString("  ")
@@ -542,10 +560,11 @@ func (m consoleModel) render() string {
 
 		if m.showShortcuts {
 			b.WriteString("\n")
-			m.writeShortcutsInline(&b, []shortcut{
-				{"Ctrl+T", "audio mode"},
-				{"Ctrl+C", "exit"},
-			})
+			keys := []shortcut{{"Ctrl+C", "exit"}}
+			if m.endpoint == "" {
+				keys = append([]shortcut{{"Ctrl+T", "audio mode"}}, keys...)
+			}
+			m.writeShortcutsInline(&b, keys)
 		} else {
 			b.WriteString("\n")
 			b.WriteString(dimStyle.Render("   ? for shortcuts"))

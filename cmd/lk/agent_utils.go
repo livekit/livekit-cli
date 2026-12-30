@@ -106,10 +106,49 @@ var consoleCrashSignals = []string{
 	"console mode failed:",
 }
 
+// Older launchers reject the flag before connecting. Keep their diagnostics
+// intact and don't suggest an upgrade for a misspelled endpoint or a crash.
+func consoleExitDetail(ap *AgentProcess, endpoint string) string {
+	detail := agentExitDetail(ap)
+	if endpoint != "" && (strings.Contains(detail, "unexpected argument '--endpoint'") ||
+		strings.Contains(detail, "unrecognized arguments: --endpoint") ||
+		strings.Contains(detail, "unknown option '--endpoint'")) {
+		detail += "\n\nUpgrade to Agents SDK 2.0.0 or newer, or omit --endpoint."
+	}
+	return detail
+}
+
+var consoleEndpointFlag = &cli.StringFlag{
+	Hidden: true, // Keep hidden until the Agents 2.0 launch.
+	Name:   "endpoint",
+	Usage:  "Run the named Agents 2.0 A2A endpoint in text mode, e.g. --endpoint chat.",
+}
+
+// validateConsoleEndpoint checks only what lk decides. Whether the SDK has
+// named endpoints is the launcher's answer: see consoleExitDetail.
+func validateConsoleEndpoint(cmd *cli.Command) error {
+	if !cmd.IsSet("endpoint") {
+		return nil
+	}
+	if strings.TrimSpace(cmd.String("endpoint")) == "" {
+		return fmt.Errorf("--endpoint requires a name")
+	}
+	if cmd.Bool("audio") {
+		return fmt.Errorf("--endpoint is text-only and cannot be used with --audio")
+	}
+	if cmd.Bool("record") {
+		return fmt.Errorf("--endpoint is text-only and cannot be used with --record")
+	}
+	return nil
+}
+
 // buildConsoleArgs builds the agent subprocess argv for console mode, shared by
 // `lk agent console` and the `lk agent debugger` daemon.
-func buildConsoleArgs(addr string, record bool) []string {
+func buildConsoleArgs(addr string, record bool, endpoint string) []string {
 	args := []string{"console", "--connect-addr", addr}
+	if endpoint != "" {
+		args = append(args, "--endpoint", endpoint)
+	}
 	if record {
 		args = append(args, "--record")
 	}

@@ -1,0 +1,30 @@
+# Keep endpoint support out of help and generated docs until the 2.0 launch.
+exec lk agent console --help
+stdout '--text'
+! stdout '--endpoint'
+
+exec lk agent debugger start --help
+stdout '--audio'
+! stdout '--endpoint'
+
+exec lk generate-docs agent console
+! stdout '--endpoint'
+exec lk generate-docs agent debugger start
+! stdout '--endpoint'
+
+# The debugger group only shows help. Session flags belong to its subcommands.
+exec lk agent debugger
+stdout 'chat-history'
+! stdout '--endpoint'
+! stdout '--port PORT|--idle-timeout DURATION|--audio  |--json, -j'
+exec lk generate-docs agent debugger
+stdout 'chat-history'
+! stdout '^Options for '
+! stdout '--endpoint'
+
+! exec lk agent debugger --endpoint chat
+stderr 'flag provided but not defined: -endpoint'
+! exec lk agent debugger --port 51569 status
+stderr 'flag provided but not defined: -port'
+! exec lk agent debugger say --endpoint chat hello
+stderr 'flag provided but not defined: -endpoint'

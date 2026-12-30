@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v3"
 
 	"github.com/livekit/livekit-cli/v3/pkg/console"
 	"github.com/livekit/livekit-cli/v3/pkg/ipc"
@@ -286,11 +287,13 @@ func TestAgentSessionRoutesConcurrentResponses(t *testing.T) {
 	}()
 	sayReq := fa.nextRequest()
 
-	histDone := make(chan []turnEvent, 1)
+	var events []turnEvent
+	var warning string
+	var histErr error
+	histDone := make(chan struct{})
 	go func() {
-		events, err := sess.History(context.Background())
-		require.NoError(t, err)
-		histDone <- events
+		defer close(histDone)
+		events, warning, histErr = sess.History(t.Context())
 	}()
 	histReq := fa.nextRequest()
 	require.NotNil(t, histReq.GetGetChatHistory())
@@ -300,7 +303,9 @@ func TestAgentSessionRoutesConcurrentResponses(t *testing.T) {
 			userItem("hi"), assistantItem("hello"),
 		}},
 	}})
-	events := <-histDone
+	<-histDone
+	require.NoError(t, histErr)
+	require.Empty(t, warning)
 	require.Len(t, events, 2)
 	require.Equal(t, "user", events[0].Role)
 	require.Equal(t, "assistant", events[1].Role)
@@ -749,4 +754,133 @@ func TestAudioSayWaitsForHandoffIntroduction(t *testing.T) {
 	require.Len(t, run.got, 3)
 	require.Equal(t, "handoff", run.got[1].Type)
 	require.Equal(t, "Hi, billing here.", run.got[2].Text)
+}
+
+func TestConsoleEndpointArgs(t *testing.T) {
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234", "--endpoint", "chat"},
+		buildConsoleArgs("localhost:1234", false, "chat"))
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234", "--record"},
+		buildConsoleArgs("localhost:1234", true, ""))
+	require.Equal(t, []string{"console", "--connect-addr", "localhost:1234"},
+		buildConsoleArgs("localhost:1234", false, ""))
+}
+
+func TestConsoleEndpointValidation(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"voice", []string{"--audio"}, ""},
+		{"text", []string{"--endpoint", "chat"}, ""},
+		{"empty", []string{"--endpoint="}, "--endpoint requires a name"},
+		{"audio", []string{"--endpoint", "chat", "--audio"}, "--endpoint is text-only and cannot be used with --audio"},
+		{"record", []string{"--record", "--endpoint", "chat"}, "--endpoint is text-only and cannot be used with --record"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoint, audio := *consoleEndpointFlag, *sessionAudioFlag
+			cmd := &cli.Command{Name: "test", Flags: []cli.Flag{&endpoint, &audio, &cli.BoolFlag{Name: "record"}},
+				Action: func(_ context.Context, cmd *cli.Command) error {
+					return validateConsoleEndpoint(cmd)
+				},
+			}
+			err := cmd.Run(context.Background(), append([]string{"test"}, tt.args...))
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestAgentSessionHistoryWarning(t *testing.T) {
+	items := []*agent.ChatContext_ChatItem{userItem("hi"), assistantItem("hello")}
+	for _, tt := range []struct {
+		name    string
+		items   []*agent.ChatContext_ChatItem
+		payload bool
+		message string
+		wantErr bool
+	}{
+		{"recent items", items, true, "Earlier history omitted.", false},
+		{"nothing fits", nil, true, "History omitted.", false},
+		{"no conversation", nil, true, "", false},
+		{"failed request", nil, false, "unsupported request", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fa, sess := newFakeAgent(t)
+			var events []turnEvent
+			var warning string
+			var err error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				events, warning, err = sess.History(t.Context())
+			}()
+			resp := &agent.SessionResponse{RequestId: fa.nextRequest().RequestId}
+			if tt.message != "" {
+				resp.Error = &tt.message
+			}
+			if tt.payload {
+				resp.Response = &agent.SessionResponse_GetChatHistory{
+					GetChatHistory: &agent.SessionResponse_GetChatHistoryResponse{Items: tt.items},
+				}
+			}
+			fa.respond(resp)
+			<-done
+			if tt.wantErr {
+				require.EqualError(t, err, "agent error: "+tt.message)
+				require.Empty(t, events)
+				require.Empty(t, warning)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.message, warning)
+			require.Len(t, events, len(tt.items))
+
+			// The warning goes to stderr, with or without items to show.
+			reply := &controlReply{Events: events, Warning: warning}
+			require.Equal(t, len(tt.items) > 0 || tt.message != "", hasSessionHistory(reply))
+			stdout, stderr := captureOut(t)
+			printSessionHistory(reply, renderOptions{})
+			if tt.message == "" {
+				require.Empty(t, stderr.String())
+			} else {
+				require.Contains(t, stderr.String(), tt.message)
+				require.NotContains(t, stdout.String(), tt.message)
+			}
+			if len(tt.items) > 0 {
+				require.Contains(t, stdout.String(), "hello")
+			}
+		})
+	}
+}
+
+func TestSessionStatusTools(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		endpoint string
+		tools    []string
+		want     string
+	}{
+		{"voice without tools", "", nil, "none"},
+		{"named endpoint without tool metadata", "chat", nil, ""},
+		{"named endpoint with tools", "chat", []string{"lookup", "book"}, "lookup, book"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdout, _ := captureOut(t)
+			printSessionStatus(&sessionStatus{Endpoint: tt.endpoint, Tools: tt.tools})
+			if tt.endpoint != "" {
+				require.Contains(t, stdout.String(), "Endpoint:")
+				require.Contains(t, stdout.String(), tt.endpoint)
+			}
+			if tt.want == "" {
+				require.NotContains(t, stdout.String(), "Tools:")
+			} else {
+				require.Contains(t, stdout.String(), "Tools:")
+				require.Contains(t, stdout.String(), tt.want)
+			}
+		})
+	}
 }
