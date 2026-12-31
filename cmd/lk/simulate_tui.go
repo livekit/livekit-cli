@@ -1407,6 +1407,9 @@ func (m *simulateModel) viewRunning() string {
 
 	b.WriteString(m.renderCounts())
 	b.WriteString("\n")
+	if warning := personaModelFallbackWarning(m.run); warning != "" {
+		writeWrappedLines(&b, yellowStyle(), "  ", "⚠ "+warning, m.width)
+	}
 
 	b.WriteString("\n")
 

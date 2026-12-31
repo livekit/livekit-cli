@@ -264,6 +264,71 @@ func writeRunResults(w io.Writer, run *livekit.SimulationRun, ap *AgentProcess) 
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "⚠ "+msg)
 	}
+
+	if warning := personaModelFallbackWarning(run); warning != "" {
+		fmt.Fprintf(w, "\n⚠ %s\n", warning)
+	}
+}
+
+// personaModelFallbackWarning reports when any finished job played with a
+// different caller model than selected for that job (falling back to the run's
+// persona_model for older jobs without a per-job selection). Empty when every
+// job used its selected model or when job metrics predate persona_model.
+func personaModelFallbackWarning(run *livekit.SimulationRun) string {
+	if run == nil {
+		return ""
+	}
+	runDefault := run.GetPersonaModel()
+	var switched int
+	var expected, actual string
+	multipleExpected, multipleActual := false, false
+	for _, job := range run.GetJobs() {
+		selected := job.GetPersonaModel()
+		if selected == "" {
+			selected = runDefault
+		}
+		got := job.GetMetrics().GetPersonaModel()
+		if selected == "" || got == "" || got == selected {
+			continue
+		}
+		switched++
+		if expected == "" {
+			expected = selected
+		} else if expected != selected {
+			multipleExpected = true
+		}
+		if actual == "" {
+			actual = got
+		} else if actual != got {
+			multipleActual = true
+		}
+	}
+	if switched == 0 {
+		return ""
+	}
+	target := actual
+	if multipleActual {
+		target = "another model"
+	}
+	requested := expected
+	if multipleExpected {
+		requested = "the requested model"
+	}
+	singular, plural := "scenario", "scenarios"
+	if runSamples(run) > 1 {
+		singular, plural = "sample", "samples"
+	}
+	total := len(run.GetJobs())
+	if switched == total {
+		if total == 1 {
+			return fmt.Sprintf("1 %s used %s instead of %s.", singular, target, requested)
+		}
+		return fmt.Sprintf("All %d %s used %s instead of %s.", total, plural, target, requested)
+	}
+	if switched == 1 {
+		return fmt.Sprintf("1 of %d %s used %s instead of %s.", total, plural, target, requested)
+	}
+	return fmt.Sprintf("%d of %d %s used %s instead of %s.", switched, total, plural, target, requested)
 }
 
 func writeRunSummary(w io.Writer, run *livekit.SimulationRun, summary *livekit.SimulationRunSummary) {
