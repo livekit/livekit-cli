@@ -1,0 +1,57 @@
+# A workspace member's existing Dockerfile keeps its folder build context unless
+# --root is supplied. The SDK still comes from the workspace lockfile: the local
+# manifest alone would fail the minimum version check.
+cd repo/apps/agent
+capture-next-agent-upload ../../../folder.tar.gz
+exec lk --legacy-auth agent deploy --no-default-attributes
+! stderr 'Using workspace root|Replacing workspace root|skipping'
+exec tar -tzf ../../../folder.tar.gz
+stdout '^Dockerfile$'
+stdout '^package.json$'
+! stdout 'packages/shared|apps/agent|livekit[.]toml|node_modules'
+exec tar -xOzf ../../../folder.tar.gz Dockerfile
+cmp stdout Dockerfile
+
+# Passing the member path from the repository root has the same behavior.
+cd ../..
+capture-next-agent-upload ../folder-from-root.tar.gz
+exec lk --legacy-auth agent deploy --no-default-attributes apps/agent
+! stderr 'Using workspace root|skipping'
+exec tar -tzf ../folder-from-root.tar.gz
+stdout '^package.json$'
+! stdout 'packages/shared|apps/agent'
+
+-- repo/pnpm-workspace.yaml --
+packages: [apps/*, packages/*]
+-- repo/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+importers:
+  apps/agent:
+    dependencies:
+      '@livekit/agents':
+        specifier: ">=0.9.0"
+        version: 1.0.5
+-- repo/apps/agent/package.json --
+{"name":"agent","dependencies":{"@livekit/agents":">=0.9.0"}}
+-- repo/packages/shared/package.json --
+{"name":"shared"}
+-- repo/Dockerfile --
+FROM wrong-root-image
+-- repo/apps/agent/Dockerfile --
+FROM scratch
+COPY package.json ./
+-- repo/apps/agent/.dockerignore --
+node_modules
+-- repo/apps/agent/livekit.toml --
+[project]
+subdomain = "one"
+[agent]
+id = "CA_new"
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone

@@ -21,6 +21,23 @@ This package includes command line utilities that interacts with LiveKit. It all
 -   Start and manage Egresses
 -   Perform load testing, efficiently simulating real-world load
 
+## Agents in monorepos
+
+SDK checks automatically detect pnpm, npm, Yarn, and uv workspace members and use
+workspace lockfiles. Build contexts stay in the agent folder unless you pass
+`--root DIR`, relative to the current directory. From the repository root:
+
+```shell
+lk agent dockerfile --root . apps/agent
+lk agent create --root . --region us-east apps/agent
+lk agent deploy --root . apps/agent
+```
+
+pnpm and uv Dockerfiles build the selected member with its dependencies; npm and
+Yarn need a custom Dockerfile. `livekit.toml` stays in the agent folder.
+Use `--skip-sdk-check` to bypass SDK validation when needed. See the
+[CI example](examples/agent-monorepo-deploy.yaml) and [deployment docs](https://docs.livekit.io/agents/ops/deployment/).
+
 # Installation
 
 ## Mac

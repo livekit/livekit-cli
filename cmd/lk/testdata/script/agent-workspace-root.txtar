@@ -1,0 +1,74 @@
+# Workspace uploads use the root while config stays in the agent directory. Both commands accept a root relative to the shell directory.
+env LK_AGENTS_URL=http://agents.test
+respond POST http://agents.test/twirp/livekit.CloudAgent/GetClientSettings 200 '{"params":[{"name":"available_regions","value":"us-east"}]}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/CreateAgent 200 '{"agentId":"CA_new","presignedPostRequest":{"url":"http://uploads.test/bucket","values":{"key":"CA_new/source.tar.gz"}}}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/DeployAgentV2 200 '{"success":true,"presignedReq":{"url":"http://uploads.test/bucket","values":{"key":"CA_new/source.tar.gz"}}}'
+respond POST http://agents.test/twirp/livekit.CloudAgent/ListAgents 200 '{"agents":[{"agentId":"CA_new","agentName":"support"}]}'
+respond POST http://uploads.test/bucket 204
+respond POST http://agents.test/build 200
+
+cd repo/apps/agent
+capture-next-agent-upload ../../../create.tar.gz
+exec lk --legacy-auth agent create --root ../.. --region us-east --skip-sdk-check --no-default-attributes
+stderr '^Using workspace root \[.*repo\] for agent \[apps/agent\]$'
+grep '^  id = "CA_new"$' livekit.toml
+! exists ../../livekit.toml
+exec tar -tzf ../../../create.tar.gz
+stdout '^apps/agent/package[.]json$'
+stdout 'packages/shared/package[.]json'
+! stdout 'livekit[.]toml'
+env LK_AGENTS_URL=http://agents.test
+exec lk --legacy-auth agent deploy --root ../.. --skip-sdk-check --no-default-attributes
+stderr '^Using workspace root \[.*repo\] for agent \[apps/agent\]$'
+cd ../../..
+
+# Explicit roots can override membership without moving livekit.toml.
+exec lk --legacy-auth agent deploy --root repo/apps --skip-sdk-check --no-default-attributes repo/apps/agent
+stderr '^Using workspace root \[.*repo[/\\]apps\] for agent \[agent\]$'
+! exists repo/apps/livekit.toml
+
+# Invalid overrides fail before creating or deploying an agent.
+! exec lk --legacy-auth agent deploy --root missing repo/apps/agent
+stderr 'resolve workspace directory missing'
+! exec lk --legacy-auth agent create --root repo/packages --region us-east --no-default-attributes repo/apps/agent
+stderr 'outside workspace root'
+! exec lk --legacy-auth agent deploy --root repo/packages repo/apps/agent
+stderr 'outside workspace root'
+
+# The reference docs are generated from the command flags.
+exec lk generate-docs agent create
+stdout '--root DIR'
+exec lk generate-docs agent deploy
+stdout '--root DIR'
+
+-- repo/pnpm-workspace.yaml --
+packages:
+  - apps/*
+  - packages/*
+-- repo/apps/agent/package.json --
+{"name":"agent","dependencies":{"@livekit/agents":"^1.0.0"}}
+-- repo/apps/agent/Dockerfile --
+FROM node
+-- repo/apps/agent/.dockerignore --
+node_modules
+-- repo/packages/shared/package.json --
+{"name":"shared"}
+-- home/.livekit/cli-config.yaml --
+default_project: one
+projects:
+  - name: one
+    project_id: p_1
+    url: ws://one.test
+    api_key: APIone
+    api_secret: secretone
+default_user: u_1
+users:
+  - id: u_1
+    email: dev@example.com
+    session_token: st_1
+    api_url: http://publicapi.test
+    projects:
+      - project_id: p_1
+        name: one
+        alias: one
+        url: ws://one.test

@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+importers:
+  .: {}
+  apps/other:
+    dependencies:
+      '@livekit/agents':
+        specifier: ^0.9.0
+        version: 0.9.0
+  apps/agent:
+    dependencies:
+      '@livekit/agents':
+        specifier: ^1.0.0
+        version: 1.6.7(@livekit/rtc-node@0.13.0)
+packages:
+  '@livekit/agents@0.9.0': {}
+  '@livekit/agents@1.6.7':
+    peerDependencies:
+      '@livekit/rtc-node': ^0.13.0
+snapshots:
+  '@livekit/agents@0.9.0': {}
+  '@livekit/agents@1.6.7(@livekit/rtc-node@0.13.0)': {}

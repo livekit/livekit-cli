@@ -1,0 +1,30 @@
+# Copy to .github/workflows/agent-deploy.yaml in your agent repository.
+# Create with --root . first and commit apps/agent/livekit.toml and build artifacts.
+name: Deploy LiveKit agent
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Avoid deploying two revisions of this agent concurrently.
+concurrency:
+  group: livekit-agent-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install LiveKit CLI
+        run: curl -sSL https://get.livekit.io/cli | bash
+      - name: Deploy agent from workspace root
+        env:
+          LIVEKIT_LEGACY_AUTH: "1"
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+        run: lk agent deploy --root . apps/agent

@@ -1,0 +1,27 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+patchedDependencies:
+  '@livekit/agents@1.11.1':
+    hash: 39c95f56960793ec1cbad090392cc301d5255c0fea7f42e9c9df1c6036330d4c
+    path: patches/livekit-agents.patch
+
+importers:
+
+  .: {}
+
+  apps/agent:
+    dependencies:
+      '@livekit/agents':
+        specifier: 1.11.1
+        version: 1.11.1(patch_hash=39c95f56960793ec1cbad090392cc301d5255c0fea7f42e9c9df1c6036330d4c)(@livekit/rtc-node@1.2.4)(typescript@7.0.2)(zod@4.6.7)
+      '@repo/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+
+  apps/unrelated: {}
+
+  packages/shared: {}

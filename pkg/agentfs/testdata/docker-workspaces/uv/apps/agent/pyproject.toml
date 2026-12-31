@@ -1,0 +1,8 @@
+[project]
+name = "workspace-agent"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["livekit-agents==1.9.1", "workspace-shared"]
+
+[tool.uv.sources]
+workspace-shared = { workspace = true }

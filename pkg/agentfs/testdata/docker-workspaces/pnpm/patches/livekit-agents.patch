@@ -1,0 +1,7 @@
+diff --git a/workspace-patch.txt b/workspace-patch.txt
+new file mode 100644
+index 0000000..c43d2cb
+--- /dev/null
++++ b/workspace-patch.txt
+@@ -0,0 +1 @@
++workspace dependency patch applied

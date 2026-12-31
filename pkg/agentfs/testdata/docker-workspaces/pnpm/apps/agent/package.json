@@ -1,0 +1,10 @@
+{
+  "name": "@repo/agent",
+  "version": "1.0.0",
+  "files": ["dist"],
+  "scripts": {
+    "build": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true});require('node:fs').copyFileSync('agent.js','dist/agent.js')\"",
+    "start": "node dist/agent.js start"
+  },
+  "dependencies": {"@livekit/agents": "1.11.1", "@repo/shared": "workspace:*"}
+}
