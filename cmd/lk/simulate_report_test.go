@@ -32,6 +32,11 @@ func TestPersonaModelFallbackWarning(t *testing.T) {
 			Metrics: &livekit.SimulationRun_JobMetrics{PersonaModel: model},
 		}
 	}
+	jobWithOverride := func(selected, actual string) *livekit.SimulationRun_Job {
+		job := jobWithModel(actual)
+		job.PersonaModel = selected
+		return job
+	}
 
 	for _, tc := range []struct {
 		name string
@@ -112,6 +117,59 @@ func TestPersonaModelFallbackWarning(t *testing.T) {
 				},
 			},
 			want: "2 of 3 samples used general instead of usim-v1.",
+		},
+		{
+			name: "scenario override ran as selected on general default",
+			run: &livekit.SimulationRun{
+				PersonaModel: "general",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithOverride("general", "general"),
+					jobWithOverride("usim-v1", "usim-v1"),
+				},
+			},
+			want: "",
+		},
+		{
+			name: "scenario override ran as selected on usim default",
+			run: &livekit.SimulationRun{
+				PersonaModel: "usim-v1",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithOverride("usim-v1", "usim-v1"),
+					jobWithOverride("general", "general"),
+				},
+			},
+			want: "",
+		},
+		{
+			name: "scenario override fell back to run default",
+			run: &livekit.SimulationRun{
+				PersonaModel: "general",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithOverride("general", "general"),
+					jobWithOverride("usim-v1", "general"),
+				},
+			},
+			want: "1 of 2 scenarios used general instead of usim-v1.",
+		},
+		{
+			name: "scenario override fell back when run default unset",
+			run: &livekit.SimulationRun{
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithOverride("usim-v1", "general"),
+				},
+			},
+			want: "1 scenario used general instead of usim-v1.",
+		},
+		{
+			name: "multiple selected models fell back",
+			run: &livekit.SimulationRun{
+				PersonaModel: "general",
+				Jobs: []*livekit.SimulationRun_Job{
+					jobWithOverride("usim-v1", "general"),
+					jobWithOverride("usim-v2", "general"),
+				},
+			},
+			want: "All 2 scenarios used general instead of the requested model.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

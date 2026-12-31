@@ -271,26 +271,32 @@ func writeRunResults(w io.Writer, run *livekit.SimulationRun, ap *AgentProcess) 
 }
 
 // personaModelFallbackWarning reports when any finished job played with a
-// different caller model than the run requested (e.g. non-English scenarios
-// falling back from usim-v1 to general). Empty when every job used the
-// requested model or when job metrics predate persona_model.
+// different caller model than selected for that job (falling back to the run's
+// persona_model for older jobs without a per-job selection). Empty when every
+// job used its selected model or when job metrics predate persona_model.
 func personaModelFallbackWarning(run *livekit.SimulationRun) string {
 	if run == nil {
 		return ""
 	}
-	requested := run.GetPersonaModel()
-	if requested == "" {
-		return ""
-	}
+	runDefault := run.GetPersonaModel()
 	var switched int
-	var actual string
-	multipleActual := false
+	var expected, actual string
+	multipleExpected, multipleActual := false, false
 	for _, job := range run.GetJobs() {
+		selected := job.GetPersonaModel()
+		if selected == "" {
+			selected = runDefault
+		}
 		got := job.GetMetrics().GetPersonaModel()
-		if got == "" || got == requested {
+		if selected == "" || got == "" || got == selected {
 			continue
 		}
 		switched++
+		if expected == "" {
+			expected = selected
+		} else if expected != selected {
+			multipleExpected = true
+		}
 		if actual == "" {
 			actual = got
 		} else if actual != got {
@@ -303,6 +309,10 @@ func personaModelFallbackWarning(run *livekit.SimulationRun) string {
 	target := actual
 	if multipleActual {
 		target = "another model"
+	}
+	requested := expected
+	if multipleExpected {
+		requested = "the requested model"
 	}
 	singular, plural := "scenario", "scenarios"
 	if runSamples(run) > 1 {
