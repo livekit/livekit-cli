@@ -58,17 +58,18 @@ var (
 	SkillsCommands = []*cli.Command{
 		{
 			Name:  "skills",
-			Usage: "Install LiveKit's skills and Docs MCP server into your coding agents",
+			Usage: "Install LiveKit's skills and MCP server into your coding agents",
 			Description: `Skills teach coding agents (Claude Code, Codex, Cursor, and others) how to
-build, test, and debug LiveKit agents. The LiveKit Docs MCP server gives them
-current API reference. Skills come from github.com/livekit/agent-skills.
+build, test, and debug LiveKit agents. The LiveKit MCP server gives them the
+current docs and your LiveKit Cloud projects; your coding agent asks you to
+sign in to LiveKit Cloud the first time it connects. Skills come from github.com/livekit/agent-skills.
 
 Skills are copied into each agent's skills directory; agents that share
 .agents/skills get one copy. Installs are recorded in skills-lock.json (or
 ~/.agents/.skill-lock.json with --global), the same lock file "npx skills" and
 "gh skill" use, so commit it along with the skills.
 
-  lk skills install          # all skills + Docs MCP, for detected agents
+  lk skills install          # all skills + LiveKit MCP, for detected agents
   lk skills list             # what's installed and whether it's current
   lk skills update           # pull the latest skills
   lk skills remove           # uninstall LiveKit's skills`,
@@ -76,11 +77,11 @@ Skills are copied into each agent's skills directory; agents that share
 				{
 					Name:      "install",
 					Aliases:   []string{"add"},
-					Usage:     "Install skills and the Docs MCP server",
+					Usage:     "Install skills and the LiveKit MCP server",
 					ArgsUsage: "[SKILL ...]",
 					Description: `Installs every LiveKit skill, or just the ones named, for the coding agents
 detected on this machine (or those passed with --agent), and adds the LiveKit
-Docs MCP server to each agent's MCP config.
+MCP server to each agent's MCP config.
 
 Skills you've edited locally are left alone unless you pass --force. Skills
 LiveKit no longer publishes are removed. LiveKit skills that lk didn't install
@@ -90,7 +91,7 @@ LiveKit no longer publishes are removed. LiveKit skills that lk didn't install
 						skillsGlobalFlag,
 						&cli.BoolFlag{
 							Name:  "skip-mcp",
-							Usage: "Don't add the Docs MCP server to agent configs",
+							Usage: "Don't add the LiveKit MCP server to agent configs",
 						},
 						skillsForceFlag,
 						jsonFlag,
@@ -101,7 +102,7 @@ LiveKit no longer publishes are removed. LiveKit skills that lk didn't install
 				{
 					Name:    "list",
 					Aliases: []string{"ls"},
-					Usage:   "Show available skills, where they're installed, and Docs MCP setup",
+					Usage:   "Show available skills, where they're installed, and LiveKit MCP setup",
 					Flags: []cli.Flag{
 						skillsGlobalFlag,
 						jsonFlag,
@@ -449,17 +450,17 @@ func (s *skillsSession) printChange(o *skillsChangeOutput) error {
 		case skills.MCPUnsupported:
 			manual = append(manual, m.Agent)
 		default:
-			out.Warnf("Couldn't configure the Docs MCP server for %s: %s", m.Agent, m.Error)
+			out.Warnf("Couldn't configure the LiveKit MCP server for %s: %s", m.Agent, m.Error)
 		}
 	}
 	if len(added) > 0 {
-		out.Statusf("Added the Docs MCP server for %s", strings.Join(added, ", "))
+		out.Statusf("Added the LiveKit MCP server for %s; sign in to LiveKit Cloud when your coding agent first connects to it", strings.Join(added, ", "))
 	}
 	if len(already) > 0 {
-		out.Statusf("Docs MCP server already set up for %s", strings.Join(already, ", "))
+		out.Statusf("LiveKit MCP server already set up for %s", strings.Join(already, ", "))
 	}
 	if len(manual) > 0 {
-		out.Statusf("Add the Docs MCP server (%s) to %s by hand: %s", skills.MCPServerURL, strings.Join(manual, ", "), skills.MCPDocsURL)
+		out.Statusf("Add the LiveKit MCP server (%s) to %s by hand: %s", skills.MCPServerURL, strings.Join(manual, ", "), skills.MCPDocsURL)
 	}
 	return nil
 }
@@ -497,7 +498,7 @@ type installRequest struct {
 	confirm func([]skills.Copy) (bool, error)
 }
 
-// install writes skills for req.agents and adds the Docs MCP server to them.
+// install writes skills for req.agents and adds the LiveKit MCP server to them.
 func (s *skillsSession) install(ctx context.Context, req installRequest) (*skillsChangeOutput, error) {
 	bundle, err := s.fetch(ctx, req.ref)
 	if err != nil {
@@ -777,7 +778,7 @@ func printSkillsList(o *skillsListOutput) error {
 	out.Result(t)
 
 	if len(o.MCP) > 0 {
-		mt := util.CreateTable().Headers("Agent", "Docs MCP", "Config")
+		mt := util.CreateTable().Headers("Agent", "LiveKit MCP", "Config")
 		for _, m := range o.MCP {
 			name := m.Agent
 			if a := skills.FindAgent(m.Agent); a != nil {
@@ -918,7 +919,7 @@ func skillsRemove(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-// setupProjectSkills installs skills and the Docs MCP server into a project
+// setupProjectSkills installs skills and the LiveKit MCP server into a project
 // fresh from lk agent init, for the coding agents on this machine. It asks first
 // unless --skills was passed or there's no terminal; projects that aren't
 // LiveKit agents are left alone.
@@ -946,7 +947,7 @@ func setupProjectSkills(ctx context.Context, cmd *cli.Command, dir string) error
 		// tool tried once also leaves behind; let the user trim the list.
 		if agents, err = pickAgents(
 			"Install LiveKit skills for which coding agents?",
-			"Teaches them to build, test, and debug LiveKit agents, and adds the\nLiveKit Docs MCP server. Detected agents are preselected; select none to skip.",
+			"Teaches them to build, test, and debug LiveKit agents, and adds the\nLiveKit MCP server. Detected agents are preselected; select none to skip.",
 			agents,
 		); err != nil {
 			return err

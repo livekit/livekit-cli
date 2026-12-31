@@ -86,7 +86,7 @@ func skillsOfferFor(in skillsOfferInput) skillsOffer {
 }
 
 // maybeOfferSkills offers, on the first interactive run, to install
-// LiveKit's skills and Docs MCP server into the coding agents on this machine
+// LiveKit's skills and MCP server into the coding agents on this machine
 // (lk skills install --global). It runs before every command, ahead of any
 // sign-in, so API-key and self-hosted users see it too. Its only error is the
 // user cancelling the prompt (Ctrl+C), which stops the command it runs
@@ -156,7 +156,7 @@ func promptSkillsInstall(ctx context.Context, cmd *cli.Command, conf *config.CLI
 	err := huh.NewForm(huh.NewGroup(util.Confirm().
 		Title("Install LiveKit skills for your coding agents?").
 		Description("Teaches " + skills.AgentNames(agents) + " to build, test, and debug LiveKit agents,\n" +
-			"and adds the LiveKit Docs MCP server. Installs to your user-level agent\n" +
+			"and adds the LiveKit MCP server. Installs to your user-level agent\n" +
 			"directories. lk asks once; run lk skills install any time.").
 		Value(&yes).
 		WithTheme(util.FormTheme()))).

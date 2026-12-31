@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Package skills installs LiveKit's agent skills (https://agentskills.io) and
-// the LiveKit Docs MCP server into coding agents such as Claude Code, Codex and
+// the LiveKit MCP server into coding agents such as Claude Code, Codex and
 // Cursor.
 //
 // Installs are plain copies, never symlinks, and are recorded in the same lock

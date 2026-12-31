@@ -605,17 +605,17 @@ lk docs --server-url https://docs-abc123.vercel.app/mcp/ --vercel-header <token>
 
 ## Coding agent skills
 
-`lk skills` installs LiveKit's [agent skills](https://github.com/livekit/agent-skills) into your coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode, Windsurf, Amp, Cline, Goose), and adds the [LiveKit Docs MCP server](https://docs.livekit.io/intro/mcp-server/) to their MCP config.
+`lk skills` installs LiveKit's [agent skills](https://github.com/livekit/agent-skills) into your coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode, Windsurf, Amp, Cline, Goose), and adds the [LiveKit MCP server](https://docs.livekit.io/reference/api/#mcp-connect), which serves the docs and your LiveKit Cloud projects, to their MCP config. Your coding agent asks you to sign in to LiveKit Cloud the first time it connects.
 
 ```shell
-# Install every skill and the Docs MCP server for the agents detected on this machine
+# Install every skill and the LiveKit MCP server for the agents detected on this machine
 lk skills install
 
 # Only some agents, or user-wide instead of the current project
 lk skills install --agent claude-code --agent codex
 lk skills install --global
 
-# See what's installed, whether it's current, and Docs MCP setup
+# See what's installed, whether it's current, and LiveKit MCP setup
 lk skills list
 
 # Pull the latest skills
