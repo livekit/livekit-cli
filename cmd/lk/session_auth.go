@@ -29,18 +29,25 @@ import (
 
 // Session auth for server SDK calls.
 //
-// Commands that talk to LiveKit only through server-sdk-go (room, sip, egress,
-// ingress, dispatch, phone-number, replay, cloud agents, agent simulate), join rooms (room
-// join, perf load tests, the egress layout demo) or print tokens (token create)
-// load their project with loadProjectForSDK or requireProjectForSDK. With an
-// API key these behave like loadProjectDetails/requireProject. As a signed-in user, they load a session project instead: the user's project
-// with placeholder credentials. Its SDK clients (via withDefaultClientOpts, or
+// Commands that call LiveKit through server-sdk-go (room, egress, ingress,
+// dispatch, replay, agent simulate, and the cloud agent calls that the Public
+// API doesn't serve yet; see agent_user_auth.go), join rooms (room join, perf
+// load tests, the egress layout demo) or print tokens (token create) load
+// their project with loadProjectForSDK or requireProjectForSDK. With an API
+// key these behave like loadProjectDetails/requireProject. As a signed-in
+// user, they load a session project instead: the user's project with
+// placeholder credentials. Its SDK clients (via withDefaultClientOpts, or
 // tokenauth's Transport for cloudagents) swap each request's token for one
 // fetched from the Public API (ProjectService.CreateToken) with the same grants,
 // and tokens the CLI signs itself go through the tokenauth helpers with
 // sessionTokenSource.
 //
-// Apps and agents need a real key of their own; see app_credentials.go.
+// As a signed-in user, the sip and number commands call the Public API
+// instead (see telephony_user_auth.go).
+//
+// An app or agent never gets the session's credentials. app_credentials.go
+// says what each command gives it instead: usually an API key, a worker token
+// for agent dev, or none for some local runs.
 
 // sessionTokenSources holds the token source for each session project, by
 // project ID, for withDefaultClientOpts to attach.
