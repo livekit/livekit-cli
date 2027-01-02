@@ -15,10 +15,15 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestMajorUpdateNotice checks that an update to a later major version says
@@ -46,11 +51,30 @@ func TestUpdateCommandFor(t *testing.T) {
 		{"/opt/homebrew/Cellar/livekit-cli/2.18.4/bin/lk", []string{"brew", "upgrade", "livekit-cli"}},
 		{"/home/linuxbrew/.linuxbrew/Cellar/livekit-cli/2.18.4/bin/lk", []string{"brew", "upgrade", "livekit-cli"}},
 		{`C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\LiveKit.LiveKitCLI_Microsoft.Winget.Source_8wekyb3d8bbwe\lk.exe`, []string{"winget", "upgrade", "--id", "LiveKit.LiveKitCLI", "--exact"}},
-		{"/usr/local/bin/lk", []string{"bash", "-c", "curl -sSL https://get.livekit.io/cli | bash"}},
+		{"/usr/local/bin/lk", []string{"bash", "-c", "curl -sSL https://get.livekit.io/cli | env -u LK_INSTALL_VERSION bash"}},
 		{"/Users/me/go/bin/lk", nil},
 		{"/Users/me/code/livekit-cli/bin/lk", nil},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, updateCommandFor(c.exe), c.exe)
 	}
+}
+
+// The installer honours LK_INSTALL_VERSION, so a pin left in the caller's
+// environment would turn `lk update` into a silent downgrade.
+func TestUpdateCommandIgnoresVersionPin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the install-cli.sh update path is Unix-only")
+	}
+	// A stand-in for curl whose "installer" reports the pin it was given.
+	dir := t.TempDir()
+	fakeCurl := "#!/bin/sh\necho 'echo \"pin=${LK_INSTALL_VERSION:-none}\"'\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "curl"), []byte(fakeCurl), 0o755))
+
+	args := updateCommandFor("/usr/local/bin/lk")
+	c := exec.Command(args[0], args[1:]...)
+	c.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "LK_INSTALL_VERSION=2.18.6")
+	got, err := c.Output()
+	require.NoError(t, err)
+	assert.Equal(t, "pin=none\n", string(got))
 }
