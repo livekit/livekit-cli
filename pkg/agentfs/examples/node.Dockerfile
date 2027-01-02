@@ -20,6 +20,11 @@ RUN apt-get update -qq && apt-get install --no-install-recommends -y ca-certific
 # Pin pnpm version for reproducible builds
 RUN npm install -g pnpm@10
 
+# The turn detector plugin caches to $HOME/.cache and never reads HF_HOME,
+# so point HOME at /app. Set after the installs above, or their root-owned
+# /app would block the appuser adduser creates below from owning it.
+ENV HOME="/app"
+
 # --- Build stage ---
 # Install dependencies, build the project, and prepare production assets
 FROM base AS build
