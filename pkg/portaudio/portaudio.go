@@ -23,6 +23,9 @@ import (
 
 // Initialize must be called before any other portaudio function.
 func Initialize() error {
+	// Pa_Initialize opens the host API, so anything the host API reads from the
+	// environment has to be in place first.
+	configureALSA()
 	return paError(C.Pa_Initialize())
 }
 
