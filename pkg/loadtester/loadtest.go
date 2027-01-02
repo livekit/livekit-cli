@@ -28,6 +28,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+	provider2 "github.com/livekit/livekit-cli/v3/pkg/provider"
 	"github.com/livekit/livekit-cli/v3/pkg/util"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/syncmap"
@@ -41,12 +42,13 @@ type LoadTest struct {
 }
 
 type Params struct {
-	VideoPublishers int
-	AudioPublishers int
-	Subscribers     int
-	VideoResolution string
-	VideoCodec      string
-	Duration        time.Duration
+	VideoPublishers  int
+	AudioPublishers  int
+	Subscribers      int
+	VideoResolution  string
+	VideoCodec       string
+	VideoOrientation string
+	Duration         time.Duration
 	// number of seconds to spin up per second
 	NumPerSecond     float64
 	Simulcast        bool
@@ -279,6 +281,15 @@ func (t *LoadTest) run(ctx context.Context, params Params) (map[string]*testerSt
 		params.IdentityPrefix = randStringRunes(5)
 	}
 
+	// Every video publisher creates its loopers from the same filters, so a
+	// combination no built-in video matches would fail once per publisher while
+	// the run itself still waited out its full duration and reported success.
+	if params.VideoPublishers > 0 {
+		if err := provider2.ValidateVideoFilters(params.VideoCodec, params.VideoOrientation); err != nil {
+			return nil, err
+		}
+	}
+
 	expectedTracks := params.VideoPublishers + params.AudioPublishers
 
 	var participantStrings []string
@@ -344,9 +355,9 @@ func (t *LoadTest) run(ctx context.Context, params Params) (map[string]*testerSt
 				var video string
 				var err error
 				if params.Simulcast {
-					video, err = tester.PublishSimulcastTrack("video-simulcast", params.VideoResolution, params.VideoCodec)
+					video, err = tester.PublishSimulcastTrack("video-simulcast", params.VideoResolution, params.VideoCodec, params.VideoOrientation)
 				} else {
-					video, err = tester.PublishVideoTrack("video", params.VideoResolution, params.VideoCodec)
+					video, err = tester.PublishVideoTrack("video", params.VideoResolution, params.VideoCodec, params.VideoOrientation)
 				}
 				if err != nil {
 					errs.Store(testerParams.name, err)

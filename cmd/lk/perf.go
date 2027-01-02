@@ -62,6 +62,10 @@ var (
 							Name:  "video-codec",
 							Usage: "`CODEC` \"h264\" or \"vp8\", both will be used when unset",
 						},
+						&cli.StringFlag{
+							Name:  "video-orientation",
+							Usage: "`ORIENTATION` \"landscape\" or \"portrait\", both will be used when unset",
+						},
 						&cli.FloatFlag{
 							Name:  "num-per-second",
 							Usage: "`NUMBER` of testers to start every second",
@@ -140,6 +144,7 @@ func loadTest(ctx context.Context, cmd *cli.Command) error {
 	params := loadtester.Params{
 		VideoResolution:  cmd.String("video-resolution"),
 		VideoCodec:       cmd.String("video-codec"),
+		VideoOrientation: cmd.String("video-orientation"),
 		Duration:         cmd.Duration("duration"),
 		NumPerSecond:     cmd.Float("num-per-second"),
 		Simulcast:        !cmd.Bool("no-simulcast"),

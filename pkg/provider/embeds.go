@@ -30,6 +30,13 @@ const (
 	vp8Codec  = "vp8"
 )
 
+// Orientations a built-in video can be filtered by. Every set of specs is one
+// shape or the other, so the filter is matched against the set, not per layer.
+const (
+	OrientationLandscape = "landscape"
+	OrientationPortrait  = "portrait"
+)
+
 type videoSpec struct {
 	codec  string
 	prefix string
@@ -62,6 +69,13 @@ func (v *videoSpec) ToVideoLayer(quality livekit.VideoQuality) *livekit.VideoLay
 
 func (v *videoSpec) bitrate() uint32 {
 	return uint32(v.kbps * 1000)
+}
+
+func (v *videoSpec) orientation() string {
+	if v.height > v.width {
+		return OrientationPortrait
+	}
+	return OrientationLandscape
 }
 
 func circlesSpec(width, kbps, fps int) *videoSpec {
@@ -128,19 +142,54 @@ func init() {
 	}
 }
 
-func randomVideoSpecsForCodec(videoCodec string) []*videoSpec {
-	filtered := make([][]*videoSpec, 0)
+// matchingVideoSpecs returns the sets of built-in video specs matching the
+// filters, which each match everything when empty.
+func matchingVideoSpecs(codecFilter, orientationFilter string) [][]*videoSpec {
+	filtered := make([][]*videoSpec, 0, len(videoSpecs))
 	for _, specs := range videoSpecs {
-		if videoCodec == "" || specs[0].codec == videoCodec {
-			filtered = append(filtered, specs)
+		if codecFilter != "" && specs[0].codec != codecFilter {
+			continue
 		}
+		if orientationFilter != "" && specs[0].orientation() != orientationFilter {
+			continue
+		}
+		filtered = append(filtered, specs)
 	}
-	chosen := int(videoIndex.Inc()) % len(filtered)
-	return filtered[chosen]
+	return filtered
 }
 
-func CreateVideoLoopers(resolution string, codecFilter string, simulcast bool) ([]VideoLooper, error) {
-	specs := randomVideoSpecsForCodec(codecFilter)
+// ValidateVideoFilters reports whether any built-in video matches the filters.
+// Callers that create loopers once per publisher use it to reject an impossible
+// combination up front, instead of failing identically for every publisher
+// after the run is already under way.
+func ValidateVideoFilters(codecFilter, orientationFilter string) error {
+	if len(matchingVideoSpecs(codecFilter, orientationFilter)) == 0 {
+		return errNoVideoMatch(codecFilter, orientationFilter)
+	}
+	return nil
+}
+
+func errNoVideoMatch(codecFilter, orientationFilter string) error {
+	return fmt.Errorf("no built-in video matches codec %q and orientation %q", codecFilter, orientationFilter)
+}
+
+// randomVideoSpecs picks the next set of built-in video specs matching the
+// filters. Successive calls rotate through the matching sets, so publishers in
+// one room don't all play the same video.
+func randomVideoSpecs(codecFilter, orientationFilter string) ([]*videoSpec, error) {
+	filtered := matchingVideoSpecs(codecFilter, orientationFilter)
+	if len(filtered) == 0 {
+		return nil, errNoVideoMatch(codecFilter, orientationFilter)
+	}
+	chosen := int(videoIndex.Inc()) % len(filtered)
+	return filtered[chosen], nil
+}
+
+func CreateVideoLoopers(resolution string, codecFilter string, orientationFilter string, simulcast bool) ([]VideoLooper, error) {
+	specs, err := randomVideoSpecs(codecFilter, orientationFilter)
+	if err != nil {
+		return nil, err
+	}
 	numToKeep := 0
 	switch resolution {
 	case "medium":
